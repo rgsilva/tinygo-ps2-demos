@@ -16,6 +16,8 @@ Usage:
     --align bottom|center   where a frame sits in its cell (default bottom)
     --opaque         no alpha: crop --crop and scale to exactly the cell
     --crop L,T,R,B   pixels to drop from each edge before anything else
+    --composite      every frame is frame 0 plus its own saturated pixels
+                     (a lamp lit in different colors on one housing)
   mksheet.py --pack out.png in1.png in2.png ...   put sheets side by side
   mksheet.py --stack out.png in1.png in2.png ...  put sheets one under the other
 """
@@ -136,7 +138,21 @@ def blit(dw, dh, dst, sw, sh, src, x0, y0):
         dst[d:d + sw * 4] = src[y * sw * 4:(y + 1) * sw * 4]
 
 
-def sheet(src, dst, frames, cw, ch, align, opaque, cropbox):
+def composite(w, h, px, cw, frames):
+    """Copy frame 0 over frames 1.., keeping their saturated pixels."""
+    for f in range(1, frames):
+        for y in range(h):
+            for x in range(cw):
+                i = (y * w + f * cw + x) * 4
+                r, g, b, a = px[i:i + 4]
+                if a and max(r, g, b) - min(r, g, b) > 60:
+                    continue
+                j = (y * w + x) * 4
+                px[i:i + 4] = px[j:j + 4]
+    return px
+
+
+def sheet(src, dst, frames, cw, ch, align, opaque, cropbox, comp=False):
     w, h, px = read(src)
     if cropbox:
         l, t, r, b = cropbox
@@ -159,6 +175,8 @@ def sheet(src, dst, frames, cw, ch, align, opaque, cropbox):
         x = f * cw + (cw - fw2) // 2
         y = ch - fh2 if align == "bottom" else (ch - fh2) // 2
         blit(cw * frames, ch, out, fw2, fh2, img, x, y)
+    if comp:
+        composite(cw * frames, ch, out, cw, frames)
     write(dst, cw * frames, ch, bleed(cw * frames, ch, out))
 
 
@@ -183,7 +201,7 @@ def pack(dst, srcs, vertical=False):
 
 def main():
     args = sys.argv[1:]
-    frames, cell, align, opaque, cropbox = 1, (128, 128), "bottom", False, None
+    frames, cell, align, opaque, cropbox, comp = 1, (128, 128), "bottom", False, None, False
     if args and args[0] in ("--pack", "--stack"):
         pack(args[1], args[2:], args[0] == "--stack")
         return
@@ -200,11 +218,13 @@ def main():
             opaque = True
         elif a == "--crop":
             cropbox = tuple(int(v) for v in args.pop(0).split(","))
+        elif a == "--composite":
+            comp = True
         else:
             files.append(a)
     if len(files) != 2:
         raise SystemExit(__doc__)
-    sheet(files[0], files[1], frames, cell[0], cell[1], align, opaque, cropbox)
+    sheet(files[0], files[1], frames, cell[0], cell[1], align, opaque, cropbox, comp)
 
 
 if __name__ == "__main__":

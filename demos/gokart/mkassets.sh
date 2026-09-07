@@ -19,7 +19,7 @@ done
 $mk --pack "$out/scenery.16.png" "$tmp/pine.png" "$tmp/tree.png" "$tmp/rocks.png" "$tmp/board.png"
 $mk --cell 512x256 "$src/roadside-finish.png" "$out/finish.16.png"
 $mk --opaque --crop 0,0,0,66 --cell 512x160 "$src/backdrop.png" "$out/backdrop.16.png"
-$mk --frames 4 --cell 64x128 "$src/lamps.png" "$out/lamps.16.png"
+$mk --frames 4 --cell 64x128 --composite "$src/lamps.png" "$out/lamps.16.png"
 $mk --cell 128x128 "$src/gopher-trophy.png" "$out/trophy.png"
 for b in go 2 3 4 final finish; do
 	$mk --cell 256x96 --align center "$src/lap-$b.png" "$tmp/lap-$b.png"
