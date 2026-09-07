@@ -77,3 +77,18 @@ func TestSteerRamps(t *testing.T) {
 		t.Fatalf("steer not at full lock: %v", k.Steer)
 	}
 }
+
+func TestDriveLaps(t *testing.T) {
+	tr := testTrack()
+	tr.Curve(20, 40, 20, 5)
+	var k Kart
+	for i := 0; i < 60*30; i++ {
+		k.Update(tr, Drive(tr, &k, 0))
+		if k.X > RailX || k.X < -RailX {
+			t.Fatalf("bot hit the rail at step %d, x %v", i, k.X)
+		}
+	}
+	if k.Lap < 2 {
+		t.Fatalf("bot did %d laps in 30 s", k.Lap)
+	}
+}

@@ -7,11 +7,14 @@ type Race struct {
 	Tick  int
 }
 
+// GridStart is how many segments before the line the first kart starts.
+const GridStart = 8
+
 // NewRace puts n karts on the grid of t, kart i in color i.
 func NewRace(t *Track, n int) *Race {
 	r := &Race{Track: t, Karts: make([]Kart, n)}
 	for i := range r.Karts {
-		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i + 1)) * SegmentLength), Color: i}
+		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i + GridStart)) * SegmentLength), Color: i}
 		if i%2 == 1 {
 			r.Karts[i].X = 0.5
 		} else {
