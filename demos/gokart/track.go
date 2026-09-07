@@ -86,8 +86,11 @@ func buildTrack() *gokart.Track {
 	for i := 40; i < n; i += 90 + r.IntN(120) {
 		t.AddProp(i, kindRocks, 2.4)
 	}
+	// Item boxes in loose groups of three, one per lane, a few segments apart.
 	for _, seg := range [...]int{60, 330, 640, 900, 1210} {
-		t.AddBoxRow(seg)
+		for _, x := range [...]float32{-0.6, 0, 0.6} {
+			t.AddBox(seg+r.IntN(7), x+(r.Float32()-0.5)*0.2)
+		}
 	}
 	return t
 }

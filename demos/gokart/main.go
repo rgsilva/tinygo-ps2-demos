@@ -131,7 +131,6 @@ type game struct {
 	frame     int // since boot, drives the serial markers
 	raceFrame int // since the race started, drives the countdown
 	finished  int // raceFrame the hero finished at
-	rollUntil int // frame the item roll animation ends at
 	heldItem  int // the hero's item last frame
 	auto      bool
 	held      libpad.ReadResult
@@ -214,7 +213,6 @@ func (g *game) step() {
 	}
 	for _, i := range g.race.Pickups {
 		if i == g.hero {
-			g.rollUntil = g.frame + 40
 			debug.Serialf("item %d\n", k.Item)
 		}
 	}
@@ -243,7 +241,7 @@ func (g *game) draw() {
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
-	r.drawItemSlot(k.Item, g.frame < g.rollUntil, g.frame)
+	r.drawItemSlot(k.Item, k.Rolling > 0, g.frame)
 	if y, ok := g.lampsPos.drop(g.raceFrame, lampScreenW*lampH/lampW*r.sy); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
