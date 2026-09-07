@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"sort"
+	"unsafe"
 
 	"ps2go/lib/gokart"
 	"ps2go/lib/gskit"
@@ -61,7 +62,31 @@ type renderer struct {
 	heroIndex int
 	sparks    []sparkFX
 	shields   [8]shieldFX
+	bursts    []burstFX
+	puffs     []puff
+	puffTex   *gskit.GSTexture
+	puffData  []byte
 }
+
+// A burstFX is a taken item box flying apart; onHero draws it at the
+// player's kart, where the box would be behind the camera.
+type burstFX struct {
+	box    int
+	onHero bool
+	start  int
+}
+
+const burstFrames = 10
+
+// A puff is a smoke ball behind a boosting kart, in screen space.
+type puff struct {
+	x, y, size float32
+	drift      float32 // sideways, in puff sizes over its life
+	start      int
+}
+
+const puffFrames = 22
+const puffSize = 64
 
 // shieldFX animates a kart's bubble: fading in when raised, bursting
 // when popped.
@@ -127,6 +152,7 @@ type sprite struct {
 
 func newRenderer(gs gskit.GSGlobal) *renderer {
 	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height())}
+	r.makePuff()
 	r.sy = r.h / 448
 	r.depth = float32(1 / math.Tan(fovDegrees/2*math.Pi/180))
 	r.playerZ = cameraHeight * r.depth
@@ -266,6 +292,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	}
 
 	r.addRoadItems(race, camZ, camX, frame)
+	r.addBursts(race, camZ, camX, frame)
 
 	// Far to near, with the hero drawn among them at its own depth.
 	sort.Slice(r.sprites, func(i, j int) bool { return r.sprites[i].z > r.sprites[j].z })
@@ -280,6 +307,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	if !heroDrawn {
 		r.drawHero(k, frame)
 	}
+	r.drawPuffs(frame)
 	r.drawSparks(frame)
 }
 
@@ -335,6 +363,107 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		w := hw * oilWorldW
 		r.addSprite(t.Wrap(o.Pos-camZ), r.road, 2*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n])
 	}
+}
+
+// makePuff builds the smoke texture: a white disc with a soft alpha edge
+// (alpha 1 - r² in integer math).
+func (r *renderer) makePuff() {
+	buf := make([]byte, puffSize*puffSize*4+16)
+	off := (16 - int(uintptr(unsafe.Pointer(&buf[0]))%16)) % 16
+	r.puffData = buf[off : off+puffSize*puffSize*4]
+	const c = puffSize - 1 // the center is at c/2; distances are doubled
+	for y := 0; y < puffSize; y++ {
+		for x := 0; x < puffSize; x++ {
+			dx, dy := 2*x-c, 2*y-c
+			d2 := dx*dx + dy*dy // 0 at the center, c*c at the edge
+			alpha := 0x80 * (c*c - d2) / (c * c)
+			if alpha < 0 {
+				alpha = 0
+			}
+			i := (y*puffSize + x) * 4
+			r.puffData[i], r.puffData[i+1], r.puffData[i+2], r.puffData[i+3] = 0xff, 0xff, 0xff, uint8(alpha)
+		}
+	}
+	r.puffTex = gskit.NewTexture(puffSize, puffSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+}
+
+// burst starts the break-up of box b, on the player's kart if it took it.
+func (r *renderer) burst(b int, onHero bool, frame int) {
+	r.bursts = append(r.bursts, burstFX{box: b, onHero: onHero, start: frame})
+}
+
+// addBursts queues the breaking boxes: the box growing and fading, with
+// white shards flying out.
+func (r *renderer) addBursts(race *gokart.Race, camZ, camX float32, frame int) {
+	t := race.Track
+	live := r.bursts[:0]
+	for _, fx := range r.bursts {
+		age := frame - fx.start
+		if age >= burstFrames {
+			continue
+		}
+		live = append(live, fx)
+		b := &race.Boxes[fx.box]
+		var sx, sy, hw, z float32
+		fade := float32(1)
+		if fx.onHero {
+			at := r.kartAt[r.heroIndex]
+			sx, sy, hw, z = at.x, at.y-at.w*0.3*r.sy, at.w*0.4/boxWorldW, r.playerZ-1
+		} else {
+			var n int
+			var ok bool
+			sx, sy, hw, n, ok = r.roadPoint(float32(b.Seg)*gokart.SegmentLength, b.X, camZ, camX, t)
+			if !ok {
+				continue
+			}
+			fade, z = r.fade[n], t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ)
+		}
+		p := float32(age) / burstFrames
+		w := hw * boxWorldW * (1 + 1.2*p)
+		r.addSprite(z, r.road, 0, 0, roadCell, roadCell, false,
+			sx, sy-hw*0.08*r.sy+w*0.6*p*r.sy, w, w*r.sy, fade*(1-p))
+		for j := 0; j < 6; j++ {
+			a := float32(j) * 3.14159 / 3
+			d := hw * boxWorldW * (0.3 + 1.5*p)
+			x := sx + cosF(a)*d
+			y := sy - hw*0.2*r.sy - sinF(a)*d*r.sy
+			size := hw * 0.02
+			c := gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, uint8(0x80*(1-p)), 0)
+			gskit.PrimSprite(r.gs, x-size, y-size*r.sy, x+size, y+size*r.sy, 3, c)
+		}
+	}
+	r.bursts = live
+}
+
+// smoke adds a puff behind kart i, sized to it.
+func (r *renderer) smoke(i, frame int) {
+	at := r.kartAt[i]
+	if !at.visible || len(r.puffs) >= 64 {
+		return
+	}
+	side := float32((frame/3)%3-1) * 0.12
+	r.puffs = append(r.puffs, puff{x: at.x + at.w*side, y: at.y - at.w*0.12*r.sy, size: at.w * 0.16, start: frame, drift: side})
+}
+
+// drawPuffs draws the smoke: puffs rise from the exhaust, spread, grow
+// and fade.
+func (r *renderer) drawPuffs(frame int) {
+	live := r.puffs[:0]
+	for _, p := range r.puffs {
+		age := frame - p.start
+		if age >= puffFrames {
+			continue
+		}
+		live = append(live, p)
+		f := float32(age) / puffFrames
+		size := p.size * (0.6 + 1.6*f)
+		x := p.x + p.drift*p.size*8*f
+		y := p.y - p.size*2*f*r.sy
+		v := uint8(0x70 - 0x30*f)
+		c := gskit.GS_SETREG_RGBAQ(v, v, v, uint8(0x60*(1-f)), 0)
+		gskit.PrimSpriteTexture3D(r.gs, r.puffTex, x-size, y-size*r.sy, 3, 0, 0, x+size, y+size*r.sy, 3, puffSize, puffSize, c)
+	}
+	r.puffs = live
 }
 
 // spark starts an impact burst on kart i.

@@ -89,6 +89,7 @@ func main() {
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
 	r.items = load(5*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)
 	r.road = load(3*roadCell, roadCell, ct16, texRoadItems)
+	must(r.puffTex.Upload(gs, r.puffData))
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
@@ -216,6 +217,28 @@ func (g *game) step() {
 			debug.Serialf("item %d\n", k.Item)
 		}
 	}
+	for b := range g.race.Boxes {
+		box := &g.race.Boxes[b]
+		if box.Respawn != g.race.Tick-1+gokart.BoxRespawn {
+			continue
+		}
+		// The taker is the kart that just picked up nearest to the box.
+		taker, best := -1, float32(gokart.SegmentLength*4)
+		for _, i := range g.race.Pickups {
+			d := g.track.Wrap(g.race.Karts[i].Pos - float32(box.Seg)*gokart.SegmentLength)
+			if d < best {
+				taker, best = i, d
+			}
+		}
+		g.r.burst(b, taker == g.hero, g.frame)
+	}
+	if g.frame%3 == 0 {
+		for i := range g.race.Karts {
+			if g.race.Karts[i].Boost > 0 {
+				g.r.smoke(i, g.frame)
+			}
+		}
+	}
 	if g.heldItem != gokart.ItemNone && k.Item == gokart.ItemNone {
 		debug.Serialf("used %d\n", g.heldItem)
 	}
@@ -242,6 +265,7 @@ func (g *game) draw() {
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
 	r.drawItemSlot(k.Item, k.Rolling, g.frame)
+
 	if y, ok := g.lampsPos.drop(g.raceFrame, lampScreenW*lampH/lampW*r.sy); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
