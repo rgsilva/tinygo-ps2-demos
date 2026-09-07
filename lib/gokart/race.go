@@ -8,6 +8,7 @@ type Race struct {
 	Karts []Kart
 	Laps  int
 	Tick  int
+	Bumps []Bump // collisions of the last Step
 }
 
 const (
@@ -16,8 +17,14 @@ const (
 	KartLength = 300 // world units, for collisions
 	KartWidth  = 0.3 // road half-widths, for collisions
 	BumpSlow   = 0.8 // speed kept by a kart that runs into the one ahead
+	BumpGive   = 0.2 // share of the speed difference handed to the kart hit
 	BumpPush   = 0.6 // lateral units per second the karts are pushed apart
 )
+
+// A Bump is a collision in the last Step: Rear ran into Front.
+type Bump struct {
+	Rear, Front int
+}
 
 // NewRace puts n karts on the grid of t for a race of laps laps, kart i in
 // color i, in two columns from the line back.
@@ -48,8 +55,10 @@ func (r *Race) Step(inputs []Input) {
 }
 
 // collide resolves overlapping karts: the one behind is slowed to below
-// the one ahead's speed, and both are pushed apart sideways.
+// the one ahead's speed, which gets part of the difference, and both are
+// pushed apart sideways.
 func (r *Race) collide() {
+	r.Bumps = r.Bumps[:0]
 	for i := range r.Karts {
 		for j := i + 1; j < len(r.Karts); j++ {
 			a, b := &r.Karts[i], &r.Karts[j]
@@ -67,7 +76,16 @@ func (r *Race) collide() {
 				continue
 			}
 			if rear.Speed > front.Speed*BumpSlow {
+				front.Speed += (rear.Speed - front.Speed) * BumpGive
+				if front.Speed > MaxSpeed {
+					front.Speed = MaxSpeed
+				}
 				rear.Speed = front.Speed * BumpSlow
+				ri, fi := i, j
+				if rear == b {
+					ri, fi = j, i
+				}
+				r.Bumps = append(r.Bumps, Bump{Rear: ri, Front: fi})
 			}
 			push := float32(BumpPush * Step)
 			if dx > 0 {

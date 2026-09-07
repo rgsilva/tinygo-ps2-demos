@@ -104,6 +104,12 @@ func TestCollisionSlowsTheRearKart(t *testing.T) {
 	if r.Karts[1].Speed > r.Karts[0].Speed {
 		t.Fatalf("rear kart still faster: %v vs %v", r.Karts[1].Speed, r.Karts[0].Speed)
 	}
+	if r.Karts[0].Speed <= MaxSpeed/2 {
+		t.Fatalf("front kart got no push: %v", r.Karts[0].Speed)
+	}
+	if len(r.Bumps) != 1 || r.Bumps[0] != (Bump{Rear: 1, Front: 0}) {
+		t.Fatalf("bumps %v", r.Bumps)
+	}
 	if r.Karts[1].X <= 0.1 || r.Karts[0].X >= 0 {
 		t.Fatalf("karts not pushed apart: %v %v", r.Karts[0].X, r.Karts[1].X)
 	}
