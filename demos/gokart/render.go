@@ -546,17 +546,34 @@ func (r *renderer) drawLamps(state int, y float32) {
 	gskit.PrimSpriteTexture3D(r.gs, r.lamps, x, y, 4, u, 0, x+w, y+h, 4, u+lampW, lampH, white)
 }
 
+// rollTicks are the frames left in the roll at which the shown icon
+// changes: fast at first, then slowing to land on the item.
+var rollTicks = [...]int{46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 25, 22, 19, 15, 10, 5}
+
+// rollCell is the icon shown with rolling frames left of a roll that ends
+// on item: each remaining tick steps back one icon, so the sequence ends
+// on the item itself.
+func rollCell(item, rolling int) int {
+	left := 0
+	for _, t := range rollTicks {
+		if rolling > t {
+			left++
+		}
+	}
+	return (item-1+left)%4 + 1
+}
+
 // drawItemSlot draws the HUD slot at the top center with the held item's
-// icon, or the roll (icons cycling) for a moment after a pickup.
-func (r *renderer) drawItemSlot(item int, rolling bool, frame int) {
+// icon, or the roll landing on it while rolling frames are left.
+func (r *renderer) drawItemSlot(item int, rolling int, frame int) {
 	size := float32(40)
 	x := r.w/2 - size/2
 	y := 8 * r.sy
 	gskit.PrimSprite(r.gs, x-3, y-3*r.sy, x+size+3, y+(size+3)*r.sy, 4, gskit.GS_SETREG_RGBAQ(0xf0, 0xf0, 0xf0, 0x60, 0))
 	gskit.PrimSprite(r.gs, x, y, x+size, y+size*r.sy, 4, gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x20, 0x70, 0))
 	cell := item
-	if rolling {
-		cell = frame/3%4 + 1
+	if rolling > 0 {
+		cell = rollCell(item, rolling)
 	}
 	if cell == 0 {
 		return
