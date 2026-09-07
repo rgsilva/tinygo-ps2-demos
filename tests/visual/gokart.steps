@@ -1,0 +1,8 @@
+# GoKart: the grid under the start lights, then the attract-mode autopilot
+# in the first curve. The countdown holds the grid still, so that shot is
+# exact; the driving shot lands a frame or two after the marker, at full
+# speed, hence the loose tolerance.
+until Game start
+shot gokart-grid
+until frame 500
+shot gokart-driving 30
