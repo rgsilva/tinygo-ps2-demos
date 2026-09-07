@@ -32,6 +32,13 @@ func Printf(format string, args ...interface{}) {
 	C.free(unsafe.Pointer(str))
 }
 
+// Serialf formats and prints on the serial port only.
+func Serialf(format string, args ...interface{}) {
+	str := C.CString(fmt.Sprintf(format, args...))
+	C.sio_putsn(str)
+	C.free(unsafe.Pointer(str))
+}
+
 func Clear() {
 	C.scr_clear()
 }
