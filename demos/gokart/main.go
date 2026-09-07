@@ -62,7 +62,7 @@ func main() {
 	r.scenery = load(4*sceneryCell, sceneryCell, ct16, texScenery)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
-	r.lamps = load(3*lampW, lampH, ct16, texLamps)
+	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
@@ -179,13 +179,15 @@ func (g *game) draw() {
 	}
 }
 
-// lampState is the start light for a frame: off, red for the last second
-// of the countdown, green after it.
+// lampState is the start light for a frame: off, then red and yellow for
+// a second each, green from the end of the countdown.
 func lampState(frame int) int {
 	switch {
 	case frame >= countdown:
-		return 2
+		return 3
 	case frame >= countdown-60:
+		return 2
+	case frame >= countdown-120:
 		return 1
 	}
 	return 0

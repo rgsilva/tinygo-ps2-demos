@@ -321,7 +321,7 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 }
 
 // drawLamps shows the start lights at the top center, their top edge at
-// y: frame 0 off, 1 red, 2 green.
+// y: frame 0 off, 1 red, 2 yellow, 3 green.
 func (r *renderer) drawLamps(state int, y float32) {
 	w := float32(lampW)
 	h := float32(lampH) * r.sy

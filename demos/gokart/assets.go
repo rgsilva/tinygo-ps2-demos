@@ -50,7 +50,8 @@ const (
 	finishH     = 256
 	backdropW   = 512
 	backdropH   = 160
-	lampW       = 64 // lamps sheet: off, red, green
+	lampW       = 64 // lamps sheet: off, red, yellow, green
+	lampFrames  = 4
 	lampH       = 128
 	bannerW     = 256 // banners sheet, 3 per row: GO!, LAP 2, LAP 3 / LAP 4, FINAL LAP, FINISH
 	bannerH     = 96
