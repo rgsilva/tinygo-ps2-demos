@@ -38,7 +38,11 @@ func (r *Race) wantsToUse(i int, curveAhead float32) bool {
 	k := &r.Karts[i]
 	switch k.Item {
 	case ItemMissile:
-		return r.nearestAhead(k.Pos, k.X, i) >= 0
+		for j := range r.Karts {
+			if j != i && r.Track.Wrap(r.Karts[j].Pos-k.Pos) < 40*SegmentLength {
+				return true
+			}
+		}
 	case ItemOil:
 		for j := range r.Karts {
 			if j != i && r.Track.Wrap(k.Pos-r.Karts[j].Pos) < 4*SegmentLength {
