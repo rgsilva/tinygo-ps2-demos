@@ -33,16 +33,17 @@ type Input struct {
 
 // Kart is one racer's state.
 type Kart struct {
-	Pos    float32 // distance along the track, 0 <= Pos < Length
-	X      float32 // lateral offset in road half-widths, 0 is the center
-	Speed  float32 // world units per second
-	Steer  float32 // -1 (left) .. 1 (right), ramped from the input
-	Lap    int     // completed laps
-	Color  int     // kart sheet
-	Item   int     // held item (Item*)
-	Boost  int     // frames of boost left
-	Spin   int     // frames of spin-out left
-	Shield bool
+	Pos     float32 // distance along the track, 0 <= Pos < Length
+	X       float32 // lateral offset in road half-widths, 0 is the center
+	Speed   float32 // world units per second
+	Steer   float32 // -1 (left) .. 1 (right), ramped from the input
+	Lap     int     // completed laps
+	Color   int     // kart sheet
+	Item    int     // held item (Item*)
+	Rolling int     // frames left of the item roll after a pickup
+	Boost   int     // frames of boost left
+	Spin    int     // frames of spin-out left
+	Shield  bool
 }
 
 // OnGrass reports whether the kart is off the road.

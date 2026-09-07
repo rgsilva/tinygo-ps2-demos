@@ -16,6 +16,8 @@ const (
 const (
 	BoxRespawn   = 240             // frames a taken box stays away
 	BoxReach     = 0.35            // |dX| to take a box or hit an oil
+	RollFrames   = 48              // frames the item roll lasts after a pickup
+	RollHurry    = 10              // frames left once a press hurries the roll
 	BoostFrames  = 180             // frames of boost
 	BoostSpeed   = 1.3             // top speed multiplier while boosting
 	SpinFrames   = 100             // frames a hit kart spins
@@ -24,8 +26,6 @@ const (
 	MissileLife  = 300             // frames before a missile dies
 	MissileHome  = 12 * SegmentLength
 	MissileTurn  = 3.0 // lateral units per second toward the target
-	OilLife      = 1500
-	OilImmunity  = 45 // frames the dropper cannot hit its own oil
 )
 
 // A BoxSpot is where an item box sits on the track.
@@ -47,24 +47,23 @@ type Missile struct {
 	Life   int
 }
 
-// An Oil puddle waits on the road for a kart to drive over it.
+// An Oil puddle waits on the road until a kart drives over it.
 type Oil struct {
 	Pos, X float32
 	Owner  int
-	Born   int
+	gone   bool
 }
 
-// A Hit is a kart struck by an item in the last Step.
+// A Hit is a kart struck by an item in the last Step, or whose shield
+// popped (Item ItemShield).
 type Hit struct {
 	Kart int
-	Item int // ItemMissile or ItemOil
+	Item int
 }
 
-// AddBoxRow puts three boxes across the road on segment seg.
-func (t *Track) AddBoxRow(seg int) {
-	for _, x := range [...]float32{-0.6, 0, 0.6} {
-		t.Boxes = append(t.Boxes, BoxSpot{Seg: seg, X: x})
-	}
+// AddBox puts an item box on segment seg at x.
+func (t *Track) AddBox(seg int, x float32) {
+	t.Boxes = append(t.Boxes, BoxSpot{Seg: seg, X: x})
 }
 
 // Item weights by rank: the leader gets the first row, the last kart
@@ -102,13 +101,23 @@ func (r *Race) passed(prev, moved, target float32) bool {
 	return r.Track.Wrap(target-prev) < moved
 }
 
-// items runs the item side of a Step: pickups, uses, missiles, oils.
+// items runs the item side of a Step: pickups, the roll, uses, missiles,
+// oils. A pickup starts the roll; a press during it hurries it, and the
+// item can be used by a press once the roll is over.
 func (r *Race) items(prev []float32, inputs []Input) {
-	r.Hits = r.Hits[:0]
 	r.Pickups = r.Pickups[:0]
 	for i := range r.Karts {
 		k := &r.Karts[i]
 		moved := k.Speed * Step
+		use := i < len(inputs) && inputs[i].Use
+		if k.Rolling > 0 {
+			k.Rolling--
+			if use && k.Rolling > RollHurry {
+				k.Rolling = RollHurry
+			}
+		} else if use && k.Item != ItemNone && k.Spin == 0 && !r.Finished(i) {
+			r.use(i)
+		}
 		if k.Item == ItemNone {
 			for b := range r.Boxes {
 				box := &r.Boxes[b]
@@ -118,31 +127,26 @@ func (r *Race) items(prev []float32, inputs []Input) {
 				dx := k.X - box.X
 				if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, float32(box.Seg)*SegmentLength) {
 					k.Item = r.roll(i)
+					k.Rolling = RollFrames
 					box.Respawn = r.Tick + BoxRespawn
 					r.Pickups = append(r.Pickups, i)
 					break
 				}
 			}
 		}
-		if i < len(inputs) && inputs[i].Use && k.Item != ItemNone && k.Spin == 0 && !r.Finished(i) {
-			r.use(i)
-		}
 		for o := range r.Oils {
 			oil := &r.Oils[o]
-			if oil.Born < 0 || (oil.Owner == i && r.Tick-oil.Born < OilImmunity) {
-				continue
-			}
 			dx := k.X - oil.X
-			if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, oil.Pos) {
+			if !oil.gone && dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, oil.Pos) {
 				r.strike(i, ItemOil)
-				oil.Born = -1
+				oil.gone = true
 			}
 		}
 	}
 	r.flyMissiles()
 	live := r.Oils[:0]
 	for _, o := range r.Oils {
-		if o.Born >= 0 && r.Tick-o.Born < OilLife {
+		if !o.gone {
 			live = append(live, o)
 		}
 	}
@@ -158,7 +162,7 @@ func (r *Race) use(i int) {
 	case ItemMissile:
 		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos + KartLength), X: k.X, Owner: i, Life: MissileLife})
 	case ItemOil:
-		r.Oils = append(r.Oils, Oil{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Born: r.Tick})
+		r.Oils = append(r.Oils, Oil{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
 	case ItemShield:
 		k.Shield = true
 	}
@@ -169,7 +173,7 @@ func (r *Race) use(i int) {
 func (r *Race) strike(i, item int) {
 	k := &r.Karts[i]
 	if k.Shield {
-		k.Shield = false
+		r.pop(i)
 		return
 	}
 	k.Spin = SpinFrames
@@ -230,4 +234,10 @@ func (r *Race) nearestAhead(pos, x float32, owner int) int {
 // spinWobble is the steering shown by a spinning kart.
 func spinWobble(spin int) float32 {
 	return float32(math.Sin(float64(spin) * 0.35))
+}
+
+// pop bursts kart i's shield.
+func (r *Race) pop(i int) {
+	r.Karts[i].Shield = false
+	r.Hits = append(r.Hits, Hit{Kart: i, Item: ItemShield})
 }

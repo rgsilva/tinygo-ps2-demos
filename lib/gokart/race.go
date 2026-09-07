@@ -71,10 +71,11 @@ func (r *Race) Step(inputs []Input) {
 }
 
 // collide resolves overlapping karts: the one behind is slowed to below
-// the one ahead's speed, which gets part of the difference, and both are
-// pushed apart sideways.
+// the one ahead's speed, which gets part of the difference, both are
+// pushed apart sideways, and shields pop.
 func (r *Race) collide() {
 	r.Bumps = r.Bumps[:0]
+	r.Hits = r.Hits[:0]
 	for i := range r.Karts {
 		for j := i + 1; j < len(r.Karts); j++ {
 			a, b := &r.Karts[i], &r.Karts[j]
@@ -102,6 +103,12 @@ func (r *Race) collide() {
 					ri, fi = j, i
 				}
 				r.Bumps = append(r.Bumps, Bump{Rear: ri, Front: fi})
+				if a.Shield {
+					r.pop(i)
+				}
+				if b.Shield {
+					r.pop(j)
+				}
 			}
 			push := float32(BumpPush * Step)
 			if dx > 0 {

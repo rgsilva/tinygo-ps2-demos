@@ -166,16 +166,30 @@ func TestRaceFinishes(t *testing.T) {
 func TestBoxGivesAnItemAndRespawns(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(50)
-	tr.AddBoxRow(10)
+	tr.AddBox(10, 0)
 	r := NewRace(tr, 1, 3, 1)
 	r.Karts[0] = Kart{Pos: 9*SegmentLength + 100, X: 0, Speed: MaxSpeed}
 	r.Step(nil)
-	if r.Karts[0].Item == ItemNone {
-		t.Fatalf("no item after driving through the box")
+	if r.Karts[0].Item == ItemNone || r.Karts[0].Rolling != RollFrames {
+		t.Fatalf("no item roll after driving through the box: item %d rolling %d", r.Karts[0].Item, r.Karts[0].Rolling)
 	}
-	if len(r.Pickups) != 1 || r.Boxes[1].Respawn != BoxRespawn {
-		t.Fatalf("pickups %v, box respawn %d", r.Pickups, r.Boxes[1].Respawn)
+	if len(r.Pickups) != 1 || r.Boxes[0].Respawn != BoxRespawn {
+		t.Fatalf("pickups %v, box respawn %d", r.Pickups, r.Boxes[0].Respawn)
 	}
+	// A press during the roll hurries it but does not use the item.
+	item := r.Karts[0].Item
+	r.Step([]Input{{Use: true}})
+	if r.Karts[0].Item != item || r.Karts[0].Rolling != RollHurry {
+		t.Fatalf("press during the roll: item %d rolling %d", r.Karts[0].Item, r.Karts[0].Rolling)
+	}
+	for i := 0; i < RollHurry; i++ {
+		r.Step(nil)
+	}
+	r.Step([]Input{{Use: true}})
+	if r.Karts[0].Item != ItemNone {
+		t.Fatalf("item not used after the roll")
+	}
+	r.Karts[0].Item = ItemNone
 	// A second kart right behind finds the box gone.
 	r.Karts = append(r.Karts, Kart{Pos: 9*SegmentLength + 100, X: 0, Speed: MaxSpeed})
 	r.prev = append(r.prev, 0)
@@ -190,6 +204,7 @@ func TestMissileHitsTheKartAhead(t *testing.T) {
 	tr.Straight(100)
 	r := NewRace(tr, 2, 3, 1)
 	r.Karts[0] = Kart{Pos: 5000, X: 0.2, Speed: MaxSpeed / 2, Item: ItemMissile}
+	r.Karts[0].Rolling = 0
 	r.Karts[1] = Kart{Pos: 5000 + 6*SegmentLength, X: -0.3, Speed: MaxSpeed / 2}
 	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
 	if len(r.Missiles) != 1 || r.Karts[0].Item != ItemNone {
@@ -238,6 +253,35 @@ func TestOilSpinsWhoeverDrivesOverIt(t *testing.T) {
 	}
 	if len(r.Oils) != 0 {
 		t.Fatalf("oil still there after the hit")
+	}
+}
+
+func TestOilStaysAndHitsItsDropper(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(20)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 1000, Speed: MaxSpeed, Item: ItemOil}
+	r.Step([]Input{{Accel: true, Use: true}})
+	for i := 0; i < 60*10 && r.Karts[0].Spin == 0; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if r.Karts[0].Spin == 0 {
+		t.Fatalf("the dropper never slipped on its own oil after a lap (oils %v)", r.Oils)
+	}
+}
+
+func TestBumpPopsTheShield(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 5, 1)
+	r.Karts[0] = Kart{Pos: 1000, X: 0, Speed: MaxSpeed / 2, Shield: true}
+	r.Karts[1] = Kart{Pos: 1000 - KartLength/2, X: 0.1, Speed: MaxSpeed}
+	r.Step(nil)
+	if r.Karts[0].Shield {
+		t.Fatalf("shield survived the bump")
+	}
+	if len(r.Hits) != 1 || r.Hits[0] != (Hit{Kart: 0, Item: ItemShield}) {
+		t.Fatalf("hits %v", r.Hits)
 	}
 }
 

@@ -27,7 +27,7 @@ func (r *Race) Drive(i int, lane, top float32) Input {
 		in.Accel = false
 		in.Brake = true
 	}
-	in.Use = r.wantsToUse(i, ahead)
+	in.Use = k.Rolling == 0 && r.wantsToUse(i, ahead)
 	return in
 }
 
