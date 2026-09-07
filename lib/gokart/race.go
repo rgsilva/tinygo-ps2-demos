@@ -10,15 +10,21 @@ type Race struct {
 	Tick  int
 }
 
-// GridStart is how many segments before the line the first kart starts.
-const GridStart = 8
+const (
+	GridStart  = 8   // segments before the line where the first kart starts
+	GridGap    = 2   // segments between grid rows
+	KartLength = 300 // world units, for collisions
+	KartWidth  = 0.3 // road half-widths, for collisions
+	BumpSlow   = 0.8 // speed kept by a kart that runs into the one ahead
+	BumpPush   = 0.6 // lateral units per second the karts are pushed apart
+)
 
 // NewRace puts n karts on the grid of t for a race of laps laps, kart i in
-// color i.
+// color i, in two columns from the line back.
 func NewRace(t *Track, n, laps int) *Race {
 	r := &Race{Track: t, Karts: make([]Kart, n), Laps: laps}
 	for i := range r.Karts {
-		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i + GridStart)) * SegmentLength), Color: i}
+		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i*GridGap + GridStart)) * SegmentLength), Color: i}
 		if i%2 == 1 {
 			r.Karts[i].X = 0.5
 		} else {
@@ -37,7 +43,59 @@ func (r *Race) Step(inputs []Input) {
 		}
 		r.Karts[i].Update(r.Track, in)
 	}
+	r.collide()
 	r.Tick++
+}
+
+// collide resolves overlapping karts: the one behind is slowed to below
+// the one ahead's speed, and both are pushed apart sideways.
+func (r *Race) collide() {
+	for i := range r.Karts {
+		for j := i + 1; j < len(r.Karts); j++ {
+			a, b := &r.Karts[i], &r.Karts[j]
+			dx := b.X - a.X
+			if dx > KartWidth || dx < -KartWidth {
+				continue
+			}
+			d := r.Track.Wrap(b.Pos - a.Pos) // how far b is ahead of a
+			rear, front := a, b
+			if d > r.Track.Length()/2 {
+				d = r.Track.Length() - d
+				rear, front = b, a
+			}
+			if d >= KartLength {
+				continue
+			}
+			if rear.Speed > front.Speed*BumpSlow {
+				rear.Speed = front.Speed * BumpSlow
+			}
+			push := float32(BumpPush * Step)
+			if dx > 0 {
+				a.X -= push
+				b.X += push
+			} else {
+				a.X += push
+				b.X -= push
+			}
+		}
+	}
+}
+
+// Position returns kart i's place in the race, 1 for the leader, by laps
+// and distance.
+func (r *Race) Position(i int) int {
+	p := 1
+	mine := r.progress(i)
+	for j := range r.Karts {
+		if j != i && r.progress(j) > mine {
+			p++
+		}
+	}
+	return p
+}
+
+func (r *Race) progress(i int) float32 {
+	return float32(r.Karts[i].Lap)*r.Track.Length() + r.Karts[i].Pos
 }
 
 // Finished reports whether kart i has completed the race.

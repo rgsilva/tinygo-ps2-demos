@@ -1,17 +1,49 @@
 package gokart
 
-// Drive is a simple driver for k: full throttle, steering against the
-// curve ahead and back toward lane (in road half-widths), braking when the
-// curve is too fast for full steer.
-func Drive(t *Track, k *Kart, lane float32) Input {
-	ahead := t.Segment(k.Pos + 4*SegmentLength).Curve
+// Drive is a simple driver for kart i: throttle up to top (a fraction of
+// MaxSpeed), steering against the curve ahead and back toward lane (in
+// road half-widths), braking when the curve is too fast for full steer,
+// and changing lane around a slower kart just ahead.
+func (r *Race) Drive(i int, lane, top float32) Input {
+	k := &r.Karts[i]
+	ahead := r.Track.Segment(k.Pos + 4*SegmentLength).Curve
 	speedPct := k.Speed / MaxSpeed
 	pull := speedPct * ahead * Centrifugal // steer needed to hold the line
+	if j := r.blocker(i); j >= 0 {
+		if r.Karts[j].X > k.X {
+			lane = r.Karts[j].X - 0.55
+		} else {
+			lane = r.Karts[j].X + 0.55
+		}
+		if lane > RoadEdge {
+			lane = RoadEdge
+		} else if lane < -RoadEdge {
+			lane = -RoadEdge
+		}
+	}
 	steer := pull + (lane-k.X)*1.5
-	in := Input{Accel: true, Left: steer < -0.05, Right: steer > 0.05}
+	in := Input{Accel: speedPct < top, Left: steer < -0.05, Right: steer > 0.05}
 	if pull > 0.9 || pull < -0.9 {
 		in.Accel = false
 		in.Brake = true
 	}
 	return in
+}
+
+// blocker returns a kart within a few segments ahead of kart i in its
+// path, or -1.
+func (r *Race) blocker(i int) int {
+	k := &r.Karts[i]
+	for j := range r.Karts {
+		if j == i {
+			continue
+		}
+		o := &r.Karts[j]
+		d := r.Track.Wrap(o.Pos - k.Pos)
+		dx := o.X - k.X
+		if d < 3*SegmentLength && dx < KartWidth*1.5 && dx > -KartWidth*1.5 {
+			return j
+		}
+	}
+	return -1
 }
