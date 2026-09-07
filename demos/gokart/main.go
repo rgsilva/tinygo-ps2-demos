@@ -87,6 +87,8 @@ func main() {
 	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
 	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
+	r.items = load(5*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)
+	r.road = load(3*roadCell, roadCell, ct16, texRoadItems)
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
@@ -129,6 +131,8 @@ type game struct {
 	frame     int // since boot, drives the serial markers
 	raceFrame int // since the race started, drives the countdown
 	finished  int // raceFrame the hero finished at
+	rollUntil int // frame the item roll animation ends at
+	heldItem  int // the hero's item last frame
 	auto      bool
 	held      libpad.ReadResult
 	lastLap   int
@@ -139,7 +143,7 @@ type game struct {
 }
 
 func (g *game) restart() {
-	g.race = gokart.NewRace(g.track, bots+1, laps)
+	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.frame))
 	for i := range g.race.Karts {
 		g.race.Karts[i].Color = i + 1 // the bots take the colors after the player's
 	}
@@ -159,7 +163,7 @@ func (g *game) step() {
 	var in gokart.Input
 	p, ok := g.pad.Read()
 	if ok {
-		in = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right}
+		in = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right, Use: p.Circle && !g.held.Circle}
 		if g.auto && (in.Accel || in.Brake || in.Left || in.Right) {
 			g.auto = false
 			debug.Serialf("player driving\n")
@@ -202,6 +206,22 @@ func (g *game) step() {
 			debug.Serialf("bump %d %d\n", b.Rear, b.Front)
 		}
 	}
+	for _, h := range g.race.Hits {
+		g.r.spark(h.Kart, g.frame)
+		if h.Kart == g.hero {
+			debug.Serialf("hit by %d\n", h.Item)
+		}
+	}
+	for _, i := range g.race.Pickups {
+		if i == g.hero {
+			g.rollUntil = g.frame + 40
+			debug.Serialf("item %d\n", k.Item)
+		}
+	}
+	if g.heldItem != gokart.ItemNone && k.Item == gokart.ItemNone {
+		debug.Serialf("used %d\n", g.heldItem)
+	}
+	g.heldItem = k.Item
 
 	switch {
 	case g.raceFrame == countdown:
@@ -223,6 +243,7 @@ func (g *game) draw() {
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
+	r.drawItemSlot(k.Item, g.frame < g.rollUntil, g.frame)
 	if y, ok := g.lampsPos.drop(g.raceFrame, lampScreenW*lampH/lampW*r.sy); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}

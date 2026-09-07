@@ -51,6 +51,12 @@ var (
 	//go:align 16
 	//go:embed assets/banners.16.raw
 	texBanners []byte
+	//go:align 16
+	//go:embed assets/items.raw
+	texItems []byte
+	//go:align 16
+	//go:embed assets/road_items.16.raw
+	texRoadItems []byte
 )
 
 const (
@@ -80,4 +86,6 @@ const (
 	bannerH     = 96
 	bannerCols  = 3
 	bannerRows  = 2
+	itemCell    = 64  // items sheet: box, boost, missile, oil, shield (HUD icons, the shield)
+	roadCell    = 128 // road items sheet: box, missile, oil
 )

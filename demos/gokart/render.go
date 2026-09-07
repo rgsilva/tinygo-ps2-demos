@@ -46,6 +46,8 @@ type renderer struct {
 	backdrop *gskit.GSTexture
 	lamps    *gskit.GSTexture
 	banners  *gskit.GSTexture
+	items    *gskit.GSTexture // HUD icons and the shield bubble
+	road     *gskit.GSTexture // box, missile, oil on the road
 	font     *gskit.GSFont
 
 	fog     [drawDistance]float32 // 1 near .. 0 far
@@ -73,6 +75,13 @@ type sparkFX struct {
 }
 
 const sparkFrames = 14
+
+// Road item sizes in road half-widths.
+const (
+	boxWorldW     = 0.28
+	missileWorldW = 0.3
+	oilWorldW     = 0.4
+)
 
 // A sprite to draw after the road, sorted far to near.
 type sprite struct {
@@ -220,7 +229,12 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		if i < len(r.kartAt) {
 			r.kartAt[i] = kartScreen{x: sx, y: sy, w: sw, visible: true}
 		}
+		if o.Shield {
+			r.addSprite(dz-1, r.items, 4*itemCell, 0, itemCell, itemCell, false, sx, sy+sw*0.2*r.sy, sw*1.4, sw*1.4*r.sy, r.fade[n]*0.55)
+		}
 	}
+
+	r.addRoadItems(race, camZ, camX, frame)
 
 	// Far to near, with the hero drawn among them at its own depth.
 	sort.Slice(r.sprites, func(i, j int) bool { return r.sprites[i].z > r.sprites[j].z })
@@ -236,6 +250,60 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		r.drawHero(k, frame)
 	}
 	r.drawSparks(frame)
+}
+
+// roadPoint places a world position (pos along the track, x across) seen
+// from the camera: screen x, y, the road half-width there, the segment
+// distance n, and whether it is in view.
+func (r *renderer) roadPoint(pos, x, camZ, camX float32, t *gokart.Track) (sx, sy, hw float32, n int, ok bool) {
+	dz := t.Wrap(pos - camZ)
+	n = int(dz / gokart.SegmentLength)
+	if n < 1 || n >= drawDistance {
+		return 0, 0, 0, n, false
+	}
+	p := dz/gokart.SegmentLength - float32(n)
+	cx := r.segX[n] + (r.segX[n+1]-r.segX[n])*p
+	sx, sy, hw = r.project(cx+x*roadWidth, dz, camX)
+	return sx, sy, hw, n, sy <= r.h
+}
+
+// addRoadItems queues the item boxes (spinning and bobbing), missiles and
+// oil puddles as sprites.
+func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int) {
+	t := race.Track
+	for i := range race.Boxes {
+		b := &race.Boxes[i]
+		if b.Respawn > race.Tick {
+			continue
+		}
+		sx, sy, hw, n, ok := r.roadPoint(float32(b.Seg)*gokart.SegmentLength, b.X, camZ, camX, t)
+		if !ok {
+			continue
+		}
+		spin := float32(math.Abs(math.Cos(float64(frame+i*7) * 0.08)))
+		w := hw * boxWorldW
+		bob := hw * 0.03 * float32(math.Sin(float64(frame+i*5)*0.1))
+		r.addSprite(t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ), r.road, 0, 0, roadCell, roadCell, false,
+			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
+	}
+	for i := range race.Missiles {
+		m := &race.Missiles[i]
+		sx, sy, hw, n, ok := r.roadPoint(m.Pos, m.X, camZ, camX, t)
+		if !ok {
+			continue
+		}
+		w := hw * missileWorldW
+		r.addSprite(t.Wrap(m.Pos-camZ), r.road, roadCell, 0, roadCell, roadCell, false, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n])
+	}
+	for i := range race.Oils {
+		o := &race.Oils[i]
+		sx, sy, hw, n, ok := r.roadPoint(o.Pos, o.X, camZ, camX, t)
+		if !ok {
+			continue
+		}
+		w := hw * oilWorldW
+		r.addSprite(t.Wrap(o.Pos-camZ), r.road, 2*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n])
+	}
 }
 
 // spark starts an impact burst on kart i.
@@ -403,6 +471,36 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	if r.heroIndex < len(r.kartAt) {
 		r.kartAt[r.heroIndex] = kartScreen{x: x, y: y, w: sw, visible: true}
 	}
+	if k.Shield {
+		r.drawShield(x, y-sh*0.45, sw*0.62, frame)
+	}
+	if k.Boost > 0 {
+		r.drawBoost(frame)
+	}
+}
+
+// drawShield draws the bubble around a kart center, pulsing.
+func (r *renderer) drawShield(cx, cy, size float32, frame int) {
+	size *= 1 + 0.04*float32(math.Sin(float64(frame)*0.2))
+	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x48, 0)
+	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-size, cy-size*r.sy, 3, 4*itemCell, 0,
+		cx+size, cy+size*r.sy, 3, 5*itemCell, itemCell, c)
+}
+
+// drawBoost draws speed streaks along the sides while boosting.
+func (r *renderer) drawBoost(frame int) {
+	for i := 0; i < 12; i++ {
+		seed := (i*37 + frame/2*17) % 97
+		y := r.h*0.3 + r.h*0.7*float32(seed)/97
+		l := 30 + float32(seed%5)*12
+		side := float32(1)
+		if i%2 == 0 {
+			side = -1
+		}
+		x := r.w/2 + side*(r.w*0.32+float32((seed*3)%40))
+		c := gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, 0x50, 0)
+		gskit.PrimSprite(r.gs, x-l/2, y, x+l/2, y+2*r.sy, 3, c)
+	}
 }
 
 // drawLamps shows the start lights at the top center, their top edge at
@@ -414,4 +512,24 @@ func (r *renderer) drawLamps(state int, y float32) {
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(state * lampW)
 	gskit.PrimSpriteTexture3D(r.gs, r.lamps, x, y, 4, u, 0, x+w, y+h, 4, u+lampW, lampH, white)
+}
+
+// drawItemSlot draws the HUD slot at the top center with the held item's
+// icon, or the roll (icons cycling) for a moment after a pickup.
+func (r *renderer) drawItemSlot(item int, rolling bool, frame int) {
+	size := float32(40)
+	x := r.w/2 - size/2
+	y := 8 * r.sy
+	gskit.PrimSprite(r.gs, x-3, y-3*r.sy, x+size+3, y+(size+3)*r.sy, 4, gskit.GS_SETREG_RGBAQ(0xf0, 0xf0, 0xf0, 0x60, 0))
+	gskit.PrimSprite(r.gs, x, y, x+size, y+size*r.sy, 4, gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x20, 0x70, 0))
+	cell := item
+	if rolling {
+		cell = frame/3%4 + 1
+	}
+	if cell == 0 {
+		return
+	}
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	u := float32(cell * itemCell)
+	gskit.PrimSpriteTexture3D(r.gs, r.items, x+2, y+2*r.sy, 4, u, 0, x+size-2, y+(size-2)*r.sy, 4, u+itemCell, itemCell, white)
 }

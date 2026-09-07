@@ -14,6 +14,10 @@ for i in question boost rocket oil shield; do
 	$mk --cell 64x64 --align center "$src/item-$i.png" "$tmp/$i.png"
 done
 $mk --pack "$out/items.png" "$tmp/question.png" "$tmp/boost.png" "$tmp/rocket.png" "$tmp/oil.png" "$tmp/shield.png"
+for i in question rocket oil; do
+	$mk --cell 128x128 --align center "$src/item-$i.png" "$tmp/big-$i.png"
+done
+$mk --pack "$out/road_items.16.png" "$tmp/big-question.png" "$tmp/big-rocket.png" "$tmp/big-oil.png"
 for s in pine tree rocks board; do
 	$mk --cell 128x128 "$src/roadside-$s.png" "$tmp/$s.png"
 done

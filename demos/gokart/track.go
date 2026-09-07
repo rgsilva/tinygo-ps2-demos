@@ -86,5 +86,8 @@ func buildTrack() *gokart.Track {
 	for i := 40; i < n; i += 90 + r.IntN(120) {
 		t.AddProp(i, kindRocks, 2.4)
 	}
+	for _, seg := range [...]int{60, 330, 640, 900, 1210} {
+		t.AddBoxRow(seg)
+	}
 	return t
 }
