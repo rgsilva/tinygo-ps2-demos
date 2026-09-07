@@ -62,7 +62,8 @@ func main() {
 	r.finish = load(finishW, finishH, texFinish)
 	r.backdrop = load(backdropW, backdropH, texBackdrop)
 	r.lamps = load(3*lampW, lampH, texLamps)
-	r.font = gskit.InitFontFromMemory(fonts.Arial)
+	r.font = gskit.InitFontFromMemory(fonts.Pixel)
+	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
 
 	g := &game{r: r, pad: pad, track: buildTrack(), auto: true}
@@ -148,14 +149,14 @@ func (g *game) step() {
 
 	switch {
 	case g.raceFrame == countdown:
-		g.msg.show("GO!", 30, colBannerGreen, g.frame)
+		g.msg.show("GO!", 38, colBannerGreen, g.frame)
 	case k.Lap != g.lastLap && k.Lap > g.race.Laps:
 		g.finished = g.raceFrame
 		g.msg.show("FINISH", -1, colBannerWhite, g.frame)
 	case k.Lap != g.lastLap && k.Lap == g.race.Laps:
-		g.msg.show("FINAL LAP", 50, colBannerRed, g.frame)
+		g.msg.show("FINAL LAP", 62, colBannerRed, g.frame)
 	case k.Lap != g.lastLap && k.Lap > 1:
-		g.msg.show(fmt.Sprintf("LAP %d", k.Lap), 50, colBannerGold, g.frame)
+		g.msg.show(fmt.Sprintf("LAP %d", k.Lap), 62, colBannerGold, g.frame)
 	}
 	g.lastLap = k.Lap
 	g.raceFrame++
@@ -166,13 +167,13 @@ func (g *game) draw() {
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.frame, g.work)
-	if x, ok := g.lampsPos.position(g.raceFrame, r.w, lampW); ok {
-		r.drawLamps(lampState(g.raceFrame), x)
+	if y, ok := g.lampsPos.drop(g.raceFrame, float32(lampH)*r.sy); ok {
+		r.drawLamps(lampState(g.raceFrame), y)
 	}
 	g.msg.draw(r, g.frame)
 	if g.auto && g.raceFrame > countdown && g.frame%60 < 40 {
 		text := "PRESS X TO DRIVE"
-		hudText(r, r.w/2-r.font.TextWidth(text, 1)/2, r.h-40*r.sy, 1, text)
+		hudText(r, r.w/2-r.font.TextWidth(text, 2)/2, r.h-44*r.sy, 2, text)
 	}
 }
 
@@ -196,17 +197,19 @@ func drawHUD(r *renderer, k *gokart.Kart, laps, frame int, work time.Duration) {
 	if lap > laps {
 		lap = laps
 	}
-	hudText(r, 10, 8*r.sy, 1, fmt.Sprintf("LAP %d/%d", lap, laps))
-	hudText(r, r.w-200, 8*r.sy, 1, fmt.Sprintf("%3.0f km/h", k.Speed/gokart.MaxSpeed*220))
+	hudText(r, 12, 10*r.sy, 2, fmt.Sprintf("LAP %d/%d", lap, laps))
+	speed := fmt.Sprintf("%3.0f KM/H", k.Speed/gokart.MaxSpeed*220)
+	hudText(r, r.w-12-r.font.TextWidth(speed, 2), 10*r.sy, 2, speed)
 	ms := float32(work.Microseconds()) / 1000
-	hudText(r, 10, r.h-24*r.sy, 0.6, fmt.Sprintf("frame %d  %.1f ms", frame, ms))
+	hudText(r, 12, r.h-20*r.sy, 1, fmt.Sprintf("FRAME %d  %.1f MS", frame, ms))
 }
 
-// hudText prints white text with a drop shadow.
+// hudText prints white text with a drop shadow; scale is whole pixels of
+// the pixel font.
 func hudText(r *renderer, x, y, scale float32, text string) {
-	shadow := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x70, 0)
+	shadow := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0)
 	white := gskit.GS_SETREG_RGBAQ(0xFF, 0xFF, 0xFF, 0x80, 0)
-	gskit.FontPrintXY(r.gs, r.font, x+1, y+r.sy, 4, scale, scale*r.sy, shadow, text)
+	gskit.FontPrintXY(r.gs, r.font, x+scale, y+scale*r.sy, 4, scale, scale*r.sy, shadow, text)
 	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, white, text)
 }
 

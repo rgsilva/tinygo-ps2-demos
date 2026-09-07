@@ -16,14 +16,14 @@ type banner struct {
 
 const (
 	bannerSlide = 12 // frames sliding in, and out
-	bannerScale = 5
+	bannerScale = 6  // pixels per font pixel
 )
 
 var (
-	colBannerGold  = [3]uint8{0xff, 0xd0, 0x40}
-	colBannerWhite = [3]uint8{0xf0, 0xf0, 0xf0}
-	colBannerGreen = [3]uint8{0x60, 0xff, 0x60}
-	colBannerRed   = [3]uint8{0xff, 0x60, 0x60}
+	colBannerGold  = [3]uint8{0xff, 0xb0, 0x00}
+	colBannerWhite = [3]uint8{0xff, 0xff, 0xff}
+	colBannerGreen = [3]uint8{0x20, 0xf0, 0x20}
+	colBannerRed   = [3]uint8{0xff, 0x20, 0x20}
 )
 
 func (b *banner) show(text string, hold int, color [3]uint8, frame int) {
@@ -51,6 +51,27 @@ func (b *banner) position(age int, w, tw float32) (float32, bool) {
 	return 0, false
 }
 
+// drop returns the top y of something of height h that drops in from
+// above the screen, holds, and retracts, on the banner's timing.
+func (b *banner) drop(age int, h float32) (float32, bool) {
+	const top = 12
+	switch {
+	case age < 0:
+		return 0, false
+	case age < bannerSlide:
+		p := float32(age) / bannerSlide
+		p = 1 - (1-p)*(1-p)
+		return -h + (top+h)*p, true
+	case b.hold < 0 || age < bannerSlide+b.hold:
+		return top, true
+	case age < 2*bannerSlide+b.hold:
+		p := float32(age-bannerSlide-b.hold) / bannerSlide
+		p = p * p
+		return top - (top+h)*p, true
+	}
+	return 0, false
+}
+
 // draw prints the banner for frame, letter by letter so the shine can
 // brighten the letters it passes over.
 func (b *banner) draw(r *renderer, frame int) {
@@ -67,9 +88,9 @@ func (b *banner) draw(r *renderer, frame int) {
 	}
 	th := float32(r.font.CharHeight()) * sy
 	x := cx - tw/2
-	y := r.h*0.36 - th/2
-	shadow := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x60, 0)
-	gskit.FontPrintXY(r.gs, r.font, x+3, y+3*r.sy, 5, sx, sy, shadow, b.text)
+	y := r.h*0.44 - th/2
+	shadow := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0)
+	gskit.FontPrintXY(r.gs, r.font, x+4, y+4*r.sy, 5, sx, sy, shadow, b.text)
 
 	// The shine crosses the text once while it holds in the middle.
 	shine := float32(-1)
