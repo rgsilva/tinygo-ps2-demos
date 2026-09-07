@@ -60,6 +60,37 @@ type renderer struct {
 	kartAt    [8]kartScreen // where each kart was drawn this frame
 	heroIndex int
 	sparks    []sparkFX
+	shields   [8]shieldFX
+}
+
+// shieldFX animates a kart's bubble: fading in when raised, bursting
+// when popped.
+type shieldFX struct {
+	on    bool
+	since int // frame it was raised or popped
+}
+
+const shieldAnim = 8
+
+// shieldLook returns the bubble's scale and alpha factors for kart i, and
+// whether to draw it at all.
+func (r *renderer) shieldLook(i int, on bool, frame int) (scale, alpha float32, show bool) {
+	fx := &r.shields[i]
+	if on != fx.on {
+		fx.on, fx.since = on, frame
+	}
+	age := frame - fx.since
+	switch {
+	case on && age < shieldAnim:
+		p := float32(age) / shieldAnim
+		return 0.6 + 0.4*p, p, true
+	case on:
+		return 1, 1, true
+	case age < shieldAnim:
+		p := float32(age) / shieldAnim
+		return 1 + 0.8*p, 1 - p, true
+	}
+	return 0, 0, false
 }
 
 // kartScreen is a kart's place on screen: bottom center and width.
@@ -229,8 +260,8 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		if i < len(r.kartAt) {
 			r.kartAt[i] = kartScreen{x: sx, y: sy, w: sw, visible: true}
 		}
-		if o.Shield {
-			r.addSprite(dz-1, r.items, 4*itemCell, 0, itemCell, itemCell, false, sx, sy+sw*0.2*r.sy, sw*1.4, sw*1.4*r.sy, r.fade[n]*0.55)
+		if sc, al, show := r.shieldLook(i, o.Shield, frame); show {
+			r.addSprite(dz-1, r.items, 4*itemCell, 0, itemCell, itemCell, false, sx, sy+sw*0.2*r.sy, sw*1.4*sc, sw*1.4*sc*r.sy, r.fade[n]*0.55*al)
 		}
 	}
 
@@ -471,18 +502,19 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	if r.heroIndex < len(r.kartAt) {
 		r.kartAt[r.heroIndex] = kartScreen{x: x, y: y, w: sw, visible: true}
 	}
-	if k.Shield {
-		r.drawShield(x, y-sh*0.45, sw*0.62, frame)
+	if sc, al, show := r.shieldLook(r.heroIndex, k.Shield, frame); show {
+		r.drawShield(x, y-sh*0.45, sw*0.62*sc, al, frame)
 	}
 	if k.Boost > 0 {
 		r.drawBoost(frame)
 	}
 }
 
-// drawShield draws the bubble around a kart center, pulsing.
-func (r *renderer) drawShield(cx, cy, size float32, frame int) {
+// drawShield draws the bubble around a kart center, pulsing, at alpha
+// (0..1 of its normal translucency).
+func (r *renderer) drawShield(cx, cy, size, alpha float32, frame int) {
 	size *= 1 + 0.04*float32(math.Sin(float64(frame)*0.2))
-	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x48, 0)
+	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, uint8(0x48*alpha), 0)
 	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-size, cy-size*r.sy, 3, 4*itemCell, 0,
 		cx+size, cy+size*r.sy, 3, 5*itemCell, itemCell, c)
 }
