@@ -110,6 +110,11 @@ func (r *Race) items(prev []float32, inputs []Input) {
 		k := &r.Karts[i]
 		moved := k.Speed * Step
 		use := i < len(inputs) && inputs[i].Use
+		if k.Item != ItemNone {
+			k.Held++
+		} else {
+			k.Held = 0
+		}
 		if k.Rolling > 0 {
 			k.Rolling--
 			if use && k.Rolling > RollHurry {

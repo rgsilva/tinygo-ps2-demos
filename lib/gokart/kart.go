@@ -41,6 +41,7 @@ type Kart struct {
 	Color   int     // kart sheet
 	Item    int     // held item (Item*)
 	Rolling int     // frames left of the item roll after a pickup
+	Held    int     // frames the item has been held
 	Boost   int     // frames of boost left
 	Spin    int     // frames of spin-out left
 	Shield  bool

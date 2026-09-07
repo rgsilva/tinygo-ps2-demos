@@ -44,11 +44,14 @@ func (r *Race) wantsToUse(i int, curveAhead float32) bool {
 			}
 		}
 	case ItemOil:
+		// With someone close behind, or anyway within a few seconds,
+		// preferably on a straight where it is hard to see coming.
 		for j := range r.Karts {
-			if j != i && r.Track.Wrap(k.Pos-r.Karts[j].Pos) < 4*SegmentLength {
+			if j != i && r.Track.Wrap(k.Pos-r.Karts[j].Pos) < 6*SegmentLength {
 				return true
 			}
 		}
+		return k.Held > 240 && curveAhead < 1 && curveAhead > -1 || k.Held > 600
 	case ItemBoost:
 		return curveAhead < 2 && curveAhead > -2
 	case ItemShield:

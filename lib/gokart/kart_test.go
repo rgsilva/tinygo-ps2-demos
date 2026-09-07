@@ -320,3 +320,16 @@ func TestRollIsWeightedByPosition(t *testing.T) {
 		t.Fatalf("weights look wrong: leader %v last %v", leader, last)
 	}
 }
+
+func TestBotDropsOilEventually(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(200)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 1000, Speed: MaxSpeed, Item: ItemOil}
+	for i := 0; i < 700 && r.Karts[0].Item != ItemNone; i++ {
+		r.Step([]Input{r.Drive(0, 0, 1)})
+	}
+	if r.Karts[0].Item != ItemNone {
+		t.Fatalf("a lone bot held its oil for over 700 frames")
+	}
+}
