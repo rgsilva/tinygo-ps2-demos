@@ -48,21 +48,22 @@ func main() {
 	gskit.SetPrimAlpha(gs, gskit.GS_BLEND_SOURCE_ALPHA, false)
 
 	r := newRenderer(gs)
-	load := func(w, h int, data []byte) *gskit.GSTexture {
-		t := gskit.NewTexture(w, h, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	load := func(w, h, psm int, data []byte) *gskit.GSTexture {
+		t := gskit.NewTexture(w, h, psm, gskit.GS_FILTER_LINEAR)
 		must(t.Upload(gs, data))
 		return t
 	}
-	r.karts[0] = load(kartFrames*kartCell, kartCell, texKartRed)
-	r.karts[1] = load(kartFrames*kartCell, kartCell, texKartGreen)
-	r.karts[2] = load(kartFrames*kartCell, kartCell, texKartYellow)
-	r.karts[3] = load(kartFrames*kartCell, kartCell, texKartOrange)
-	r.karts[4] = load(kartFrames*kartCell, kartCell, texKartPink)
-	r.scenery = load(4*sceneryCell, sceneryCell, texScenery)
-	r.finish = load(finishW, finishH, texFinish)
-	r.backdrop = load(backdropW, backdropH, texBackdrop)
-	r.lamps = load(3*lampW, lampH, texLamps)
-	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, texBanners)
+	ct16 := gskit.GS_PSM_CT16
+	r.karts[0] = load(kartFrames*kartCell, kartCell, ct16, texKartRed)
+	r.karts[1] = load(kartFrames*kartCell, kartCell, ct16, texKartGreen)
+	r.karts[2] = load(kartFrames*kartCell, kartCell, ct16, texKartYellow)
+	r.karts[3] = load(kartFrames*kartCell, kartCell, ct16, texKartOrange)
+	r.karts[4] = load(kartFrames*kartCell, kartCell, ct16, texKartPink)
+	r.scenery = load(4*sceneryCell, sceneryCell, ct16, texScenery)
+	r.finish = load(finishW, finishH, ct16, texFinish)
+	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
+	r.lamps = load(3*lampW, lampH, ct16, texLamps)
+	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))

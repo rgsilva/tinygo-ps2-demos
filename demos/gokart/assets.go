@@ -2,39 +2,39 @@ package main
 
 import _ "embed"
 
-// Sprite sheets (CT32 raw, 16-byte aligned for the GS DMA), made from the
-// PNGs next to them by tools/png2raw.py (make); the PNGs come from
-// mkassets.sh.
+// Sprite sheets (raw, 16-byte aligned for the GS DMA; *.16 are CT16, the
+// rest CT32), made from the PNGs next to them by tools/png2raw.py (make);
+// the PNGs come from mkassets.sh.
 var (
 	//go:align 16
-	//go:embed assets/kart_red.raw
+	//go:embed assets/kart_red.16.raw
 	texKartRed []byte
 	//go:align 16
-	//go:embed assets/kart_green.raw
+	//go:embed assets/kart_green.16.raw
 	texKartGreen []byte
 	//go:align 16
-	//go:embed assets/kart_yellow.raw
+	//go:embed assets/kart_yellow.16.raw
 	texKartYellow []byte
 	//go:align 16
-	//go:embed assets/kart_orange.raw
+	//go:embed assets/kart_orange.16.raw
 	texKartOrange []byte
 	//go:align 16
-	//go:embed assets/kart_pink.raw
+	//go:embed assets/kart_pink.16.raw
 	texKartPink []byte
 	//go:align 16
-	//go:embed assets/scenery.raw
+	//go:embed assets/scenery.16.raw
 	texScenery []byte
 	//go:align 16
-	//go:embed assets/finish.raw
+	//go:embed assets/finish.16.raw
 	texFinish []byte
 	//go:align 16
-	//go:embed assets/backdrop.raw
+	//go:embed assets/backdrop.16.raw
 	texBackdrop []byte
 	//go:align 16
-	//go:embed assets/lamps.raw
+	//go:embed assets/lamps.16.raw
 	texLamps []byte
 	//go:align 16
-	//go:embed assets/banners.raw
+	//go:embed assets/banners.16.raw
 	texBanners []byte
 )
 
@@ -46,8 +46,8 @@ const (
 // Sheet sizes in pixels.
 const (
 	sceneryCell = 128
-	finishW     = 256
-	finishH     = 128
+	finishW     = 512
+	finishH     = 256
 	backdropW   = 512
 	backdropH   = 160
 	lampW       = 64 // lamps sheet: off, red, green
