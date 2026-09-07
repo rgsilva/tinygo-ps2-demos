@@ -48,6 +48,7 @@ type renderer struct {
 	font     *gskit.GSFont
 
 	fog     [drawDistance]float32 // 1 near .. 0 far
+	fade    [drawDistance]float32 // sprite alpha: 1 until the far third, then 0
 	colors  [drawDistance][2][5]uint64
 	segX    [drawDistance + 1]float32 // curve offset of each drawn segment's near edge
 	sprites []sprite
@@ -73,6 +74,10 @@ func newRenderer(gs gskit.GSGlobal) *renderer {
 	for n := 0; n < drawDistance; n++ {
 		d := float64(n) / drawDistance
 		r.fog[n] = float32(math.Exp(-d * d * fogDensity))
+		r.fade[n] = 1
+		if d > 0.66 {
+			r.fade[n] = float32((1 - d) / 0.34)
+		}
 		for i := 0; i < 2; i++ {
 			r.colors[n][i][0] = r.fogged(colGrass[i], n)
 			r.colors[n][i][1] = r.fogged(colRumble[i], n)
@@ -165,7 +170,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			d := &spriteDefs[p.Kind]
 			sx := x1 + w1*p.X
 			sw := w1 * d.worldW
-			r.addSprite(z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, y1, sw, sw*d.h/d.w*r.sy, r.fog[n])
+			r.addSprite(z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, y1, sw, sw*d.h/d.w*r.sy, r.fade[n])
 		}
 	}
 
@@ -188,7 +193,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		}
 		sw := hw * kartWorldW / roadWidth
 		fr, flip := kartFrame(o.Steer)
-		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fog[n])
+		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
 	}
 
 	sort.Slice(r.sprites, func(i, j int) bool { return r.sprites[i].z > r.sprites[j].z })
