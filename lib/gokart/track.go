@@ -23,9 +23,10 @@ type Prop struct {
 	X    float32
 }
 
-// Track is a closed loop of segments.
+// Track is a closed loop of segments with item boxes on it.
 type Track struct {
 	Segments []Segment
+	Boxes    []BoxSpot
 }
 
 // Length is the track length in world units.

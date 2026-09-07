@@ -28,16 +28,21 @@ type Input struct {
 	Brake bool
 	Left  bool
 	Right bool
+	Use   bool // fire the held item
 }
 
 // Kart is one racer's state.
 type Kart struct {
-	Pos   float32 // distance along the track, 0 <= Pos < Length
-	X     float32 // lateral offset in road half-widths, 0 is the center
-	Speed float32 // world units per second
-	Steer float32 // -1 (left) .. 1 (right), ramped from the input
-	Lap   int     // completed laps
-	Color int     // kart sheet
+	Pos    float32 // distance along the track, 0 <= Pos < Length
+	X      float32 // lateral offset in road half-widths, 0 is the center
+	Speed  float32 // world units per second
+	Steer  float32 // -1 (left) .. 1 (right), ramped from the input
+	Lap    int     // completed laps
+	Color  int     // kart sheet
+	Item   int     // held item (Item*)
+	Boost  int     // frames of boost left
+	Spin   int     // frames of spin-out left
+	Shield bool
 }
 
 // OnGrass reports whether the kart is off the road.
@@ -45,6 +50,16 @@ func (k *Kart) OnGrass() bool { return k.X > RoadEdge || k.X < -RoadEdge }
 
 // Update advances the kart by one Step on track t with input in.
 func (k *Kart) Update(t *Track, in Input) {
+	if k.Spin > 0 {
+		k.spinStep(t)
+		return
+	}
+	top := float32(MaxSpeed)
+	if k.Boost > 0 {
+		k.Boost--
+		top *= BoostSpeed
+	}
+
 	// Steering ramps so a digital pad still steers smoothly.
 	target := float32(0)
 	if in.Left {
@@ -90,14 +105,33 @@ func (k *Kart) Update(t *Track, in Input) {
 	if grass && k.Speed > GrassMax {
 		accel = GrassDecel
 	}
+	if k.Boost > 0 {
+		accel = Accel * 2
+	}
 	k.Speed += accel * Step
 	if k.Speed < 0 {
 		k.Speed = 0
 	}
-	if k.Speed > MaxSpeed {
-		k.Speed = MaxSpeed
+	if k.Speed > top {
+		k.Speed = top
 	}
+	k.advance(t)
+}
 
+// spinStep is a step of a spinning kart: no control, wobbling, slowing
+// down to SpinMinSpeed.
+func (k *Kart) spinStep(t *Track) {
+	k.Spin--
+	k.Steer = spinWobble(k.Spin)
+	k.X += k.Steer * 0.004
+	if k.Speed > SpinMinSpeed {
+		k.Speed += (SpinMinSpeed - k.Speed) * 0.04
+	}
+	k.advance(t)
+}
+
+// advance moves the kart along the track, counting laps.
+func (k *Kart) advance(t *Track) {
 	k.Pos += k.Speed * Step
 	if k.Pos >= t.Length() {
 		k.Pos -= t.Length()

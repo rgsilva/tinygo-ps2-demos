@@ -81,7 +81,7 @@ func TestSteerRamps(t *testing.T) {
 func TestDriveLaps(t *testing.T) {
 	tr := testTrack()
 	tr.Curve(20, 40, 20, 5)
-	r := NewRace(tr, 1, 5)
+	r := NewRace(tr, 1, 5, 1)
 	k := &r.Karts[0]
 	for i := 0; i < 60*30; i++ {
 		r.Step([]Input{r.Drive(0, 0, 1)})
@@ -97,7 +97,7 @@ func TestDriveLaps(t *testing.T) {
 func TestCollisionSlowsTheRearKart(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
-	r := NewRace(tr, 2, 5)
+	r := NewRace(tr, 2, 5, 1)
 	r.Karts[0] = Kart{Pos: 1000, X: 0, Speed: MaxSpeed / 2}
 	r.Karts[1] = Kart{Pos: 1000 - KartLength/2, X: 0.1, Speed: MaxSpeed}
 	r.Step(nil)
@@ -118,7 +118,7 @@ func TestCollisionSlowsTheRearKart(t *testing.T) {
 func TestPositions(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
-	r := NewRace(tr, 3, 5)
+	r := NewRace(tr, 3, 5, 1)
 	r.Karts[0] = Kart{Pos: 500, Lap: 1}
 	r.Karts[1] = Kart{Pos: 19000, Lap: 0}
 	r.Karts[2] = Kart{Pos: 600, Lap: 1}
@@ -129,7 +129,7 @@ func TestPositions(t *testing.T) {
 
 func TestBotsRaceWithoutSticking(t *testing.T) {
 	tr := testTrack()
-	r := NewRace(tr, 5, 3)
+	r := NewRace(tr, 5, 3, 1)
 	in := make([]Input, 5)
 	for i := 0; i < 60*40; i++ {
 		for j := range in {
@@ -147,7 +147,7 @@ func TestBotsRaceWithoutSticking(t *testing.T) {
 func TestRaceFinishes(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(30)
-	r := NewRace(tr, 1, 2)
+	r := NewRace(tr, 1, 2, 1)
 	in := []Input{{Accel: true}}
 	for i := 0; i < 60*60 && !r.Done(); i++ {
 		r.Step(in)
@@ -160,5 +160,119 @@ func TestRaceFinishes(t *testing.T) {
 	}
 	if r.Karts[0].Speed != 0 {
 		t.Fatalf("finished kart still moving at %v", r.Karts[0].Speed)
+	}
+}
+
+func TestBoxGivesAnItemAndRespawns(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(50)
+	tr.AddBoxRow(10)
+	r := NewRace(tr, 1, 3, 1)
+	r.Karts[0] = Kart{Pos: 9*SegmentLength + 100, X: 0, Speed: MaxSpeed}
+	r.Step(nil)
+	if r.Karts[0].Item == ItemNone {
+		t.Fatalf("no item after driving through the box")
+	}
+	if len(r.Pickups) != 1 || r.Boxes[1].Respawn != BoxRespawn {
+		t.Fatalf("pickups %v, box respawn %d", r.Pickups, r.Boxes[1].Respawn)
+	}
+	// A second kart right behind finds the box gone.
+	r.Karts = append(r.Karts, Kart{Pos: 9*SegmentLength + 100, X: 0, Speed: MaxSpeed})
+	r.prev = append(r.prev, 0)
+	r.Step(nil)
+	if r.Karts[1].Item != ItemNone {
+		t.Fatalf("the taken box gave another item")
+	}
+}
+
+func TestMissileHitsTheKartAhead(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, X: 0.2, Speed: MaxSpeed / 2, Item: ItemMissile}
+	r.Karts[1] = Kart{Pos: 5000 + 6*SegmentLength, X: -0.3, Speed: MaxSpeed / 2}
+	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
+	if len(r.Missiles) != 1 || r.Karts[0].Item != ItemNone {
+		t.Fatalf("missile not fired: %v item %d", r.Missiles, r.Karts[0].Item)
+	}
+	for i := 0; i < 120 && r.Karts[1].Spin == 0; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[1].Spin == 0 {
+		t.Fatalf("the kart ahead was not hit (missiles %v)", r.Missiles)
+	}
+	if len(r.Missiles) != 0 {
+		t.Fatalf("missile still flying after the hit")
+	}
+}
+
+func TestShieldTakesAHit(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, Shield: true}
+	r.strike(0, ItemOil)
+	if r.Karts[0].Shield || r.Karts[0].Spin != 0 {
+		t.Fatalf("shield did not take the hit: shield %v spin %d", r.Karts[0].Shield, r.Karts[0].Spin)
+	}
+}
+
+func TestOilSpinsWhoeverDrivesOverIt(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, X: 0, Speed: MaxSpeed, Item: ItemOil}
+	r.Karts[1] = Kart{Pos: 5000 - 3*SegmentLength, X: 0.1, Speed: MaxSpeed}
+	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
+	if len(r.Oils) != 1 {
+		t.Fatalf("oil not dropped")
+	}
+	for i := 0; i < 60 && r.Karts[1].Spin == 0; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[1].Spin == 0 {
+		t.Fatalf("the kart behind did not hit the oil")
+	}
+	if r.Karts[1].Item != ItemNone {
+		t.Fatalf("unexpected item")
+	}
+	if len(r.Oils) != 0 {
+		t.Fatalf("oil still there after the hit")
+	}
+}
+
+func TestBoostRaisesTheTopSpeed(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 50, 1)
+	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed, Item: ItemBoost}
+	r.Step([]Input{{Accel: true, Use: true}})
+	for i := 0; i < 60; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if r.Karts[0].Speed <= MaxSpeed {
+		t.Fatalf("no boost: %v", r.Karts[0].Speed)
+	}
+	for i := 0; i < BoostFrames+120; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if r.Karts[0].Speed != MaxSpeed {
+		t.Fatalf("boost did not end: %v", r.Karts[0].Speed)
+	}
+}
+
+func TestRollIsWeightedByPosition(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 9000}
+	r.Karts[1] = Kart{Pos: 1000}
+	var leader, last [itemKinds]int
+	for i := 0; i < 2000; i++ {
+		leader[r.roll(0)]++
+		last[r.roll(1)]++
+	}
+	if leader[ItemMissile] >= last[ItemMissile] || leader[ItemOil] <= last[ItemOil] {
+		t.Fatalf("weights look wrong: leader %v last %v", leader, last)
 	}
 }

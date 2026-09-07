@@ -1,14 +1,24 @@
 package gokart
 
+import "math/rand/v2"
+
 // Race is a track with karts on it, advanced one Step at a time. A kart
 // has finished after Laps crossings of the line past the first; it then
 // coasts to a stop.
 type Race struct {
-	Track *Track
-	Karts []Kart
-	Laps  int
-	Tick  int
-	Bumps []Bump // collisions of the last Step
+	Track    *Track
+	Karts    []Kart
+	Laps     int
+	Tick     int
+	Boxes    []Box
+	Missiles []Missile
+	Oils     []Oil
+	Bumps    []Bump // collisions of the last Step
+	Hits     []Hit  // item strikes of the last Step
+	Pickups  []int  // karts that took a box in the last Step
+
+	rng  *rand.Rand
+	prev []float32 // positions before the last Step
 }
 
 const (
@@ -27,9 +37,13 @@ type Bump struct {
 }
 
 // NewRace puts n karts on the grid of t for a race of laps laps, kart i in
-// color i, in two columns from the line back.
-func NewRace(t *Track, n, laps int) *Race {
-	r := &Race{Track: t, Karts: make([]Kart, n), Laps: laps}
+// color i, in two columns from the line back. seed drives the item rolls.
+func NewRace(t *Track, n, laps int, seed uint64) *Race {
+	r := &Race{Track: t, Karts: make([]Kart, n), Laps: laps,
+		rng: rand.New(rand.NewPCG(seed, 0x60ca27)), prev: make([]float32, n)}
+	for _, b := range t.Boxes {
+		r.Boxes = append(r.Boxes, Box{BoxSpot: b})
+	}
 	for i := range r.Karts {
 		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i*GridGap + GridStart)) * SegmentLength), Color: i}
 		if i%2 == 1 {
@@ -44,6 +58,7 @@ func NewRace(t *Track, n, laps int) *Race {
 // Step advances every kart with its input (missing inputs are idle).
 func (r *Race) Step(inputs []Input) {
 	for i := range r.Karts {
+		r.prev[i] = r.Karts[i].Pos
 		var in Input
 		if i < len(inputs) && !r.Finished(i) {
 			in = inputs[i]
@@ -51,6 +66,7 @@ func (r *Race) Step(inputs []Input) {
 		r.Karts[i].Update(r.Track, in)
 	}
 	r.collide()
+	r.items(r.prev, inputs)
 	r.Tick++
 }
 

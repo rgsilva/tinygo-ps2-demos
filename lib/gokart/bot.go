@@ -27,7 +27,30 @@ func (r *Race) Drive(i int, lane, top float32) Input {
 		in.Accel = false
 		in.Brake = true
 	}
+	in.Use = r.wantsToUse(i, ahead)
 	return in
+}
+
+// wantsToUse decides when a bot fires its item: a missile with a kart in
+// range ahead, oil with one close behind, boost on a gentle stretch, a
+// shield at once.
+func (r *Race) wantsToUse(i int, curveAhead float32) bool {
+	k := &r.Karts[i]
+	switch k.Item {
+	case ItemMissile:
+		return r.nearestAhead(k.Pos, k.X, i) >= 0
+	case ItemOil:
+		for j := range r.Karts {
+			if j != i && r.Track.Wrap(k.Pos-r.Karts[j].Pos) < 4*SegmentLength {
+				return true
+			}
+		}
+	case ItemBoost:
+		return curveAhead < 2 && curveAhead > -2
+	case ItemShield:
+		return true
+	}
+	return false
 }
 
 // blocker returns a kart within a few segments ahead of kart i in its
