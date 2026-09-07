@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Convert a PNG to a raw GS texture (CT32: R8 G8 B8 A8 per pixel).
+"""Convert a PNG to a raw GS texture (CT32: R8 G8 B8 A8 per pixel, or with
+--ct16 CT16: RGBA 5551, alpha set for PNG alpha >= 128).
 
 The GS alpha scale is 0..0x80 (0x80 = opaque), so the PNG's 0..255 alpha is
 halved; an RGB PNG gets 0x80 everywhere. 8-bit RGB/RGBA, non-interlaced.
 
-Usage: png2raw.py in.png out.raw
+Usage: png2raw.py [--ct16] in.png out.raw
 """
 import struct, sys, zlib
 
@@ -57,13 +58,25 @@ def decode(data):
 
 
 def main():
-    src, dst = sys.argv[1], sys.argv[2]
+    args = sys.argv[1:]
+    ct16 = args and args[0] == "--ct16"
+    if ct16:
+        args = args[1:]
+    src, dst = args
     w, h, bpp, px = decode(open(src, "rb").read())
-    out = bytearray(w * h * 4)
-    for i in range(w * h):
-        r, g, b = px[i * bpp], px[i * bpp + 1], px[i * bpp + 2]
-        a = (px[i * bpp + 3] + 1) // 2 if bpp == 4 else 0x80
-        out[i * 4:i * 4 + 4] = bytes((r, g, b, a))
+    if ct16:
+        out = bytearray(w * h * 2)
+        for i in range(w * h):
+            r, g, b = px[i * bpp] >> 3, px[i * bpp + 1] >> 3, px[i * bpp + 2] >> 3
+            a = 1 if bpp == 3 or px[i * bpp + 3] >= 128 else 0
+            v = r | g << 5 | b << 10 | a << 15
+            out[i * 2], out[i * 2 + 1] = v & 0xFF, v >> 8
+    else:
+        out = bytearray(w * h * 4)
+        for i in range(w * h):
+            r, g, b = px[i * bpp], px[i * bpp + 1], px[i * bpp + 2]
+            a = (px[i * bpp + 3] + 1) // 2 if bpp == 4 else 0x80
+            out[i * 4:i * 4 + 4] = bytes((r, g, b, a))
     open(dst, "wb").write(out)
 
 

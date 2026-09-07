@@ -4,7 +4,9 @@
 Cuts a source PNG into equal columns (frames), trims the transparent margin
 of each frame, scales all frames by one factor so they fit a cell, and packs
 them side by side into an RGBA PNG. Alpha is snapped (>= 250 opaque, <= 4
-transparent) and colors are averaged premultiplied. An opaque strip
+transparent), colors are averaged premultiplied, and the color of the
+nearest opaque pixel is bled into transparent ones so that bilinear
+sampling of a magnified edge does not mix in black. An opaque strip
 (--opaque) is cropped and scaled to the cell instead.
 
 Usage:
@@ -105,6 +107,29 @@ def scale(w, h, px, nw, nh):
     return out
 
 
+def bleed(w, h, px, passes=4):
+    """Copy the color of an opaque neighbour into each transparent pixel."""
+    for _ in range(passes):
+        todo = []
+        for y in range(h):
+            for x in range(w):
+                i = (y * w + x) * 4
+                if px[i + 3] or px[i] or px[i + 1] or px[i + 2]:
+                    continue
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h:
+                        j = (ny * w + nx) * 4
+                        if px[j + 3] or px[j] or px[j + 1] or px[j + 2]:
+                            todo.append((i, px[j:j + 3]))
+                            break
+        if not todo:
+            break
+        for i, c in todo:
+            px[i:i + 3] = c
+    return px
+
+
 def blit(dw, dh, dst, sw, sh, src, x0, y0):
     for y in range(sh):
         d = ((y0 + y) * dw + x0) * 4
@@ -134,7 +159,7 @@ def sheet(src, dst, frames, cw, ch, align, opaque, cropbox):
         x = f * cw + (cw - fw2) // 2
         y = ch - fh2 if align == "bottom" else (ch - fh2) // 2
         blit(cw * frames, ch, out, fw2, fh2, img, x, y)
-    write(dst, cw * frames, ch, out)
+    write(dst, cw * frames, ch, bleed(cw * frames, ch, out))
 
 
 def pack(dst, srcs, vertical=False):

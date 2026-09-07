@@ -115,10 +115,13 @@ $(BUILD)/%.elf: $(GO_SOURCES) $(IRX_FILES) $(RAW_FILES) $(MAKEFILES_) | $(BUILD)
 	$(Q)$(TINYGO_ENV) $(TINYGO) build $(TINYGO_FLAGS) $($*_TINYGO_FLAGS) \
 	  -ldflags '-extldflags "-Wl,--defsym=_heap_size=$(or $($*_LIBC_HEAP),$(LIBC_HEAP))"' -o $@ ./$(dir_$*)
 
-# Raw GS textures (CT32, alpha 0..0x80) from the PNGs next to them. They
-# are tracked in git; the rule keeps them current (and make must not
-# delete them as intermediates).
+# Raw GS textures (CT32, alpha 0..0x80; CT16 for *.16.png) from the PNGs
+# next to them. They are tracked in git; the rule keeps them current (and
+# make must not delete them as intermediates).
 .SECONDARY: $(RAW_FILES) $(IRX_FILES)
+%.16.raw: %.16.png tools/png2raw.py
+	@echo "  PNG2RAW $@ (CT16)"
+	$(Q)$(PYTHON) tools/png2raw.py --ct16 $< $@
 %.raw: %.png tools/png2raw.py
 	@echo "  PNG2RAW $@"
 	$(Q)$(PYTHON) tools/png2raw.py $< $@
