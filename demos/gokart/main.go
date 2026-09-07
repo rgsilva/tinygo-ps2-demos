@@ -58,7 +58,7 @@ func main() {
 	for i, sheet := range kartSheets {
 		r.karts[i] = load(kartFrames*kartCell, kartCell, ct16, sheet)
 	}
-	r.hero = load(kartFrames*heroCell, heroCell, ct16, heroSheets[hero])
+	r.hero = load(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, heroSheets[hero])
 	r.scenery = load(4*sceneryCell, sceneryCell, ct16, texScenery)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)

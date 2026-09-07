@@ -3,8 +3,8 @@ package main
 import _ "embed"
 
 // Sprite sheets (raw, 16-byte aligned for the GS DMA; *.16 are CT16, the
-// rest CT32), made from the PNGs next to them by tools/png2raw.py (make);
-// the PNGs come from mkassets.sh.
+// rest CT32 with smooth alpha), made from the PNGs next to them by
+// tools/png2raw.py (make); the PNGs come from mkassets.sh.
 var (
 	//go:align 16
 	//go:embed assets/kart_red.16.raw
@@ -22,19 +22,19 @@ var (
 	//go:embed assets/kart_pink.16.raw
 	texKartPink []byte
 	//go:align 16
-	//go:embed assets/hero_red.16.raw
+	//go:embed assets/hero_red.raw
 	texHeroRed []byte
 	//go:align 16
-	//go:embed assets/hero_green.16.raw
+	//go:embed assets/hero_green.raw
 	texHeroGreen []byte
 	//go:align 16
-	//go:embed assets/hero_yellow.16.raw
+	//go:embed assets/hero_yellow.raw
 	texHeroYellow []byte
 	//go:align 16
-	//go:embed assets/hero_orange.16.raw
+	//go:embed assets/hero_orange.raw
 	texHeroOrange []byte
 	//go:align 16
-	//go:embed assets/hero_pink.16.raw
+	//go:embed assets/hero_pink.raw
 	texHeroPink []byte
 	//go:align 16
 	//go:embed assets/scenery.16.raw
