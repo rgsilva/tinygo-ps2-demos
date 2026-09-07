@@ -169,7 +169,7 @@ func (g *game) draw() {
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.frame, g.work)
-	if y, ok := g.lampsPos.drop(g.raceFrame, float32(lampH)*r.sy); ok {
+	if y, ok := g.lampsPos.drop(g.raceFrame, float32(lampH)*2*r.sy); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
 	g.msg.draw(r, g.frame)

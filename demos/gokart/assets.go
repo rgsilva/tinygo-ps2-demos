@@ -50,9 +50,9 @@ const (
 	finishH     = 256
 	backdropW   = 512
 	backdropH   = 160
-	lampW       = 64 // lamps sheet: off, red, yellow, green
+	lampW       = 80 // lamps sheet: off, red, yellow, green; squashed to 1:1 on 224 lines
 	lampFrames  = 4
-	lampH       = 128
+	lampH       = 80
 	bannerW     = 256 // banners sheet, 3 per row: GO!, LAP 2, LAP 3 / LAP 4, FINAL LAP, FINISH
 	bannerH     = 96
 	bannerCols  = 3

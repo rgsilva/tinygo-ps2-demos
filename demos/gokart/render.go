@@ -324,7 +324,7 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 // y: frame 0 off, 1 red, 2 yellow, 3 green.
 func (r *renderer) drawLamps(state int, y float32) {
 	w := float32(lampW)
-	h := float32(lampH) * r.sy
+	h := float32(lampH) * 2 * r.sy
 	x := r.w/2 - w/2
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(state * lampW)

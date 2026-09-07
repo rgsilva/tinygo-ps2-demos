@@ -18,6 +18,8 @@ Usage:
     --crop L,T,R,B   pixels to drop from each edge before anything else
     --composite      every frame is frame 0 plus its own saturated pixels
                      (a lamp lit in different colors on one housing)
+    --squash F       scale the height by F on top (0.5 for a sprite drawn
+                     1:1 on a 224-line frame)
   mksheet.py --pack out.png in1.png in2.png ...   put sheets side by side
   mksheet.py --stack out.png in1.png in2.png ...  put sheets one under the other
 """
@@ -152,7 +154,7 @@ def composite(w, h, px, cw, frames):
     return px
 
 
-def sheet(src, dst, frames, cw, ch, align, opaque, cropbox, comp=False):
+def sheet(src, dst, frames, cw, ch, align, opaque, cropbox, comp=False, squash=1.0):
     w, h, px = read(src)
     if cropbox:
         l, t, r, b = cropbox
@@ -167,10 +169,10 @@ def sheet(src, dst, frames, cw, ch, align, opaque, cropbox, comp=False):
         boxes.append((f * fw + l, t, f * fw + r, b))
     maxw = max(r - l for l, t, r, b in boxes)
     maxh = max(b - t for l, t, r, b in boxes)
-    s = min(cw / maxw, ch / maxh)
+    s = min(cw / maxw, ch / (maxh * squash))
     out = bytearray(cw * frames * ch * 4)
     for f, (l, t, r, b) in enumerate(boxes):
-        fw2, fh2 = max(1, round((r - l) * s)), max(1, round((b - t) * s))
+        fw2, fh2 = max(1, round((r - l) * s)), max(1, round((b - t) * s * squash))
         img = scale(*crop(w, h, px, l, t, r, b), fw2, fh2)
         x = f * cw + (cw - fw2) // 2
         y = ch - fh2 if align == "bottom" else (ch - fh2) // 2
@@ -201,7 +203,7 @@ def pack(dst, srcs, vertical=False):
 
 def main():
     args = sys.argv[1:]
-    frames, cell, align, opaque, cropbox, comp = 1, (128, 128), "bottom", False, None, False
+    frames, cell, align, opaque, cropbox, comp, squash = 1, (128, 128), "bottom", False, None, False, 1.0
     if args and args[0] in ("--pack", "--stack"):
         pack(args[1], args[2:], args[0] == "--stack")
         return
@@ -220,11 +222,13 @@ def main():
             cropbox = tuple(int(v) for v in args.pop(0).split(","))
         elif a == "--composite":
             comp = True
+        elif a == "--squash":
+            squash = float(args.pop(0))
         else:
             files.append(a)
     if len(files) != 2:
         raise SystemExit(__doc__)
-    sheet(files[0], files[1], frames, cell[0], cell[1], align, opaque, cropbox, comp)
+    sheet(files[0], files[1], frames, cell[0], cell[1], align, opaque, cropbox, comp, squash)
 
 
 if __name__ == "__main__":
