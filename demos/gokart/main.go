@@ -54,11 +54,11 @@ func main() {
 		return t
 	}
 	ct16 := gskit.GS_PSM_CT16
-	r.karts[0] = load(kartFrames*kartCell, kartCell, ct16, texKartRed)
-	r.karts[1] = load(kartFrames*kartCell, kartCell, ct16, texKartGreen)
-	r.karts[2] = load(kartFrames*kartCell, kartCell, ct16, texKartYellow)
-	r.karts[3] = load(kartFrames*kartCell, kartCell, ct16, texKartOrange)
-	r.karts[4] = load(kartFrames*kartCell, kartCell, ct16, texKartPink)
+	hero := 0
+	for i, sheet := range kartSheets {
+		r.karts[i] = load(kartFrames*kartCell, kartCell, ct16, sheet)
+	}
+	r.hero = load(kartFrames*heroCell, heroCell, ct16, heroSheets[hero])
 	r.scenery = load(4*sceneryCell, sceneryCell, ct16, texScenery)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
@@ -68,7 +68,7 @@ func main() {
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
 
-	g := &game{r: r, pad: pad, track: buildTrack(), auto: true}
+	g := &game{r: r, pad: pad, track: buildTrack(), auto: true, hero: hero}
 	g.msg.start, g.lampsPos.start = -1, -1
 	g.restart()
 	debug.Printf("Track: %d segments\n", len(g.track.Segments))

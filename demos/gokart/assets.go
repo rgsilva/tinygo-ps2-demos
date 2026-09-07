@@ -22,6 +22,21 @@ var (
 	//go:embed assets/kart_pink.16.raw
 	texKartPink []byte
 	//go:align 16
+	//go:embed assets/hero_red.16.raw
+	texHeroRed []byte
+	//go:align 16
+	//go:embed assets/hero_green.16.raw
+	texHeroGreen []byte
+	//go:align 16
+	//go:embed assets/hero_yellow.16.raw
+	texHeroYellow []byte
+	//go:align 16
+	//go:embed assets/hero_orange.16.raw
+	texHeroOrange []byte
+	//go:align 16
+	//go:embed assets/hero_pink.16.raw
+	texHeroPink []byte
+	//go:align 16
 	//go:embed assets/scenery.16.raw
 	texScenery []byte
 	//go:align 16
@@ -40,7 +55,14 @@ var (
 
 const (
 	kartFrames = 3   // straight, slight turn, hard turn (turning left; mirrored for right)
-	kartCell   = 128 // pixels per frame in the kart sheets
+	kartCell   = 128 // pixels per frame in the kart sheets (the other karts)
+	heroCell   = 256 // pixels per frame in the hero sheets (the player's kart)
+)
+
+// The kart sheets by color, opponent and hero size.
+var (
+	kartSheets = [...][]byte{texKartRed, texKartGreen, texKartYellow, texKartOrange, texKartPink}
+	heroSheets = [...][]byte{texHeroRed, texHeroGreen, texHeroYellow, texHeroOrange, texHeroPink}
 )
 
 // Sheet sizes in pixels.

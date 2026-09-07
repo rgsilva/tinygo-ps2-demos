@@ -8,6 +8,7 @@ mk="python3 $(dirname "$0")/../../tools/mksheet.py"
 tmp=$(mktemp -d)
 for c in red green yellow orange pink; do
 	$mk --frames 3 --cell 128x128 "$src/kart-$c.png" "$out/kart_$c.16.png"
+	$mk --frames 3 --cell 256x256 "$src/kart-$c.png" "$out/hero_$c.16.png"
 done
 for i in question boost rocket oil shield; do
 	$mk --cell 64x64 --align center "$src/item-$i.png" "$tmp/$i.png"

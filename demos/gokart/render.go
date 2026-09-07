@@ -40,6 +40,7 @@ type renderer struct {
 	playerZ float32 // distance from the camera to the player's kart
 
 	karts    [5]*gskit.GSTexture
+	hero     *gskit.GSTexture // the player's color at heroCell
 	scenery  *gskit.GSTexture
 	finish   *gskit.GSTexture
 	backdrop *gskit.GSTexture
@@ -311,13 +312,12 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	x := r.w/2 - k.Steer*8
 	y := r.h - 12*r.sy + bob*r.sy
 	gskit.PrimSprite(r.gs, x-sw*0.42, y-sh*0.12, x+sw*0.42, y+sh*0.04, 2, colHeroShadow)
-	u1, u2 := float32(fr*kartCell), float32(fr*kartCell+kartCell)
+	u1, u2 := float32(fr*heroCell), float32(fr*heroCell+heroCell)
 	if flip {
 		u1, u2 = u2, u1
 	}
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
-	gskit.PrimSpriteTexture3D(r.gs, r.karts[k.Color%len(r.karts)],
-		x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, kartCell, white)
+	gskit.PrimSpriteTexture3D(r.gs, r.hero, x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, heroCell, white)
 }
 
 // drawLamps shows the start lights at the top center, their top edge at
