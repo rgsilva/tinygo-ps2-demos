@@ -323,8 +323,8 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 // drawLamps shows the start lights at the top center, their top edge at
 // y: frame 0 off, 1 red, 2 yellow, 3 green.
 func (r *renderer) drawLamps(state int, y float32) {
-	w := float32(lampW)
-	h := float32(lampH) * 2 * r.sy
+	w := float32(lampScreenW)
+	h := w * lampH / lampW * r.sy
 	x := r.w/2 - w/2
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(state * lampW)
