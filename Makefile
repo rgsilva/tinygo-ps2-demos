@@ -28,7 +28,7 @@ V      ?= 0
 # from the ps2sdk in the image. `make <name>` builds build/<name>.elf.
 # ---------------------------------------------------------------------------
 
-DEMOS = flappygopher blend cube httpclient httpserver imagestream
+DEMOS = flappygopher blend cube httpclient httpserver imagestream gokart
 
 # Per-program knobs: <name>_TINYGO_FLAGS and <name>_LIBC_HEAP. Libraries are
 # declared by the packages that use them (#cgo LDFLAGS lines).
@@ -159,7 +159,7 @@ check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BU
 	$(PS2TEST) --net --until 'image 3' --timeout 90 $(BUILD)/imagestream.elf
 
 # Prove the harness itself: each control must produce its verdict.
-check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUILD)/flappygopher.elf
+check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUILD)/flappygopher.elf $(BUILD)/gokart.elf
 	$(PS2TEST) --expect FAIL    $(BUILD)/fail.elf
 	$(PS2TEST) --expect TIMEOUT --timeout 20 $(BUILD)/hang.elf
 	$(PS2TEST) --expect CRASH   $(BUILD)/crash.elf
@@ -169,13 +169,14 @@ check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUI
 	$(PS2TEST) --expect CRASH --detail 'goroutine stack overflow' $(BUILD)/stackoverflow.elf
 	$(PS2TEST) --expect PASS    $(BUILD)/tests.elf
 	$(PS2TEST) --until 'Game start' --timeout 30 $(BUILD)/flappygopher.elf
+	$(PS2TEST) --until 'frame 100' --timeout 60 $(BUILD)/gokart.elf
 
 # Visual checks: PCSX2 renders (software renderer), the harness presses
 # buttons and takes screenshots as tests/visual/<demo>.steps says, and
 # compares them with the reference images next to it. The captures land in
 # build/visual (with a .diff.png for a mismatch). `make visual-refs` rewrites
 # the references after an intended change: eyeball them before committing.
-VISUAL = flappygopher blend cube
+VISUAL = flappygopher blend cube gokart
 check-visual: $(patsubst %,$(BUILD)/%.elf,$(VISUAL))
 	$(foreach d,$(VISUAL),$(PS2TEST) --visual tests/visual/$d.steps --shots-dir $(BUILD)/visual $(BUILD)/$d.elf &&) true
 visual-refs: $(patsubst %,$(BUILD)/%.elf,$(VISUAL))

@@ -1,0 +1,326 @@
+package main
+
+import (
+	"math"
+	"sort"
+
+	"ps2go/lib/gokart"
+	"ps2go/lib/gskit"
+)
+
+// The camera: a pinhole above the road looking along it. Distances are in
+// world units; the road is 2*roadWidth wide.
+const (
+	roadWidth    = 2000.0
+	cameraHeight = 1000.0
+	fovDegrees   = 100.0
+	drawDistance = 200 // segments
+	fogDensity   = 5.0
+	kartWorldW   = 600.0 // a kart is 0.3 road half-widths wide
+	heroScreenW  = 176.0 // the player's kart on screen, pixels
+)
+
+// Palette (r, g, b).
+var (
+	colSkyTop     = [3]uint8{0x5d, 0xc3, 0xfa} // the backdrop's sky
+	colFog        = [3]uint8{0xa8, 0xd8, 0xf8}
+	colGrass      = [2][3]uint8{{0x4c, 0xa8, 0x2a}, {0x40, 0x94, 0x22}}
+	colRumble     = [2][3]uint8{{0xe8, 0xe8, 0xe8}, {0xd0, 0x20, 0x20}}
+	colRoad       = [2][3]uint8{{0x6c, 0x6c, 0x74}, {0x64, 0x64, 0x6c}}
+	colLane       = [3]uint8{0xe0, 0xe0, 0xe0}
+	colRail       = [2][3]uint8{{0xc8, 0xc8, 0xd0}, {0x90, 0x90, 0x98}}
+	colHeroShadow = gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x40, 0)
+)
+
+// renderer holds the screen geometry and the per-frame scratch.
+type renderer struct {
+	gs      gskit.GSGlobal
+	w, h    float32
+	sy      float32 // vertical pixel scale: 1 at 448 lines, 0.5 at 224
+	depth   float32 // camera depth, 1/tan(fov/2)
+	playerZ float32 // distance from the camera to the player's kart
+
+	karts    [5]*gskit.GSTexture
+	scenery  *gskit.GSTexture
+	finish   *gskit.GSTexture
+	backdrop *gskit.GSTexture
+	lamps    *gskit.GSTexture
+	font     *gskit.GSFont
+
+	fog     [drawDistance]float32 // 1 near .. 0 far
+	colors  [drawDistance][2][5]uint64
+	segX    [drawDistance + 1]float32 // curve offset of each drawn segment's near edge
+	sprites []sprite
+	skyX    float32 // backdrop scroll, texels
+}
+
+// A sprite to draw after the road, sorted far to near.
+type sprite struct {
+	z          float32
+	tex        *gskit.GSTexture
+	u, v, w, h float32 // texture region
+	flip       bool
+	x, y       float32 // screen, bottom center
+	sw, sh     float32 // screen size
+	alpha      uint8
+}
+
+func newRenderer(gs gskit.GSGlobal) *renderer {
+	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height())}
+	r.sy = r.h / 448
+	r.depth = float32(1 / math.Tan(fovDegrees/2*math.Pi/180))
+	r.playerZ = cameraHeight * r.depth
+	for n := 0; n < drawDistance; n++ {
+		d := float64(n) / drawDistance
+		r.fog[n] = float32(math.Exp(-d * d * fogDensity))
+		for i := 0; i < 2; i++ {
+			r.colors[n][i][0] = r.fogged(colGrass[i], n)
+			r.colors[n][i][1] = r.fogged(colRumble[i], n)
+			r.colors[n][i][2] = r.fogged(colRoad[i], n)
+			r.colors[n][i][3] = r.fogged(colLane, n)
+			r.colors[n][i][4] = r.fogged(colRail[i], n)
+		}
+	}
+	r.sprites = make([]sprite, 0, 256)
+	return r
+}
+
+func (r *renderer) fogged(c [3]uint8, n int) uint64 {
+	f := r.fog[n]
+	mix := func(a, b uint8) uint8 { return uint8(float32(a)*f + float32(b)*(1-f)) }
+	return gskit.GS_SETREG_RGBAQ(mix(c[0], colFog[0]), mix(c[1], colFog[1]), mix(c[2], colFog[2]), 0x80, 0)
+}
+
+func rgb(c [3]uint8) uint64 { return gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x80, 0) }
+
+// project maps a world point (x across, z ahead, on the ground) seen from
+// the camera at (camX, cameraHeight) to screen x, y and the road
+// half-width in pixels there.
+func (r *renderer) project(x, z, camX float32) (sx, sy, hw float32) {
+	scale := r.depth / z
+	sx = r.w/2 + scale*(x-camX)*r.w/2
+	sy = r.h/2 + scale*cameraHeight*r.h/2
+	hw = scale * roadWidth * r.w / 2
+	return
+}
+
+// drawFrame renders the race as seen from kart hero.
+func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
+	gs := r.gs
+	k := &race.Karts[hero]
+	t := race.Track
+	segs := t.Segments
+
+	camZ := t.Wrap(k.Pos - r.playerZ)
+	camX := k.X * roadWidth
+	base := t.Index(camZ)
+	basePct := (camZ - float32(base)*gokart.SegmentLength) / gokart.SegmentLength
+
+	r.drawSky(segs[t.Index(k.Pos)].Curve, k.Speed/gokart.MaxSpeed)
+
+	// Ground under everything, so the far end fades into the fog.
+	gskit.PrimSprite(gs, 0, r.h/2, r.w, r.h, 1, rgb(colFog))
+
+	// Road, far to near. x is the accumulated curve offset at the near
+	// edge of the segment, dx its growth per segment.
+	x := float32(0)
+	dx := -segs[base].Curve * basePct
+	for n := 0; n < drawDistance; n++ {
+		r.segX[n] = x
+		x += dx
+		dx += segs[(base+n)%len(segs)].Curve
+	}
+	r.segX[drawDistance] = x
+	r.sprites = r.sprites[:0]
+	for n := drawDistance - 1; n >= 1; n-- {
+		idx := (base + n) % len(segs)
+		z1 := float32(base+n)*gokart.SegmentLength - camZ
+		z2 := z1 + gokart.SegmentLength
+		if z1 <= 1 {
+			continue
+		}
+		x1, y1, w1 := r.project(r.segX[n], z1, camX)
+		x2, y2, w2 := r.project(r.segX[n+1], z2, camX)
+		if y1 > r.h {
+			// Clip the near edge to the bottom of the screen.
+			p := (r.h - y2) / (y1 - y2)
+			x1, w1, y1 = x2+(x1-x2)*p, w2+(w1-w2)*p, r.h
+		}
+		if y2 >= y1 {
+			continue
+		}
+		c := &r.colors[n][idx%2]
+		gskit.PrimSprite(gs, 0, y2, r.w, y1, 1, c[0])
+		r.strip(x1, y1, w1*1.0, w1*1.15, x2, y2, w2*1.0, w2*1.15, c[1])
+		r.strip(x1, y1, -w1*1.0, -w1*1.15, x2, y2, -w2*1.0, -w2*1.15, c[1])
+		r.strip(x1, y1, -w1, w1, x2, y2, -w2, w2, c[2])
+		if idx%4 < 2 {
+			r.strip(x1, y1, -w1*0.02, w1*0.02, x2, y2, -w2*0.02, w2*0.02, c[3])
+		}
+		rail := float32(gokart.RailX)
+		r.strip(x1, y1, w1*rail, w1*(rail+0.04), x2, y2, w2*rail, w2*(rail+0.04), c[4])
+		r.strip(x1, y1, -w1*rail, -w1*(rail+0.04), x2, y2, -w2*rail, -w2*(rail+0.04), c[4])
+
+		for _, p := range segs[idx].Props {
+			d := &spriteDefs[p.Kind]
+			sx := x1 + w1*p.X
+			sw := w1 * d.worldW
+			r.addSprite(z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, y1, sw, sw*d.h/d.w*r.sy, r.fog[n])
+		}
+	}
+
+	// The other karts, placed by their distance ahead of the camera.
+	for i := range race.Karts {
+		if i == hero {
+			continue
+		}
+		o := &race.Karts[i]
+		dz := t.Wrap(o.Pos - camZ)
+		n := int(dz / gokart.SegmentLength)
+		if n < 1 || n >= drawDistance {
+			continue
+		}
+		p := dz/gokart.SegmentLength - float32(n)
+		cx := r.segX[n] + (r.segX[n+1]-r.segX[n])*p
+		sx, sy, hw := r.project(cx+o.X*roadWidth, dz, camX)
+		if sy > r.h {
+			continue
+		}
+		sw := hw * kartWorldW / roadWidth
+		fr, flip := kartFrame(o.Steer)
+		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fog[n])
+	}
+
+	sort.Slice(r.sprites, func(i, j int) bool { return r.sprites[i].z > r.sprites[j].z })
+	for i := range r.sprites {
+		r.drawSprite(&r.sprites[i])
+	}
+
+	r.drawHero(k, frame)
+}
+
+// strip draws one road band of the segment: from x1+l1..x1+r1 at the near
+// edge to x2+l2..x2+r2 at the far edge.
+func (r *renderer) strip(x1, y1, l1, r1, x2, y2, l2, r2 float32, color uint64) {
+	gskit.PrimQuad(r.gs, x1+l1, y1, x1+r1, y1, x2+l2, y2, x2+r2, y2, 1, color)
+}
+
+func (r *renderer) sheet(i int) *gskit.GSTexture {
+	if i == 1 {
+		return r.finish
+	}
+	return r.scenery
+}
+
+func (r *renderer) addSprite(z float32, tex *gskit.GSTexture, u, v, w, h float32, flip bool, x, y, sw, sh, fog float32) {
+	if len(r.sprites) == cap(r.sprites) {
+		return
+	}
+	r.sprites = append(r.sprites, sprite{z: z, tex: tex, u: u, v: v, w: w, h: h, flip: flip,
+		x: x, y: y, sw: sw, sh: sh, alpha: uint8(0x80 * fog)})
+}
+
+// drawSprite draws a sprite clipped to the screen (the GS coordinate
+// range is small and near sprites can be larger than the screen).
+func (r *renderer) drawSprite(s *sprite) {
+	x1, y1, x2, y2 := s.x-s.sw/2, s.y-s.sh, s.x+s.sw/2, s.y
+	u1, v1, u2, v2 := s.u, s.v, s.u+s.w, s.v+s.h
+	if s.flip {
+		u1, u2 = u2, u1
+	}
+	if x1 >= r.w || x2 <= 0 || y1 >= r.h || y2 <= 0 {
+		return
+	}
+	if x1 < 0 {
+		u1 += (u2 - u1) * (0 - x1) / (x2 - x1)
+		x1 = 0
+	}
+	if x2 > r.w {
+		u2 -= (u2 - u1) * (x2 - r.w) / (x2 - x1)
+		x2 = r.w
+	}
+	if y1 < 0 {
+		v1 += (v2 - v1) * (0 - y1) / (y2 - y1)
+		y1 = 0
+	}
+	if y2 > r.h {
+		v2 -= (v2 - v1) * (y2 - r.h) / (y2 - y1)
+		y2 = r.h
+	}
+	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, s.alpha, 0)
+	gskit.PrimSpriteTexture3D(r.gs, s.tex, x1, y1, 2, u1, v1, x2, y2, 2, u2, v2, c)
+}
+
+// kartFrame picks the sheet frame for a steering value; the sheet turns
+// right, so left is the mirrored frame.
+func kartFrame(steer float32) (frame int, flip bool) {
+	flip = steer < 0
+	if steer < 0 {
+		steer = -steer
+	}
+	switch {
+	case steer < 0.25:
+		return 0, false
+	case steer < 0.7:
+		return 1, flip
+	}
+	return 2, flip
+}
+
+// drawSky fills the top half with the gradient and the backdrop, which
+// scrolls against the curve.
+func (r *renderer) drawSky(curve, speedPct float32) {
+	r.skyX -= curve * speedPct * 0.8
+	for r.skyX < 0 {
+		r.skyX += backdropW
+	}
+	for r.skyX >= backdropW {
+		r.skyX -= backdropW
+	}
+	horizon := r.h / 2
+	gskit.PrimQuadGouraud(r.gs, 0, 0, r.w, 0, 0, horizon, r.w, horizon, 1,
+		rgb(colSkyTop), rgb(colSkyTop), rgb(colFog), rgb(colFog))
+	bh := r.w / backdropW * backdropH * r.sy
+	scale := r.w / backdropW
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	first := (backdropW - r.skyX) * scale
+	gskit.PrimSpriteTexture3D(r.gs, r.backdrop, 0, horizon-bh, 1, r.skyX, 0, first, horizon, 1, backdropW, backdropH, white)
+	if r.skyX > 0 {
+		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, first, horizon-bh, 1, 0, 0, r.w, horizon, 1, r.skyX, backdropH, white)
+	}
+}
+
+// drawHero draws the player's kart at the bottom, bobbing with speed.
+func (r *renderer) drawHero(k *gokart.Kart, frame int) {
+	fr, flip := kartFrame(k.Steer)
+	bob := float32(0)
+	if k.Speed > 0 && frame%6 < 3 {
+		bob = 1
+	}
+	if k.OnGrass() && frame%2 == 0 {
+		bob += 2
+	}
+	sw := float32(heroScreenW)
+	sh := sw * r.sy
+	x := r.w/2 - k.Steer*8
+	y := r.h - 12*r.sy + bob*r.sy
+	gskit.PrimSprite(r.gs, x-sw*0.42, y-sh*0.12, x+sw*0.42, y+sh*0.04, 2, colHeroShadow)
+	u1, u2 := float32(fr*kartCell), float32(fr*kartCell+kartCell)
+	if flip {
+		u1, u2 = u2, u1
+	}
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	gskit.PrimSpriteTexture3D(r.gs, r.karts[k.Color%len(r.karts)],
+		x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, kartCell, white)
+}
+
+// drawLamps shows the start lights: frame 0 off, 1 red, 2 green.
+func (r *renderer) drawLamps(state int) {
+	w := float32(lampW) * 0.75
+	h := float32(lampH) * 0.75 * r.sy
+	x := r.w/2 - w/2
+	y := 24 * r.sy
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	u := float32(state * lampW)
+	gskit.PrimSpriteTexture3D(r.gs, r.lamps, x, y, 4, u, 0, x+w, y+h, 4, u+lampW, lampH, white)
+}
