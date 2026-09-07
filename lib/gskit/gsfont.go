@@ -97,6 +97,15 @@ func FontUpload(g GSGlobal, font *GSFont) error {
 func (f *GSFont) CharWidth() int  { return f.cellW }
 func (f *GSFont) CharHeight() int { return f.cellH }
 
+// TextWidth is the width of text printed at horizontal scale sx.
+func (f *GSFont) TextWidth(text string, sx float32) float32 {
+	w := float32(0)
+	for i := 0; i < len(text); i++ {
+		w += float32(f.widths[text[i]])*sx + 1
+	}
+	return w
+}
+
 // AddSpacing changes the advance of every glyph by delta pixels.
 func (f *GSFont) AddSpacing(delta int) {
 	for i := range f.widths {
