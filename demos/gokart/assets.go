@@ -36,7 +36,7 @@ var (
 )
 
 const (
-	kartFrames = 3   // straight, slight turn, hard turn (turning right; mirrored for left)
+	kartFrames = 3   // straight, slight turn, hard turn (turning left; mirrored for right)
 	kartCell   = 128 // pixels per frame in the kart sheets
 )
 

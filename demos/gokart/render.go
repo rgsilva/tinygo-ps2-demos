@@ -252,9 +252,9 @@ func (r *renderer) drawSprite(s *sprite) {
 }
 
 // kartFrame picks the sheet frame for a steering value; the sheet turns
-// right, so left is the mirrored frame.
+// left, so right is the mirrored frame.
 func kartFrame(steer float32) (frame int, flip bool) {
-	flip = steer < 0
+	flip = steer > 0
 	if steer < 0 {
 		steer = -steer
 	}
