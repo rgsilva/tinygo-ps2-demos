@@ -29,7 +29,7 @@ var (
 	colRoad       = [2][3]uint8{{0x6c, 0x6c, 0x74}, {0x64, 0x64, 0x6c}}
 	colLane       = [3]uint8{0xe0, 0xe0, 0xe0}
 	colRail       = [2][3]uint8{{0xc8, 0xc8, 0xd0}, {0x90, 0x90, 0x98}}
-	colHeroShadow = gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x40, 0)
+	colHeroShadow = gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x78, 0)
 )
 
 // renderer holds the screen geometry and the per-frame scratch.
@@ -621,7 +621,8 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	sh := sw * r.sy
 	x := r.w/2 - k.Steer*8
 	y := r.h - 12*r.sy + bob*r.sy
-	gskit.PrimSprite(r.gs, x-sw*0.42, y-sh*0.12, x+sw*0.42, y+sh*0.04, 2, colHeroShadow)
+	// A soft elliptical shadow: the puff disc, black, squashed.
+	gskit.PrimSpriteTexture3D(r.gs, r.puffTex, x-sw*0.46, y-sh*0.16, 2, 0, 0, x+sw*0.46, y+sh*0.06, 2, puffSize, puffSize, colHeroShadow)
 	u1, u2 := float32(fr*heroCell), float32(fr*heroCell+heroCell)
 	if flip {
 		u1, u2 = u2, u1
