@@ -28,10 +28,11 @@ func NewTexture(width, height, psm, filter int) *GSTexture {
 	return &GSTexture{native: t}
 }
 
-func (t *GSTexture) Width() int   { return int(t.native.Width) }
-func (t *GSTexture) Height() int  { return int(t.native.Height) }
-func (t *GSTexture) PSM() int     { return int(t.native.PSM) }
-func (t *GSTexture) VRAM() uint32 { return uint32(t.native.Vram) }
+func (t *GSTexture) SetFilter(filter int) { t.native.Filter = C.uint(filter) }
+func (t *GSTexture) Width() int           { return int(t.native.Width) }
+func (t *GSTexture) Height() int          { return int(t.native.Height) }
+func (t *GSTexture) PSM() int             { return int(t.native.PSM) }
+func (t *GSTexture) VRAM() uint32         { return uint32(t.native.Vram) }
 
 // Size is the texture's size in VRAM.
 func (t *GSTexture) Size() int { return TextureSize(t.Width(), t.Height(), t.PSM()) }

@@ -94,6 +94,9 @@ func FontUpload(g GSGlobal, font *GSFont) error {
 	return font.tex.Upload(g, font.pixels)
 }
 
+// SetFilter sets the atlas sampling (GS_FILTER_*): nearest for pixel fonts.
+func (f *GSFont) SetFilter(filter int) { f.tex.SetFilter(filter) }
+
 func (f *GSFont) CharWidth() int  { return f.cellW }
 func (f *GSFont) CharHeight() int { return f.cellH }
 
