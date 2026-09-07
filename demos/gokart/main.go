@@ -18,6 +18,13 @@ import (
 const (
 	laps      = 3
 	countdown = 180 // frames of start lights before the race
+	bots      = 4
+)
+
+// Bot tuning: lane and top speed (fraction of MaxSpeed) by grid slot.
+var (
+	botLanes = [bots]float32{-0.5, 0.5, -0.5, 0.5}
+	botTops  = [bots]float32{0.99, 0.96, 0.93, 0.9}
 )
 
 func main() {
@@ -54,11 +61,11 @@ func main() {
 		return t
 	}
 	ct16 := gskit.GS_PSM_CT16
-	hero := 0
+	heroColor := 0
 	for i, sheet := range kartSheets {
 		r.karts[i] = load(kartFrames*kartCell, kartCell, ct16, sheet)
 	}
-	r.hero = load(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, heroSheets[hero])
+	r.hero = load(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, heroSheets[heroColor])
 	r.scenery = load(4*sceneryCell, sceneryCell, ct16, texScenery)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
@@ -68,7 +75,7 @@ func main() {
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
 
-	g := &game{r: r, pad: pad, track: buildTrack(), auto: true, hero: hero}
+	g := &game{r: r, pad: pad, track: buildTrack(), auto: true, hero: bots, heroColor: heroColor}
 	g.msg.start, g.lampsPos.start = -1, -1
 	g.restart()
 	debug.Printf("Track: %d segments\n", len(g.track.Segments))
@@ -93,11 +100,13 @@ func main() {
 // driving button is pressed (attract mode); Select hands the kart back to
 // it, Start restarts a finished race.
 type game struct {
-	r     *renderer
-	pad   *libpad.Pad
-	track *gokart.Track
-	race  *gokart.Race
-	hero  int
+	r         *renderer
+	pad       *libpad.Pad
+	track     *gokart.Track
+	race      *gokart.Race
+	hero      int // the player's kart: the last grid slot, behind the bots
+	heroColor int
+	inputs    []gokart.Input
 
 	frame     int // since boot, drives the serial markers
 	raceFrame int // since the race started, drives the countdown
@@ -112,7 +121,12 @@ type game struct {
 }
 
 func (g *game) restart() {
-	g.race = gokart.NewRace(g.track, 1, laps)
+	g.race = gokart.NewRace(g.track, bots+1, laps)
+	for i := range g.race.Karts {
+		g.race.Karts[i].Color = i + 1 // the bots take the colors after the player's
+	}
+	g.race.Karts[g.hero].Color = g.heroColor
+	g.inputs = make([]gokart.Input, bots+1)
 	g.raceFrame = 0
 	g.lastLap = 0
 	g.msg.start = -1
@@ -139,15 +153,22 @@ func (g *game) step() {
 	}
 	k := &g.race.Karts[g.hero]
 	if g.auto {
-		in = gokart.Drive(g.track, k, 0)
+		in = g.race.Drive(g.hero, 0, 1)
 		if g.race.Finished(g.hero) && g.raceFrame > g.finished+60*8 {
 			g.restart()
+			return
 		}
 	}
-	if g.raceFrame < countdown {
-		in = gokart.Input{}
+	for i := 0; i < bots; i++ {
+		g.inputs[i] = g.race.Drive(i, botLanes[i], botTops[i])
 	}
-	g.race.Step([]gokart.Input{in})
+	g.inputs[g.hero] = in
+	if g.raceFrame < countdown {
+		for i := range g.inputs {
+			g.inputs[i] = gokart.Input{}
+		}
+	}
+	g.race.Step(g.inputs)
 
 	switch {
 	case g.raceFrame == countdown:
@@ -168,7 +189,7 @@ func (g *game) draw() {
 	r := g.r
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
-	drawHUD(r, k, g.race.Laps, g.frame, g.work)
+	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
 	if y, ok := g.lampsPos.drop(g.raceFrame, lampScreenW*lampH/lampW*r.sy); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
@@ -193,7 +214,9 @@ func lampState(frame int) int {
 	return 0
 }
 
-func drawHUD(r *renderer, k *gokart.Kart, laps, frame int, work time.Duration) {
+var ordinals = [...]string{"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH"}
+
+func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, work time.Duration) {
 	lap := k.Lap // line crossings: the first one starts lap 1
 	if lap < 1 {
 		lap = 1
@@ -202,6 +225,7 @@ func drawHUD(r *renderer, k *gokart.Kart, laps, frame int, work time.Duration) {
 		lap = laps
 	}
 	hudText(r, 12, 10*r.sy, 2, fmt.Sprintf("LAP %d/%d", lap, laps))
+	hudText(r, 12, 30*r.sy, 3, ordinals[(position-1)%len(ordinals)])
 	speed := fmt.Sprintf("%3.0f KM/H", k.Speed/gokart.MaxSpeed*220)
 	hudText(r, r.w-12-r.font.TextWidth(speed, 2), 10*r.sy, 2, speed)
 	ms := float32(work.Microseconds()) / 1000

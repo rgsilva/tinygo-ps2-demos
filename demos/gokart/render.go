@@ -197,12 +197,19 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
 	}
 
+	// Far to near, with the hero drawn among them at its own depth.
 	sort.Slice(r.sprites, func(i, j int) bool { return r.sprites[i].z > r.sprites[j].z })
+	heroDrawn := false
 	for i := range r.sprites {
+		if !heroDrawn && r.sprites[i].z < r.playerZ {
+			r.drawHero(k, frame)
+			heroDrawn = true
+		}
 		r.drawSprite(&r.sprites[i])
 	}
-
-	r.drawHero(k, frame)
+	if !heroDrawn {
+		r.drawHero(k, frame)
+	}
 }
 
 // strip draws one road band of the segment: from x1+l1..x1+r1 at the near
