@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"time"
 
 	"ps2go/lib/debug"
@@ -26,6 +27,21 @@ var (
 	botLanes = [bots]float32{-0.5, 0.5, -0.5, 0.5}
 	botTops  = [bots]float32{0.99, 0.96, 0.93, 0.9}
 )
+
+// A bot's personality for one race: a reaction delay at the start and a
+// lane offset that wanders every few seconds.
+type bot struct {
+	delay  int // frames after green before it accelerates
+	offset float32
+	next   int // raceFrame of the next wander
+}
+
+func (b *bot) wander(r *rand.Rand, frame int) {
+	if frame >= b.next {
+		b.offset = (r.Float32() - 0.5) * 0.5
+		b.next = frame + 120 + r.IntN(240)
+	}
+}
 
 func main() {
 	debug.Init()
@@ -107,6 +123,8 @@ type game struct {
 	hero      int // the player's kart: the last grid slot, behind the bots
 	heroColor int
 	inputs    []gokart.Input
+	bots      [bots]bot
+	rng       *rand.Rand
 
 	frame     int // since boot, drives the serial markers
 	raceFrame int // since the race started, drives the countdown
@@ -127,6 +145,10 @@ func (g *game) restart() {
 	}
 	g.race.Karts[g.hero].Color = g.heroColor
 	g.inputs = make([]gokart.Input, bots+1)
+	g.rng = rand.New(rand.NewPCG(uint64(g.frame), 3))
+	for i := range g.bots {
+		g.bots[i] = bot{delay: g.rng.IntN(24)}
+	}
 	g.raceFrame = 0
 	g.lastLap = 0
 	g.msg.start = -1
@@ -160,7 +182,12 @@ func (g *game) step() {
 		}
 	}
 	for i := 0; i < bots; i++ {
-		g.inputs[i] = g.race.Drive(i, botLanes[i], botTops[i])
+		b := &g.bots[i]
+		b.wander(g.rng, g.raceFrame)
+		g.inputs[i] = g.race.Drive(i, botLanes[i]+b.offset, botTops[i])
+		if g.raceFrame < countdown+b.delay {
+			g.inputs[i].Accel = false
+		}
 	}
 	g.inputs[g.hero] = in
 	if g.raceFrame < countdown {
@@ -169,6 +196,12 @@ func (g *game) step() {
 		}
 	}
 	g.race.Step(g.inputs)
+	for _, b := range g.race.Bumps {
+		g.r.spark(b.Front, g.frame)
+		if b.Rear == g.hero || b.Front == g.hero {
+			debug.Serialf("bump %d %d\n", b.Rear, b.Front)
+		}
+	}
 
 	switch {
 	case g.raceFrame == countdown:

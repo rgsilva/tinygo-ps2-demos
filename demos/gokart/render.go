@@ -54,7 +54,25 @@ type renderer struct {
 	segX    [drawDistance + 1]float32 // curve offset of each drawn segment's near edge
 	sprites []sprite
 	skyX    float32 // backdrop scroll, texels
+
+	kartAt    [8]kartScreen // where each kart was drawn this frame
+	heroIndex int
+	sparks    []sparkFX
 }
+
+// kartScreen is a kart's place on screen: bottom center and width.
+type kartScreen struct {
+	x, y, w float32
+	visible bool
+}
+
+// A sparkFX is an impact burst on a kart.
+type sparkFX struct {
+	kart  int
+	start int
+}
+
+const sparkFrames = 14
 
 // A sprite to draw after the road, sorted far to near.
 type sprite struct {
@@ -114,11 +132,15 @@ func (r *renderer) project(x, z, camX float32) (sx, sy, hw float32) {
 func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	gs := r.gs
 	k := &race.Karts[hero]
+	r.heroIndex = hero
 	t := race.Track
 	segs := t.Segments
 
 	camZ := t.Wrap(k.Pos - r.playerZ)
 	camX := k.X * roadWidth
+	for i := range r.kartAt {
+		r.kartAt[i].visible = false
+	}
 	base := t.Index(camZ)
 	basePct := (camZ - float32(base)*gokart.SegmentLength) / gokart.SegmentLength
 
@@ -195,6 +217,9 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		sw := hw * kartWorldW / roadWidth
 		fr, flip := kartFrame(o.Steer)
 		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+		if i < len(r.kartAt) {
+			r.kartAt[i] = kartScreen{x: sx, y: sy, w: sw, visible: true}
+		}
 	}
 
 	// Far to near, with the hero drawn among them at its own depth.
@@ -210,7 +235,57 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	if !heroDrawn {
 		r.drawHero(k, frame)
 	}
+	r.drawSparks(frame)
 }
+
+// spark starts an impact burst on kart i.
+func (r *renderer) spark(i, frame int) {
+	for j := range r.sparks {
+		if r.sparks[j].kart == i && frame-r.sparks[j].start < sparkFrames/2 {
+			return
+		}
+	}
+	r.sparks = append(r.sparks, sparkFX{kart: i, start: frame})
+}
+
+// drawSparks draws the live bursts: bright shards flying out from the
+// kart's rear bumper, fading over sparkFrames.
+func (r *renderer) drawSparks(frame int) {
+	live := r.sparks[:0]
+	for _, s := range r.sparks {
+		age := frame - s.start
+		if age >= sparkFrames {
+			continue
+		}
+		live = append(live, s)
+		at := r.kartAt[s.kart]
+		if !at.visible {
+			continue
+		}
+		p := float32(age) / sparkFrames
+		alpha := uint8(0x80 * (1 - p))
+		size := at.w * 0.08
+		for j := 0; j < 10; j++ {
+			// Directions spread over the upper half, a little random per shard.
+			a := (float32(j) + 0.5*float32((s.start+j)%3)) * 3.14159 / 10
+			d := at.w * (0.15 + 0.5*p)
+			x := at.x + cosF(a)*d
+			y := at.y - at.w*0.12*r.sy - sinF(a)*d*r.sy + p*p*at.w*0.4*r.sy
+			var c uint64
+			if j%2 == 0 {
+				c = gskit.GS_SETREG_RGBAQ(0xff, 0xf0, 0x60, alpha, 0)
+			} else {
+				c = gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, alpha, 0)
+			}
+			gskit.PrimSprite(r.gs, x-size, y-size*r.sy, x+size, y+size*r.sy, 3, c)
+		}
+	}
+	r.sparks = live
+}
+
+// cosF and sinF are float32 conveniences.
+func cosF(a float32) float32 { return float32(math.Cos(float64(a))) }
+func sinF(a float32) float32 { return float32(math.Sin(float64(a))) }
 
 // strip draws one road band of the segment: from x1+l1..x1+r1 at the near
 // edge to x2+l2..x2+r2 at the far edge.
@@ -325,6 +400,9 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	}
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	gskit.PrimSpriteTexture3D(r.gs, r.hero, x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, heroCell, white)
+	if r.heroIndex < len(r.kartAt) {
+		r.kartAt[r.heroIndex] = kartScreen{x: x, y: y, w: sw, visible: true}
+	}
 }
 
 // drawLamps shows the start lights at the top center, their top edge at

@@ -140,7 +140,11 @@ func (b *banner) drawArt(r *renderer, age, cell int) {
 	y := r.h*0.44 - th/2
 	shine := float32(-1)
 	if age >= bannerSlide && (b.hold < 0 || age < bannerSlide+b.hold) {
-		shine = x + tw*float32(age-bannerSlide)/40
+		t := age - bannerSlide
+		if b.hold < 0 {
+			t %= 90 // a banner that stays keeps shining
+		}
+		shine = x + tw*float32(t)/40
 	}
 	sw := tw / bannerSlices
 	u := float32(cell % bannerCols * bannerW)
