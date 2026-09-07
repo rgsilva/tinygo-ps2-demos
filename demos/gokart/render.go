@@ -45,6 +45,7 @@ type renderer struct {
 	finish   *gskit.GSTexture
 	backdrop *gskit.GSTexture
 	lamps    *gskit.GSTexture
+	banners  *gskit.GSTexture
 	font     *gskit.GSFont
 
 	fog     [drawDistance]float32 // 1 near .. 0 far

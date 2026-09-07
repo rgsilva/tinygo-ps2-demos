@@ -15,6 +15,7 @@ Usage:
     --opaque         no alpha: crop --crop and scale to exactly the cell
     --crop L,T,R,B   pixels to drop from each edge before anything else
   mksheet.py --pack out.png in1.png in2.png ...   put sheets side by side
+  mksheet.py --stack out.png in1.png in2.png ...  put sheets one under the other
 """
 import struct, sys, zlib, os
 
@@ -136,23 +137,30 @@ def sheet(src, dst, frames, cw, ch, align, opaque, cropbox):
     write(dst, cw * frames, ch, out)
 
 
-def pack(dst, srcs):
+def pack(dst, srcs, vertical=False):
     imgs = [read(s) for s in srcs]
-    h = max(i[1] for i in imgs)
-    w = sum(i[0] for i in imgs)
+    if vertical:
+        w = max(i[0] for i in imgs)
+        h = sum(i[1] for i in imgs)
+    else:
+        h = max(i[1] for i in imgs)
+        w = sum(i[0] for i in imgs)
     out = bytearray(w * h * 4)
-    x = 0
+    x = y = 0
     for iw, ih, ipx in imgs:
-        blit(w, h, out, iw, ih, ipx, x, 0)
-        x += iw
+        blit(w, h, out, iw, ih, ipx, x, y)
+        if vertical:
+            y += ih
+        else:
+            x += iw
     write(dst, w, h, out)
 
 
 def main():
     args = sys.argv[1:]
     frames, cell, align, opaque, cropbox = 1, (128, 128), "bottom", False, None
-    if args and args[0] == "--pack":
-        pack(args[1], args[2:])
+    if args and args[0] in ("--pack", "--stack"):
+        pack(args[1], args[2:], args[0] == "--stack")
         return
     files = []
     while args:

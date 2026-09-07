@@ -62,6 +62,7 @@ func main() {
 	r.finish = load(finishW, finishH, texFinish)
 	r.backdrop = load(backdropW, backdropH, texBackdrop)
 	r.lamps = load(3*lampW, lampH, texLamps)
+	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, texBanners)
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))

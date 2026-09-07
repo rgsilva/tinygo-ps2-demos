@@ -15,9 +15,14 @@ type banner struct {
 }
 
 const (
-	bannerSlide = 12 // frames sliding in, and out
-	bannerScale = 6  // pixels per font pixel
+	bannerSlide  = 12  // frames sliding in, and out
+	bannerScale  = 6   // pixels per font pixel, for texts without art
+	bannerZoom   = 1.2 // screen pixels per texel of the art
+	bannerSlices = 16  // vertical slices of the art, for the shine
 )
+
+// Texts with word art, by cell of the banners sheet.
+var bannerArt = map[string]int{"GO!": 0, "LAP 2": 1, "LAP 3": 2, "LAP 4": 3, "FINAL LAP": 4, "FINISH": 5}
 
 var (
 	colBannerGold  = [3]uint8{0xff, 0xb0, 0x00}
@@ -72,13 +77,17 @@ func (b *banner) drop(age int, h float32) (float32, bool) {
 	return 0, false
 }
 
-// draw prints the banner for frame, letter by letter so the shine can
-// brighten the letters it passes over.
+// draw shows the banner for frame: its word art in slices, or its text
+// letter by letter, so the shine can brighten the parts it passes over.
 func (b *banner) draw(r *renderer, frame int) {
 	if b.start < 0 {
 		return
 	}
 	age := frame - b.start
+	if cell, ok := bannerArt[b.text]; ok {
+		b.drawArt(r, age, cell)
+		return
+	}
 	sx, sy := float32(bannerScale), float32(bannerScale)*r.sy
 	tw := r.font.TextWidth(b.text, sx)
 	cx, ok := b.position(age, r.w, tw)
@@ -115,5 +124,41 @@ func (b *banner) draw(r *renderer, frame int) {
 		}
 		gskit.FontPrintXY(r.gs, r.font, x, y, 5, sx, sy, gskit.GS_SETREG_RGBAQ(col[0], col[1], col[2], 0x80, 0), c)
 		x += cw
+	}
+}
+
+// drawArt draws cell of the banners sheet at the banner's position.
+func (b *banner) drawArt(r *renderer, age, cell int) {
+	tw := float32(bannerW) * bannerZoom
+	th := float32(bannerH) * bannerZoom * r.sy
+	cx, ok := b.position(age, r.w, tw)
+	if !ok {
+		b.start = -1
+		return
+	}
+	x := cx - tw/2
+	y := r.h*0.44 - th/2
+	shine := float32(-1)
+	if age >= bannerSlide && (b.hold < 0 || age < bannerSlide+b.hold) {
+		shine = x + tw*float32(age-bannerSlide)/40
+	}
+	sw := tw / bannerSlices
+	u := float32(cell % bannerCols * bannerW)
+	v0 := float32(cell / bannerCols * bannerH)
+	du := float32(bannerW) / bannerSlices
+	for i := 0; i < bannerSlices; i++ {
+		v := uint8(0x80)
+		if shine >= 0 {
+			d := (x + sw*(float32(i)+0.5) - shine) / 48
+			if d < 0 {
+				d = -d
+			}
+			if d < 1 {
+				v += uint8(0x70 * (1 - d))
+			}
+		}
+		c := gskit.GS_SETREG_RGBAQ(v, v, v, 0x80, 0)
+		gskit.PrimSpriteTexture3D(r.gs, r.banners, x+sw*float32(i), y, 5, u+du*float32(i), v0,
+			x+sw*float32(i+1), y+th, 5, u+du*float32(i+1), v0+bannerH, c)
 	}
 }

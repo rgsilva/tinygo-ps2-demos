@@ -20,4 +20,10 @@ $mk --cell 256x128 "$src/roadside-finish.png" "$out/finish.png"
 $mk --opaque --crop 0,0,0,66 --cell 512x160 "$src/backdrop.png" "$out/backdrop.png"
 $mk --frames 3 --cell 64x128 "$src/lamps.png" "$out/lamps.png"
 $mk --cell 128x128 "$src/gopher-trophy.png" "$out/trophy.png"
+for b in go 2 3 4 final finish; do
+	$mk --cell 256x96 --align center "$src/lap-$b.png" "$tmp/lap-$b.png"
+done
+$mk --pack "$tmp/row1.png" "$tmp/lap-go.png" "$tmp/lap-2.png" "$tmp/lap-3.png"
+$mk --pack "$tmp/row2.png" "$tmp/lap-4.png" "$tmp/lap-final.png" "$tmp/lap-finish.png"
+$mk --stack "$out/banners.png" "$tmp/row1.png" "$tmp/row2.png"
 rm -rf "$tmp"
