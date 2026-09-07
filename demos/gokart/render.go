@@ -22,7 +22,6 @@ const (
 
 // Palette (r, g, b).
 var (
-	colSkyTop     = [3]uint8{0x5d, 0xc3, 0xfa} // the backdrop's sky
 	colFog        = [3]uint8{0xa8, 0xd8, 0xf8}
 	colGrass      = [2][3]uint8{{0x4c, 0xa8, 0x2a}, {0x40, 0x94, 0x22}}
 	colRumble     = [2][3]uint8{{0xe8, 0xe8, 0xe8}, {0xd0, 0x20, 0x20}}
@@ -273,8 +272,9 @@ func kartFrame(steer float32) (frame int, flip bool) {
 	return 2, flip
 }
 
-// drawSky fills the top half with the gradient and the backdrop, which
-// scrolls against the curve.
+// drawSky fills the top half with the backdrop, which scrolls against the
+// curve; above it, the backdrop's top texel row is stretched, so the sky
+// continues in exactly its color.
 func (r *renderer) drawSky(curve, speedPct float32) {
 	r.skyX -= curve * speedPct * 0.8
 	for r.skyX < 0 {
@@ -284,14 +284,14 @@ func (r *renderer) drawSky(curve, speedPct float32) {
 		r.skyX -= backdropW
 	}
 	horizon := r.h / 2
-	gskit.PrimQuadGouraud(r.gs, 0, 0, r.w, 0, 0, horizon, r.w, horizon, 1,
-		rgb(colSkyTop), rgb(colSkyTop), rgb(colFog), rgb(colFog))
 	bh := r.w / backdropW * backdropH * r.sy
 	scale := r.w / backdropW
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	first := (backdropW - r.skyX) * scale
+	gskit.PrimSpriteTexture3D(r.gs, r.backdrop, 0, 0, 1, r.skyX, 0.5, first, horizon-bh, 1, backdropW, 0.5, white)
 	gskit.PrimSpriteTexture3D(r.gs, r.backdrop, 0, horizon-bh, 1, r.skyX, 0, first, horizon, 1, backdropW, backdropH, white)
 	if r.skyX > 0 {
+		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, first, 0, 1, 0, 0.5, r.w, horizon-bh, 1, r.skyX, 0.5, white)
 		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, first, horizon-bh, 1, 0, 0, r.w, horizon, 1, r.skyX, backdropH, white)
 	}
 }
