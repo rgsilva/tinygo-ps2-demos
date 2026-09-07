@@ -319,12 +319,13 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 		x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, kartCell, white)
 }
 
-// drawLamps shows the start lights: frame 0 off, 1 red, 2 green.
-func (r *renderer) drawLamps(state int) {
-	w := float32(lampW) * 0.75
-	h := float32(lampH) * 0.75 * r.sy
-	x := r.w/2 - w/2
-	y := 24 * r.sy
+// drawLamps shows the start lights centered on x: frame 0 off, 1 red,
+// 2 green.
+func (r *renderer) drawLamps(state int, cx float32) {
+	w := float32(lampW)
+	h := float32(lampH) * r.sy
+	x := cx - w/2
+	y := 20 * r.sy
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(state * lampW)
 	gskit.PrimSpriteTexture3D(r.gs, r.lamps, x, y, 4, u, 0, x+w, y+h, 4, u+lampW, lampH, white)

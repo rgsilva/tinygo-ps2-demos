@@ -65,58 +65,112 @@ func main() {
 	r.font = gskit.InitFontFromMemory(fonts.Arial)
 	must(gskit.FontUpload(gs, r.font))
 
-	race := gokart.NewRace(buildTrack(), 1)
-	hero := 0
-	debug.Printf("Track: %d segments\n", len(race.Track.Segments))
+	g := &game{r: r, pad: pad, track: buildTrack(), auto: true}
+	g.msg.start, g.lampsPos.start = -1, -1
+	g.restart()
+	debug.Printf("Track: %d segments\n", len(g.track.Segments))
 	debug.Printf("Game start\n")
-
-	// The autopilot drives until a driving button is pressed (attract
-	// mode); Select hands the kart back to it.
-	frame := 0
-	auto, selectHeld := true, false
-	var work time.Duration // CPU time of a frame, without the vsync wait
 	for {
-		var in gokart.Input
-		if p, ok := pad.Read(); ok {
-			in = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right}
-			if auto && (in.Accel || in.Brake || in.Left || in.Right) {
-				auto = false
-				debug.Serialf("player driving\n")
-			}
-			if p.Select && !selectHeld && !auto {
-				auto = true
-				debug.Serialf("autopilot\n")
-			}
-			selectHeld = p.Select
-		}
-		if auto {
-			in = gokart.Drive(race.Track, &race.Karts[hero], 0)
-		}
-		if frame < countdown {
-			in = gokart.Input{}
-		}
-		race.Step([]gokart.Input{in})
-
+		g.step()
 		gskit.SyncFlip(gs)
 		start := time.Now()
 		gskit.SetActive(gs)
 		gskit.Clear(gs, 0, 0, 0, 0x80, 0)
-		r.drawFrame(race, hero, frame)
-		drawHUD(r, &race.Karts[hero], frame, work)
-		if frame < countdown+60 {
-			r.drawLamps(lampState(frame))
-		}
-		if auto && frame > countdown && frame%60 < 40 {
-			gskit.FontPrintXY(gs, r.font, r.w/2-92, r.h-40*r.sy, 4, 1, r.sy,
-				gskit.GS_SETREG_RGBAQ(0xFF, 0xFF, 0xFF, 0x80, 0), "PRESS X TO DRIVE")
-		}
+		g.draw()
 		gskit.QueueExec(gs)
-		work = time.Since(start)
-
-		frame++
-		if frame%100 == 0 {
-			debug.Serialf("frame %d: %v\n", frame, work)
+		g.work = time.Since(start)
+		g.frame++
+		if g.frame%100 == 0 {
+			debug.Serialf("frame %d: %v\n", g.frame, g.work)
 		}
+	}
+}
+
+// game is one race and its presentation. The autopilot drives until a
+// driving button is pressed (attract mode); Select hands the kart back to
+// it, Start restarts a finished race.
+type game struct {
+	r     *renderer
+	pad   *libpad.Pad
+	track *gokart.Track
+	race  *gokart.Race
+	hero  int
+
+	frame     int // since boot, drives the serial markers
+	raceFrame int // since the race started, drives the countdown
+	auto      bool
+	held      libpad.ReadResult
+	lastLap   int
+	work      time.Duration // CPU time of a frame, without the vsync wait
+
+	msg      banner
+	lampsPos banner // the lamps slide like a banner
+}
+
+func (g *game) restart() {
+	g.race = gokart.NewRace(g.track, 1, laps)
+	g.raceFrame = 0
+	g.lastLap = 0
+	g.msg.start = -1
+	g.lampsPos = banner{start: 0, hold: countdown + 45 - bannerSlide}
+}
+
+func (g *game) step() {
+	var in gokart.Input
+	p, ok := g.pad.Read()
+	if ok {
+		in = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right}
+		if g.auto && (in.Accel || in.Brake || in.Left || in.Right) {
+			g.auto = false
+			debug.Serialf("player driving\n")
+		}
+		if p.Select && !g.held.Select && !g.auto {
+			g.auto = true
+			debug.Serialf("autopilot\n")
+		}
+		if p.Start && !g.held.Start && g.race.Finished(g.hero) {
+			g.restart()
+		}
+		g.held = p
+	}
+	k := &g.race.Karts[g.hero]
+	if g.auto {
+		in = gokart.Drive(g.track, k, 0)
+		if g.race.Finished(g.hero) && g.raceFrame > countdown+60*8 {
+			g.restart()
+		}
+	}
+	if g.raceFrame < countdown {
+		in = gokart.Input{}
+	}
+	g.race.Step([]gokart.Input{in})
+
+	switch {
+	case g.raceFrame == countdown:
+		g.msg.show("GO!", 30, colBannerGreen, g.frame)
+	case k.Lap != g.lastLap && k.Lap > g.race.Laps:
+		g.msg.show("FINISH", -1, colBannerWhite, g.frame)
+	case k.Lap != g.lastLap && k.Lap == g.race.Laps:
+		g.msg.show("FINAL LAP", 50, colBannerRed, g.frame)
+	case k.Lap != g.lastLap && k.Lap > 1:
+		g.msg.show(fmt.Sprintf("LAP %d", k.Lap), 50, colBannerGold, g.frame)
+	}
+	g.lastLap = k.Lap
+	g.raceFrame++
+}
+
+func (g *game) draw() {
+	r := g.r
+	k := &g.race.Karts[g.hero]
+	r.drawFrame(g.race, g.hero, g.frame)
+	drawHUD(r, k, g.race.Laps, g.frame, g.work)
+	if x, ok := g.lampsPos.position(g.raceFrame, r.w, lampW); ok {
+		r.drawLamps(lampState(g.raceFrame), x)
+	}
+	g.msg.draw(r, g.frame)
+	if g.auto && g.raceFrame > countdown && g.frame%60 < 40 {
+		text := "PRESS X TO DRIVE"
+		hudText(r, r.w/2-r.font.TextWidth(text, 1)/2, r.h-40*r.sy, 1, text)
 	}
 }
 
@@ -132,17 +186,26 @@ func lampState(frame int) int {
 	return 0
 }
 
-func drawHUD(r *renderer, k *gokart.Kart, frame int, work time.Duration) {
-	white := gskit.GS_SETREG_RGBAQ(0xFF, 0xFF, 0xFF, 0x80, 0)
-	sx, sy := float32(1.0), r.sy
+func drawHUD(r *renderer, k *gokart.Kart, laps, frame int, work time.Duration) {
 	lap := k.Lap // line crossings: the first one starts lap 1
 	if lap < 1 {
 		lap = 1
 	}
-	gskit.FontPrintXY(r.gs, r.font, 10, 8*r.sy, 4, sx, sy, white, fmt.Sprintf("LAP %d/%d", lap, laps))
-	gskit.FontPrintXY(r.gs, r.font, r.w-200, 8*r.sy, 4, sx, sy, white, fmt.Sprintf("%3.0f km/h", k.Speed/gokart.MaxSpeed*220))
+	if lap > laps {
+		lap = laps
+	}
+	hudText(r, 10, 8*r.sy, 1, fmt.Sprintf("LAP %d/%d", lap, laps))
+	hudText(r, r.w-200, 8*r.sy, 1, fmt.Sprintf("%3.0f km/h", k.Speed/gokart.MaxSpeed*220))
 	ms := float32(work.Microseconds()) / 1000
-	gskit.FontPrintXY(r.gs, r.font, 10, r.h-24*r.sy, 4, sx*0.6, sy*0.6, white, fmt.Sprintf("frame %d  %.1f ms", frame, ms))
+	hudText(r, 10, r.h-24*r.sy, 0.6, fmt.Sprintf("frame %d  %.1f ms", frame, ms))
+}
+
+// hudText prints white text with a drop shadow.
+func hudText(r *renderer, x, y, scale float32, text string) {
+	shadow := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x70, 0)
+	white := gskit.GS_SETREG_RGBAQ(0xFF, 0xFF, 0xFF, 0x80, 0)
+	gskit.FontPrintXY(r.gs, r.font, x+1, y+r.sy, 4, scale, scale*r.sy, shadow, text)
+	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, white, text)
 }
 
 func must(err error) {
