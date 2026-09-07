@@ -1,6 +1,9 @@
 package main
 
-import "ps2go/lib/gskit"
+import (
+	"ps2go/lib/debug"
+	"ps2go/lib/gskit"
+)
 
 // A banner is a big message that slides in from the left, holds in the
 // middle with a shine sweeping across it, and slides out to the right.
@@ -25,6 +28,7 @@ var (
 
 func (b *banner) show(text string, hold int, color [3]uint8, frame int) {
 	b.text, b.hold, b.color, b.start = text, hold, color, frame
+	debug.Serialf("banner %s\n", text)
 }
 
 // position returns the x of the banner's center for its age, and whether

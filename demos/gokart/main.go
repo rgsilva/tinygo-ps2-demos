@@ -98,6 +98,7 @@ type game struct {
 
 	frame     int // since boot, drives the serial markers
 	raceFrame int // since the race started, drives the countdown
+	finished  int // raceFrame the hero finished at
 	auto      bool
 	held      libpad.ReadResult
 	lastLap   int
@@ -136,7 +137,7 @@ func (g *game) step() {
 	k := &g.race.Karts[g.hero]
 	if g.auto {
 		in = gokart.Drive(g.track, k, 0)
-		if g.race.Finished(g.hero) && g.raceFrame > countdown+60*8 {
+		if g.race.Finished(g.hero) && g.raceFrame > g.finished+60*8 {
 			g.restart()
 		}
 	}
@@ -149,6 +150,7 @@ func (g *game) step() {
 	case g.raceFrame == countdown:
 		g.msg.show("GO!", 30, colBannerGreen, g.frame)
 	case k.Lap != g.lastLap && k.Lap > g.race.Laps:
+		g.finished = g.raceFrame
 		g.msg.show("FINISH", -1, colBannerWhite, g.frame)
 	case k.Lap != g.lastLap && k.Lap == g.race.Laps:
 		g.msg.show("FINAL LAP", 50, colBannerRed, g.frame)
