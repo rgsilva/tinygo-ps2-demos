@@ -92,3 +92,22 @@ func TestDriveLaps(t *testing.T) {
 		t.Fatalf("bot did %d laps in 30 s", k.Lap)
 	}
 }
+
+func TestRaceFinishes(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(30)
+	r := NewRace(tr, 1, 2)
+	in := []Input{{Accel: true}}
+	for i := 0; i < 60*60 && !r.Done(); i++ {
+		r.Step(in)
+	}
+	if !r.Done() {
+		t.Fatalf("race not done after 60 s, lap %d", r.Karts[0].Lap)
+	}
+	for i := 0; i < 60*10; i++ {
+		r.Step(in)
+	}
+	if r.Karts[0].Speed != 0 {
+		t.Fatalf("finished kart still moving at %v", r.Karts[0].Speed)
+	}
+}
