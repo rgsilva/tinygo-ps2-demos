@@ -54,6 +54,21 @@ func buildTrack() *gokart.Track {
 	t.AddProp(0, kindFinish, 0)
 	r := rand.New(rand.NewPCG(7, 11))
 	n := len(t.Segments)
+
+	// Billboards on the left, with nothing on that side in front of them.
+	boards := map[int]bool{}
+	for i := 200; i < n; i += 250 + r.IntN(100) {
+		t.AddProp(i, kindBoard, -2.6)
+		for j := i - 16; j <= i+2; j++ {
+			boards[j] = true
+		}
+	}
+	tree := func(i int, kind int, x float32) {
+		if x < 0 && boards[i] {
+			return
+		}
+		t.AddProp(i, kind, x)
+	}
 	for i := 10; i < n; i += 6 + r.IntN(6) {
 		kind := kindPine
 		if r.IntN(3) == 0 {
@@ -63,16 +78,13 @@ func buildTrack() *gokart.Track {
 		if r.IntN(2) == 0 {
 			side = -1
 		}
-		t.AddProp(i, kind, side*(2.3+r.Float32()*2))
+		tree(i, kind, side*(2.3+r.Float32()*2))
 		if r.IntN(2) == 0 {
-			t.AddProp(i+3, kind, -side*(2.3+r.Float32()*2))
+			tree(i+3, kind, -side*(2.3+r.Float32()*2))
 		}
 	}
 	for i := 40; i < n; i += 90 + r.IntN(120) {
 		t.AddProp(i, kindRocks, 2.4)
-	}
-	for i := 200; i < n; i += 250 + r.IntN(100) {
-		t.AddProp(i, kindBoard, -2.6)
 	}
 	return t
 }
