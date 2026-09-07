@@ -113,11 +113,16 @@ func (f *GSFont) Free() {
 // FontPrint draws text at (x, y), scaled, in color (GS_SETREG_RGBAQ; the
 // alpha modulates the glyphs). Newlines start a new line.
 func FontPrint(g GSGlobal, font *GSFont, x, y float32, z int, scale float32, color uint64, text string) {
+	FontPrintXY(g, font, x, y, z, scale, scale, color, text)
+}
+
+// FontPrintXY is FontPrint with separate horizontal and vertical scales.
+func FontPrintXY(g GSGlobal, font *GSFont, x, y float32, z int, sx, sy float32, color uint64, text string) {
 	cx, cy := x, y
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		if c == '\n' {
-			cx, cy = x, cy+float32(font.cellH)*scale+1
+			cx, cy = x, cy+float32(font.cellH)*sy+1
 			continue
 		}
 		w := float32(font.widths[c])
@@ -125,9 +130,9 @@ func FontPrint(g GSGlobal, font *GSFont, x, y float32, z int, scale float32, col
 		v := float32((int(c) / fntCells) * font.cellH)
 		PrimSpriteTexture3D(g, font.tex,
 			cx, cy, z, u, v,
-			cx+w*scale, cy+float32(font.cellH)*scale, z, u+w, v+float32(font.cellH),
+			cx+w*sx, cy+float32(font.cellH)*sy, z, u+w, v+float32(font.cellH),
 			color)
-		cx += w*scale + 1
+		cx += w*sx + 1
 	}
 }
 
