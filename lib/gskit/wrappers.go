@@ -71,3 +71,24 @@ func SetAlphaTest(g GSGlobal, method, ref int) {
 func SetPrimAlpha(g GSGlobal, mode uint64, perPixel bool) {
 	C.gsKit_set_primalpha(g.toNative(), C.ulonglong(mode), boolToCuchar(perPixel))
 }
+
+// PrimQuad draws a flat-colored quad; the vertices are in strip order
+// (1-2 is one edge, 3-4 the opposite one).
+func PrimQuad(g GSGlobal, x1, y1, x2, y2, x3, y3, x4, y4 float32, z int, color uint64) {
+	C.gsKit_prim_quad_3d(g.toNative(),
+		C.float(x1), C.float(y1), C.int(z),
+		C.float(x2), C.float(y2), C.int(z),
+		C.float(x3), C.float(y3), C.int(z),
+		C.float(x4), C.float(y4), C.int(z),
+		C.ulonglong(color))
+}
+
+// PrimQuadGouraud is PrimQuad with a color per vertex.
+func PrimQuadGouraud(g GSGlobal, x1, y1, x2, y2, x3, y3, x4, y4 float32, z int, c1, c2, c3, c4 uint64) {
+	C.gsKit_prim_quad_gouraud_3d(g.toNative(),
+		C.float(x1), C.float(y1), C.int(z),
+		C.float(x2), C.float(y2), C.int(z),
+		C.float(x3), C.float(y3), C.int(z),
+		C.float(x4), C.float(y4), C.int(z),
+		C.ulonglong(c1), C.ulonglong(c2), C.ulonglong(c3), C.ulonglong(c4))
+}

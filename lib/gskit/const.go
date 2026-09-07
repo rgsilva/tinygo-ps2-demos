@@ -33,4 +33,10 @@ const (
 	GS_ATEST_GEQUAL   = 5
 	GS_ATEST_GREATER  = 6
 	GS_ATEST_NOTEQUAL = 7
+
+	// Video mode (SetInterlace, SetField).
+	GS_NONINTERLACED = 0x00
+	GS_INTERLACED    = 0x01
+	GS_FIELD         = 0x00 // reads every other line
+	GS_FRAME         = 0x01 // reads every line
 )

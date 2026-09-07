@@ -31,3 +31,5 @@ func (g GSGlobal) SetPSMZ(psmz int)          { g.native.PSMZ = C.int(psmz) }
 func (g GSGlobal) SetDoubleBuffering(b bool) { g.native.DoubleBuffering = boolToCuchar(b) }
 func (g GSGlobal) SetZBuffering(b bool)      { g.native.ZBuffering = boolToCuchar(b) }
 func (g GSGlobal) SetPrimAlphaEnable(b bool) { g.native.PrimAlphaEnable = boolToCint(b) }
+func (g GSGlobal) SetInterlace(v int)        { g.native.Interlace = C.short(v) }
+func (g GSGlobal) SetField(v int)            { g.native.Field = C.short(v) }
