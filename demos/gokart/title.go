@@ -153,11 +153,11 @@ func (g *game) drawTitle() {
 	switch g.mode {
 	case modeSplash:
 		gskit.PrimSpriteTexture3D(r.gs, t.cover, 0, 0, 1, 0.5, 0.5, r.w, r.h, 1, titleW-0.5, titleH-0.5, white)
-		// One texel per pixel on whole pixels, still: moving it by
-		// fractions would make the outline shimmer.
-		lw := float32(logoW)
+		// Still, on whole pixels: moving it by fractions would make the
+		// outline shimmer.
+		lw := float32(420)
 		lh := lw * logoH / logoW * r.sy
-		x0, y0 := float32(math.Floor(float64(r.w/2-lw/2))), float32(math.Floor(float64(10*r.sy)))
+		x0, y0 := float32(math.Floor(float64(r.w/2-lw/2))), float32(math.Floor(float64(14*r.sy)))
 		gskit.PrimSpriteTexture3D(r.gs, t.logo, x0, y0, 2, 0.5, 0.5, x0+lw, y0+lh, 2, logoW-0.5, logoH-0.5, white)
 		if g.frame%60 < 40 {
 			text := "PRESS ANY BUTTON"
