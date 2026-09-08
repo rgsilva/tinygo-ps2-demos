@@ -8,16 +8,19 @@ mk="python3 $(dirname "$0")/../../tools/mksheet.py"
 tmp=$(mktemp -d)
 for c in red green yellow orange pink; do
 	$mk --frames 3 --cell 128x128 "$src/kart-$c.png" "$out/kart_$c.16.png"
-	$mk --frames 3 --cell 256x256 "$src/kart-$c.png" "$out/hero_$c.png"
+	$mk --frames 3 --cell 192x192 "$src/kart-$c.png" "$out/hero_$c.png"
 done
-for i in question boost rocket oil shield; do
+icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox"
+for i in $icons; do
 	$mk --cell 64x64 --align center "$src/item-$i.png" "$tmp/$i.png"
 done
-$mk --pack "$out/items.png" "$tmp/question.png" "$tmp/boost.png" "$tmp/rocket.png" "$tmp/oil.png" "$tmp/shield.png"
-for i in question rocket oil; do
+$mk --pack "$out/items.png" $(for i in $icons; do echo "$tmp/$i.png"; done)
+for i in question rocket oil bomb fakebox; do
 	$mk --cell 128x128 --align center "$src/item-$i.png" "$tmp/big-$i.png"
 done
-$mk --pack "$out/road_items.16.png" "$tmp/big-question.png" "$tmp/big-rocket.png" "$tmp/big-oil.png"
+$mk --pack "$out/road_items.16.png" "$tmp/big-question.png" "$tmp/big-rocket.png" "$tmp/big-oil.png" "$tmp/big-bomb.png" "$tmp/big-fakebox.png"
+$mk --frames 3 --cell 128x128 --align center "$src/explosion-frames.png" "$out/explosion.16.png"
+$mk --cell 256x256 --align center "$src/inksplat.png" "$out/inksplat.16.png"
 for s in pine tree rocks board; do
 	$mk --cell 128x128 "$src/roadside-$s.png" "$tmp/$s.png"
 done

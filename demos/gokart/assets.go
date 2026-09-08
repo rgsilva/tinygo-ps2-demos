@@ -1,6 +1,10 @@
 package main
 
-import _ "embed"
+import (
+	_ "embed"
+
+	"ps2go/lib/gokart"
+)
 
 // Sprite sheets (raw, 16-byte aligned for the GS DMA; *.16 are CT16, the
 // rest CT32 with smooth alpha), made from the PNGs next to them by
@@ -57,12 +61,18 @@ var (
 	//go:align 16
 	//go:embed assets/road_items.16.raw
 	texRoadItems []byte
+	//go:align 16
+	//go:embed assets/explosion.16.raw
+	texExplosion []byte
+	//go:align 16
+	//go:embed assets/inksplat.16.raw
+	texInk []byte
 )
 
 const (
 	kartFrames = 3   // straight, slight turn, hard turn (turning left; mirrored for right)
 	kartCell   = 128 // pixels per frame in the kart sheets (the other karts)
-	heroCell   = 256 // pixels per frame in the hero sheets (the player's kart)
+	heroCell   = 192 // pixels per frame in the hero sheets (the player's kart)
 )
 
 // The kart sheets by color, opponent and hero size.
@@ -86,6 +96,50 @@ const (
 	bannerH     = 96
 	bannerCols  = 3
 	bannerRows  = 2
-	itemCell    = 64  // items sheet: box, boost, missile, oil, shield (HUD icons, the shield)
-	roadCell    = 128 // road items sheet: box, missile, oil
+	itemCell    = 64 // items sheet (HUD icons, the shield): see itemCells
+	itemCells   = 12
+	roadCell    = 128 // road items sheet: box, missile, oil, bomb, fake box
+	roadCells   = 5
+	explCell    = 128 // explosion sheet: flash, fireball, smoke
+	explCells   = 3
+	inkSize     = 256
 )
+
+// Cells of the items sheet.
+const (
+	cellBox = iota
+	cellBoost
+	cellMissile
+	cellOil
+	cellShield
+	cellLightning
+	cellStar
+	cellRearMissile
+	cellBomb
+	cellInk
+	cellGhost
+	cellFakeBox
+)
+
+// Cells of the road items sheet.
+const (
+	roadBox = iota
+	roadMissile
+	roadOil
+	roadBomb
+	roadFakeBox
+)
+
+// itemCell is the icon of each item kind.
+var itemIcons = [...]int{
+	gokart.ItemBoost:       cellBoost,
+	gokart.ItemMissile:     cellMissile,
+	gokart.ItemOil:         cellOil,
+	gokart.ItemShield:      cellShield,
+	gokart.ItemLightning:   cellLightning,
+	gokart.ItemStar:        cellStar,
+	gokart.ItemRearMissile: cellRearMissile,
+	gokart.ItemBomb:        cellBomb,
+	gokart.ItemInk:         cellInk,
+	gokart.ItemSteal:       cellGhost,
+}
