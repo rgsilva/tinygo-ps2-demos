@@ -203,12 +203,14 @@ func TestMissileHitsTheKartAhead(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
 	r := NewRace(tr, 2, 3, 1)
-	r.Karts[0] = Kart{Pos: 5000, X: 0.2, Speed: MaxSpeed / 2, Item: ItemMissile}
-	r.Karts[0].Rolling = 0
+	r.Karts[0] = Kart{Pos: 5000, X: 0.2, Speed: MaxSpeed / 2, Item: ItemMissile, Uses: 1}
 	r.Karts[1] = Kart{Pos: 5000 + 6*SegmentLength, X: -0.3, Speed: MaxSpeed / 2}
 	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
 	if len(r.Missiles) != 1 || r.Karts[0].Item != ItemNone {
 		t.Fatalf("missile not fired: %v item %d", r.Missiles, r.Karts[0].Item)
+	}
+	if r.Missiles[0].Dir != 1 {
+		t.Fatalf("missile direction %v", r.Missiles[0].Dir)
 	}
 	for i := 0; i < 120 && r.Karts[1].Spin == 0; i++ {
 		r.Step([]Input{{Accel: true}, {Accel: true}})
@@ -236,7 +238,7 @@ func TestOilSpinsWhoeverDrivesOverIt(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
 	r := NewRace(tr, 2, 3, 1)
-	r.Karts[0] = Kart{Pos: 5000, X: 0, Speed: MaxSpeed, Item: ItemOil}
+	r.Karts[0] = Kart{Pos: 5000, X: 0, Speed: MaxSpeed, Item: ItemOil, Uses: 1}
 	r.Karts[1] = Kart{Pos: 5000 - 3*SegmentLength, X: 0.1, Speed: MaxSpeed}
 	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
 	if len(r.Oils) != 1 {
@@ -260,7 +262,7 @@ func TestOilStaysAndHitsItsDropper(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(20)
 	r := NewRace(tr, 1, 9, 1)
-	r.Karts[0] = Kart{Pos: 1000, Speed: MaxSpeed, Item: ItemOil}
+	r.Karts[0] = Kart{Pos: 1000, Speed: MaxSpeed, Item: ItemOil, Uses: 1}
 	r.Step([]Input{{Accel: true, Use: true}})
 	for i := 0; i < 60*10 && r.Karts[0].Spin == 0; i++ {
 		r.Step([]Input{{Accel: true}})
@@ -289,7 +291,7 @@ func TestBoostRaisesTheTopSpeed(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
 	r := NewRace(tr, 1, 50, 1)
-	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed, Item: ItemBoost}
+	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed, Item: ItemBoost, Uses: 1}
 	r.Step([]Input{{Accel: true, Use: true}})
 	for i := 0; i < 60; i++ {
 		r.Step([]Input{{Accel: true}})
@@ -325,11 +327,165 @@ func TestBotDropsOilEventually(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(200)
 	r := NewRace(tr, 1, 9, 1)
-	r.Karts[0] = Kart{Pos: 1000, Speed: MaxSpeed, Item: ItemOil}
+	r.Karts[0] = Kart{Pos: 1000, Speed: MaxSpeed, Item: ItemOil, Uses: 1}
 	for i := 0; i < 700 && r.Karts[0].Item != ItemNone; i++ {
 		r.Step([]Input{r.Drive(0, 0, 1)})
 	}
 	if r.Karts[0].Item != ItemNone {
 		t.Fatalf("a lone bot held its oil for over 700 frames")
+	}
+}
+
+func TestRearMissileHitsTheKartBehind(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, X: 0.2, Speed: MaxSpeed / 2, Item: ItemRearMissile, Uses: 1}
+	r.Karts[1] = Kart{Pos: 5000 - 6*SegmentLength, X: -0.3, Speed: MaxSpeed / 2}
+	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
+	if len(r.Missiles) != 1 || r.Missiles[0].Dir != -1 {
+		t.Fatalf("rear missile not fired: %v", r.Missiles)
+	}
+	for i := 0; i < 120 && r.Karts[1].Spin == 0; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[1].Spin == 0 {
+		t.Fatalf("the kart behind was not hit (missiles %v)", r.Missiles)
+	}
+}
+
+func TestTripleMissileHasThreeUses(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, Item: base(ItemTripleMissile), Uses: Uses(ItemTripleMissile)}
+	for i := 0; i < 3; i++ {
+		r.Step([]Input{{Use: true}})
+	}
+	if len(r.Missiles) != 3 || r.Karts[0].Item != ItemNone {
+		t.Fatalf("missiles %d, item %d", len(r.Missiles), r.Karts[0].Item)
+	}
+}
+
+func TestLightningSpinsAndSlowsTheOthers(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 3, 3, 1)
+	r.Karts[0] = Kart{Pos: 1000, Item: ItemLightning, Uses: 1}
+	r.Karts[1] = Kart{Pos: 5000, Speed: MaxSpeed}
+	r.Karts[2] = Kart{Pos: 9000, Speed: MaxSpeed, Star: 100}
+	r.Step([]Input{{Use: true}})
+	if r.Karts[1].Spin == 0 || r.Karts[1].Slow == 0 {
+		t.Fatalf("kart 1 not struck: spin %d slow %d", r.Karts[1].Spin, r.Karts[1].Slow)
+	}
+	if r.Karts[2].Spin != 0 || r.Karts[0].Spin != 0 {
+		t.Fatalf("the star kart or the user was struck")
+	}
+	for i := 0; i < SpinFrames+60; i++ {
+		r.Step(nil)
+		r.Karts[1].Speed = MaxSpeed
+	}
+	r.Step([]Input{{}, {Accel: true}})
+	if r.Karts[1].Speed > MaxSpeed*SlowSpeed+1 {
+		t.Fatalf("slowed kart at %v", r.Karts[1].Speed)
+	}
+}
+
+func TestStarIsImmuneAndFast(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 30, 1)
+	r.Karts[0] = Kart{Pos: 1000, Speed: MaxSpeed, Item: ItemStar, Uses: 1}
+	r.Karts[1] = Kart{Pos: 1000 + 3*SegmentLength, Speed: MaxSpeed / 2}
+	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
+	if r.Karts[0].Star == 0 {
+		t.Fatalf("star not raised")
+	}
+	r.strike(0, ItemOil)
+	if r.Karts[0].Spin != 0 {
+		t.Fatalf("star kart spun")
+	}
+	for i := 0; i < 60; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[0].Speed <= MaxSpeed {
+		t.Fatalf("no star speed: %v", r.Karts[0].Speed)
+	}
+	if r.Karts[1].Spin == 0 {
+		t.Fatalf("the kart the star ran into did not spin")
+	}
+	r.Karts[0].X = 1.3
+	before := r.Karts[0].Speed
+	r.Step([]Input{{Accel: true}, {Accel: true}})
+	if r.Karts[0].Speed < before {
+		t.Fatalf("star kart slowed on the grass: %v -> %v", before, r.Karts[0].Speed)
+	}
+}
+
+func TestBombGoesOffNearAKart(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, X: 0, Speed: MaxSpeed, Item: ItemBomb, Uses: 1}
+	r.Karts[1] = Kart{Pos: 5000 - 8*SegmentLength, X: -0.6, Speed: MaxSpeed}
+	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
+	if len(r.Bombs) != 1 {
+		t.Fatalf("bomb not dropped")
+	}
+	for i := 0; i < 120 && len(r.Explosions) == 0; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if len(r.Explosions) != 1 || r.Karts[1].Spin == 0 || len(r.Bombs) != 0 {
+		t.Fatalf("explosions %v, kart 1 spin %d, bombs %d", r.Explosions, r.Karts[1].Spin, len(r.Bombs))
+	}
+}
+
+func TestInkCoversTheKartsAhead(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 3, 3, 1)
+	r.Karts[0] = Kart{Pos: 1000, Item: ItemInk, Uses: 1}
+	r.Karts[1] = Kart{Pos: 5000}
+	r.Karts[2] = Kart{Pos: 500}
+	r.Step([]Input{{Use: true}})
+	if r.Karts[1].Inked == 0 || r.Karts[2].Inked != 0 || r.Karts[0].Inked != 0 {
+		t.Fatalf("inked: %d %d %d", r.Karts[0].Inked, r.Karts[1].Inked, r.Karts[2].Inked)
+	}
+}
+
+func TestStealTakesTheItemAhead(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 1000, Item: ItemSteal, Uses: 1}
+	r.Karts[1] = Kart{Pos: 3000, Item: ItemMissile, Uses: 3}
+	r.Step([]Input{{Use: true}})
+	if r.Karts[0].Item != ItemMissile || r.Karts[0].Uses != 3 || r.Karts[1].Item != ItemNone {
+		t.Fatalf("after the steal: %d x%d, victim %d", r.Karts[0].Item, r.Karts[0].Uses, r.Karts[1].Item)
+	}
+	if len(r.Stolen) != 1 || len(r.Hits) != 1 || r.Hits[0].Item != ItemSteal {
+		t.Fatalf("events: stolen %v hits %v", r.Stolen, r.Hits)
+	}
+}
+
+func TestLastPlaceOnlyItems(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 3, 3, 1)
+	r.Karts[0] = Kart{Pos: 9000}
+	r.Karts[1] = Kart{Pos: 5000}
+	r.Karts[2] = Kart{Pos: 1000}
+	for i := 0; i < 3000; i++ {
+		if k := r.roll(1); k == ItemLightning || k == ItemTripleMissile {
+			t.Fatalf("the middle kart rolled a last-place item")
+		}
+	}
+	got := false
+	for i := 0; i < 3000 && !got; i++ {
+		k := r.roll(2)
+		got = k == ItemLightning || k == ItemTripleMissile
+	}
+	if !got {
+		t.Fatalf("the last kart never rolled lightning or the triple missile")
 	}
 }

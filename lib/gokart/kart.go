@@ -40,11 +40,28 @@ type Kart struct {
 	Lap     int     // completed laps
 	Color   int     // kart sheet
 	Item    int     // held item (Item*)
+	Uses    int     // uses left of the held item
 	Rolling int     // frames left of the item roll after a pickup
 	Held    int     // frames the item has been held
 	Boost   int     // frames of boost left
 	Spin    int     // frames of spin-out left
+	Star    int     // frames of star power left
+	Slow    int     // frames of reduced top speed left
+	Inked   int     // frames of ink on the screen left
 	Shield  bool
+}
+
+// tick counts the timed states down.
+func (k *Kart) tick() {
+	if k.Star > 0 {
+		k.Star--
+	}
+	if k.Slow > 0 {
+		k.Slow--
+	}
+	if k.Inked > 0 {
+		k.Inked--
+	}
 }
 
 // OnGrass reports whether the kart is off the road.
@@ -52,6 +69,7 @@ func (k *Kart) OnGrass() bool { return k.X > RoadEdge || k.X < -RoadEdge }
 
 // Update advances the kart by one Step on track t with input in.
 func (k *Kart) Update(t *Track, in Input) {
+	k.tick()
 	if k.Spin > 0 {
 		k.spinStep(t)
 		return
@@ -60,6 +78,12 @@ func (k *Kart) Update(t *Track, in Input) {
 	if k.Boost > 0 {
 		k.Boost--
 		top *= BoostSpeed
+	}
+	if k.Star > 0 {
+		top *= StarSpeed
+	}
+	if k.Slow > 0 {
+		top *= SlowSpeed
 	}
 
 	// Steering ramps so a digital pad still steers smoothly.
@@ -77,7 +101,7 @@ func (k *Kart) Update(t *Track, in Input) {
 	k.Steer = approach(k.Steer, target, rate*Step)
 
 	speedPct := k.Speed / MaxSpeed
-	grass := k.OnGrass()
+	grass := k.OnGrass() && k.Star == 0 // a star does not care about the grass
 
 	// Lateral movement: steering, then the curve pulling outward.
 	dx := float32(SteerSpeed) * Step * speedPct
@@ -85,13 +109,17 @@ func (k *Kart) Update(t *Track, in Input) {
 	seg := t.Segment(k.Pos)
 	k.X -= dx * speedPct * seg.Curve * Centrifugal
 
-	// The rail.
+	// The rail (no speed lost with a star).
+	bounce := float32(RailBounce)
+	if k.Star > 0 {
+		bounce = 1
+	}
 	if k.X > RailX {
 		k.X = RailX - RailPush
-		k.Speed *= RailBounce
+		k.Speed *= bounce
 	} else if k.X < -RailX {
 		k.X = -RailX + RailPush
-		k.Speed *= RailBounce
+		k.Speed *= bounce
 	}
 
 	// Longitudinal.

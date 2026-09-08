@@ -43,6 +43,27 @@ func (r *Race) wantsToUse(i int, curveAhead float32) bool {
 				return true
 			}
 		}
+	case ItemRearMissile:
+		for j := range r.Karts {
+			if j != i && r.Track.Wrap(k.Pos-r.Karts[j].Pos) < 20*SegmentLength {
+				return true
+			}
+		}
+	case ItemInk:
+		for j := range r.Karts {
+			if j != i && r.Track.Wrap(r.Karts[j].Pos-k.Pos) < 30*SegmentLength {
+				return true
+			}
+		}
+	case ItemLightning, ItemStar, ItemSteal:
+		return true
+	case ItemBomb:
+		for j := range r.Karts {
+			if j != i && r.Track.Wrap(k.Pos-r.Karts[j].Pos) < 6*SegmentLength {
+				return true
+			}
+		}
+		return k.Held > 300
 	case ItemOil:
 		// With someone close behind, or anyway within a few seconds,
 		// preferably on a straight where it is hard to see coming.

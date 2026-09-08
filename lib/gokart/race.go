@@ -6,16 +6,19 @@ import "math/rand/v2"
 // has finished after Laps crossings of the line past the first; it then
 // coasts to a stop.
 type Race struct {
-	Track    *Track
-	Karts    []Kart
-	Laps     int
-	Tick     int
-	Boxes    []Box
-	Missiles []Missile
-	Oils     []Oil
-	Bumps    []Bump // collisions of the last Step
-	Hits     []Hit  // item strikes of the last Step
-	Pickups  []int  // karts that took a box in the last Step
+	Track      *Track
+	Karts      []Kart
+	Laps       int
+	Tick       int
+	Boxes      []Box
+	Missiles   []Missile
+	Oils       []Oil
+	Bombs      []Bomb
+	Bumps      []Bump      // collisions of the last Step
+	Hits       []Hit       // item strikes of the last Step
+	Pickups    []int       // karts that took a box in the last Step
+	Stolen     []int       // karts that stole an item in the last Step
+	Explosions []Explosion // bombs that went off in the last Step
 
 	rng  *rand.Rand
 	prev []float32 // positions before the last Step
@@ -76,6 +79,7 @@ func (r *Race) Step(inputs []Input) {
 func (r *Race) collide() {
 	r.Bumps = r.Bumps[:0]
 	r.Hits = r.Hits[:0]
+	r.Stolen = r.Stolen[:0]
 	for i := range r.Karts {
 		for j := i + 1; j < len(r.Karts); j++ {
 			a, b := &r.Karts[i], &r.Karts[j]
@@ -93,20 +97,25 @@ func (r *Race) collide() {
 				continue
 			}
 			if rear.Speed > front.Speed*BumpSlow {
-				front.Speed += (rear.Speed - front.Speed) * BumpGive
-				if front.Speed > MaxSpeed {
-					front.Speed = MaxSpeed
-				}
-				rear.Speed = front.Speed * BumpSlow
 				ri, fi := i, j
 				if rear == b {
 					ri, fi = j, i
 				}
+				if rear.Star > 0 {
+					// A star kart plows through: the one hit spins.
+					r.strike(fi, ItemStar)
+				} else {
+					front.Speed += (rear.Speed - front.Speed) * BumpGive
+					if front.Speed > MaxSpeed {
+						front.Speed = MaxSpeed
+					}
+					rear.Speed = front.Speed * BumpSlow
+				}
 				r.Bumps = append(r.Bumps, Bump{Rear: ri, Front: fi})
-				if a.Shield {
+				if a.Shield && b.Star == 0 {
 					r.pop(i)
 				}
-				if b.Shield {
+				if b.Shield && a.Star == 0 {
 					r.pop(j)
 				}
 			}

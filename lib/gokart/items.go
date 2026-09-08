@@ -2,13 +2,23 @@ package gokart
 
 import "math"
 
-// Items a kart can hold and use.
+// Items a kart can hold and use. The triples are rolled, then held as
+// the base item with three uses.
 const (
 	ItemNone = iota
 	ItemBoost
 	ItemMissile
 	ItemOil
 	ItemShield
+	ItemLightning
+	ItemStar
+	ItemRearMissile
+	ItemBomb
+	ItemInk
+	ItemSteal
+	ItemTripleBoost
+	ItemTripleOil
+	ItemTripleMissile
 	itemKinds
 )
 
@@ -26,6 +36,15 @@ const (
 	MissileLife  = 300             // frames before a missile dies
 	MissileHome  = 12 * SegmentLength
 	MissileTurn  = 3.0 // lateral units per second toward the target
+	StarFrames   = 360 // frames of star power
+	StarSpeed    = 1.15
+	SlowFrames   = 300 // frames of reduced top speed after lightning
+	SlowSpeed    = 0.7
+	BombFuse     = 1200                // frames before a bomb goes off by itself
+	BombTrigger  = 1.5 * SegmentLength // a kart this close sets it off
+	BombBlast    = 2.5 * SegmentLength // karts this close are hit
+	InkFrames    = 240                 // frames the ink covers the screen
+	StealRange   = 60 * SegmentLength
 )
 
 // A BoxSpot is where an item box sits on the track.
@@ -40,11 +59,13 @@ type Box struct {
 	Respawn int // tick it comes back at; 0 when present
 }
 
-// A Missile flies up the road, homing on the kart ahead of it.
+// A Missile flies along the road (Dir 1 ahead, -1 back), homing on the
+// nearest kart in its way.
 type Missile struct {
 	Pos, X float32
 	Owner  int
 	Life   int
+	Dir    float32
 }
 
 // An Oil puddle waits on the road until a kart drives over it.
@@ -54,11 +75,48 @@ type Oil struct {
 	gone   bool
 }
 
-// A Hit is a kart struck by an item in the last Step, or whose shield
-// popped (Item ItemShield).
+// A Bomb waits on the road and goes off when a kart comes close, or when
+// its fuse runs out.
+type Bomb struct {
+	Pos, X float32
+	Owner  int
+	Fuse   int
+	gone   bool
+}
+
+// An Explosion is a bomb that went off in the last Step.
+type Explosion struct {
+	Pos, X float32
+}
+
+// A Hit is a kart struck by an item in the last Step (ItemMissile, ItemOil,
+// ItemBomb, ItemLightning, ItemInk), or whose shield popped (ItemShield),
+// or whose item was stolen (ItemSteal).
 type Hit struct {
 	Kart int
 	Item int
+}
+
+// Uses is how many uses an item comes with.
+func Uses(item int) int {
+	switch item {
+	case ItemTripleBoost, ItemTripleOil, ItemTripleMissile:
+		return 3
+	}
+	return 1
+}
+
+// base is the item a rolled kind is held as.
+func base(item int) int {
+	switch item {
+	case ItemTripleBoost:
+		return ItemBoost
+	case ItemTripleOil:
+		return ItemOil
+	case ItemTripleMissile:
+		return ItemMissile
+	}
+	return item
 }
 
 // AddBox puts an item box on segment seg at x.
@@ -67,21 +125,33 @@ func (t *Track) AddBox(seg int, x float32) {
 }
 
 // Item weights by rank: the leader gets the first row, the last kart
-// the second, the rest a mix (boost, missile, oil, shield).
+// the second, the rest a mix. Lightning and the triple missile only go
+// to the last kart.
 var (
-	leaderWeights = [itemKinds]float32{0, 15, 5, 45, 35}
-	lastWeights   = [itemKinds]float32{0, 40, 45, 5, 10}
+	leaderWeights = [itemKinds]float32{
+		ItemBoost: 10, ItemOil: 25, ItemShield: 25, ItemRearMissile: 15, ItemBomb: 10,
+		ItemInk: 5, ItemTripleOil: 10,
+	}
+	lastWeights = [itemKinds]float32{
+		ItemBoost: 15, ItemMissile: 15, ItemShield: 3, ItemLightning: 12, ItemStar: 12,
+		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemTripleBoost: 10, ItemTripleMissile: 6,
+	}
+	lastOnly = [itemKinds]bool{ItemLightning: true, ItemTripleMissile: true}
 )
 
 // roll picks an item for kart i by its position.
 func (r *Race) roll(i int) int {
 	f := float32(0)
+	pos := r.Position(i)
 	if len(r.Karts) > 1 {
-		f = float32(r.Position(i)-1) / float32(len(r.Karts)-1)
+		f = float32(pos-1) / float32(len(r.Karts)-1)
 	}
 	var w [itemKinds]float32
 	total := float32(0)
 	for k := range w {
+		if lastOnly[k] && pos != len(r.Karts) {
+			continue
+		}
 		w[k] = leaderWeights[k]*(1-f) + lastWeights[k]*f
 		total += w[k]
 	}
@@ -131,7 +201,8 @@ func (r *Race) items(prev []float32, inputs []Input) {
 				}
 				dx := k.X - box.X
 				if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, float32(box.Seg)*SegmentLength) {
-					k.Item = r.roll(i)
+					rolled := r.roll(i)
+					k.Item, k.Uses = base(rolled), Uses(rolled)
 					k.Rolling = RollFrames
 					box.Respawn = r.Tick + BoxRespawn
 					r.Pickups = append(r.Pickups, i)
@@ -149,6 +220,7 @@ func (r *Race) items(prev []float32, inputs []Input) {
 		}
 	}
 	r.flyMissiles()
+	r.tickBombs()
 	live := r.Oils[:0]
 	for _, o := range r.Oils {
 		if !o.gone {
@@ -158,32 +230,131 @@ func (r *Race) items(prev []float32, inputs []Input) {
 	r.Oils = live
 }
 
-// use fires kart i's item.
+// tickBombs burns the fuses and sets off bombs with a kart close by.
+func (r *Race) tickBombs() {
+	r.Explosions = r.Explosions[:0]
+	for b := range r.Bombs {
+		bomb := &r.Bombs[b]
+		bomb.Fuse--
+		near := bomb.Fuse <= 0
+		for i := range r.Karts {
+			d := r.Track.Wrap(r.Karts[i].Pos - bomb.Pos)
+			if d > r.Track.Length()/2 {
+				d = r.Track.Length() - d
+			}
+			if d < BombTrigger {
+				near = true
+			}
+		}
+		if !near {
+			continue
+		}
+		bomb.gone = true
+		r.Explosions = append(r.Explosions, Explosion{Pos: bomb.Pos, X: bomb.X})
+		for i := range r.Karts {
+			d := r.Track.Wrap(r.Karts[i].Pos - bomb.Pos)
+			if d > r.Track.Length()/2 {
+				d = r.Track.Length() - d
+			}
+			if d < BombBlast {
+				r.strike(i, ItemBomb)
+			}
+		}
+	}
+	live := r.Bombs[:0]
+	for _, b := range r.Bombs {
+		if !b.gone {
+			live = append(live, b)
+		}
+	}
+	r.Bombs = live
+}
+
+// use fires one use of kart i's item.
 func (r *Race) use(i int) {
 	k := &r.Karts[i]
 	switch k.Item {
 	case ItemBoost:
 		k.Boost = BoostFrames
 	case ItemMissile:
-		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos + KartLength), X: k.X, Owner: i, Life: MissileLife})
+		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos + KartLength), X: k.X, Owner: i, Life: MissileLife, Dir: 1})
+	case ItemRearMissile:
+		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Life: MissileLife, Dir: -1})
 	case ItemOil:
 		r.Oils = append(r.Oils, Oil{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
+	case ItemBomb:
+		r.Bombs = append(r.Bombs, Bomb{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Fuse: BombFuse})
 	case ItemShield:
 		k.Shield = true
+	case ItemStar:
+		k.Star = StarFrames
+		k.Spin = 0
+	case ItemLightning:
+		for j := range r.Karts {
+			if j != i && r.strike(j, ItemLightning) {
+				r.Karts[j].Slow = SlowFrames
+			}
+		}
+	case ItemInk:
+		for j := range r.Karts {
+			if j != i && r.Position(j) < r.Position(i) && r.Karts[j].Star == 0 {
+				r.Karts[j].Inked = InkFrames
+				r.Hits = append(r.Hits, Hit{Kart: j, Item: ItemInk})
+			}
+		}
+	case ItemSteal:
+		if v := r.stealTarget(i); v >= 0 {
+			victim := &r.Karts[v]
+			k.Item, k.Uses = victim.Item, victim.Uses
+			victim.Item, victim.Uses = ItemNone, 0
+			r.Hits = append(r.Hits, Hit{Kart: v, Item: ItemSteal})
+			r.Stolen = append(r.Stolen, i)
+			return
+		}
 	}
-	k.Item = ItemNone
+	k.Uses--
+	if k.Uses <= 0 {
+		k.Item, k.Uses = ItemNone, 0
+	}
 }
 
-// strike hits kart i with an item: the shield takes it, else it spins.
-func (r *Race) strike(i, item int) {
+// stealTarget is the nearest kart ahead of i holding an item, within
+// range, or any kart holding one, or -1.
+func (r *Race) stealTarget(i int) int {
+	best, bestD := -1, float32(StealRange)
+	for j := range r.Karts {
+		if j == i || r.Karts[j].Item == ItemNone || r.Karts[j].Rolling > 0 {
+			continue
+		}
+		if d := r.Track.Wrap(r.Karts[j].Pos - r.Karts[i].Pos); d < bestD {
+			best, bestD = j, d
+		}
+	}
+	if best < 0 {
+		for j := range r.Karts {
+			if j != i && r.Karts[j].Item != ItemNone && r.Karts[j].Rolling == 0 {
+				return j
+			}
+		}
+	}
+	return best
+}
+
+// strike hits kart i with an item: a star ignores it, the shield takes
+// it, else it spins. It reports whether the kart was affected.
+func (r *Race) strike(i, item int) bool {
 	k := &r.Karts[i]
+	if k.Star > 0 {
+		return false
+	}
 	if k.Shield {
 		r.pop(i)
-		return
+		return false
 	}
 	k.Spin = SpinFrames
 	k.Boost = 0
 	r.Hits = append(r.Hits, Hit{Kart: i, Item: item})
+	return true
 }
 
 // flyMissiles moves every missile, homing on the nearest kart ahead, and
@@ -194,8 +365,8 @@ func (r *Race) flyMissiles() {
 		m.Life--
 		prev := m.Pos
 		moved := float32(MissileSpeed * Step)
-		m.Pos = r.Track.Wrap(m.Pos + moved)
-		if t := r.nearestAhead(prev, m.X, m.Owner); t >= 0 {
+		m.Pos = r.Track.Wrap(m.Pos + moved*m.Dir)
+		if t := r.nearestAhead(prev, m.X, m.Owner, m.Dir); t >= 0 {
 			m.X = approach(m.X, r.Karts[t].X, MissileTurn*Step)
 		}
 		hit := false
@@ -205,7 +376,11 @@ func (r *Race) flyMissiles() {
 			}
 			k := &r.Karts[i]
 			dx := k.X - m.X
-			if dx < KartWidth && dx > -KartWidth && r.passed(prev, moved+KartLength/2, k.Pos) {
+			from, to := prev, k.Pos
+			if m.Dir < 0 {
+				from, to = k.Pos, prev
+			}
+			if dx < KartWidth && dx > -KartWidth && r.passed(from, moved+KartLength/2, to) {
 				r.strike(i, ItemMissile)
 				hit = true
 				break
@@ -218,16 +393,16 @@ func (r *Race) flyMissiles() {
 	r.Missiles = live
 }
 
-// nearestAhead is the kart closest ahead of pos within the homing range
-// and one road width of x, other than owner, or -1.
-func (r *Race) nearestAhead(pos, x float32, owner int) int {
+// nearestAhead is the kart closest to pos in direction dir within the
+// homing range and one road width of x, other than owner, or -1.
+func (r *Race) nearestAhead(pos, x float32, owner int, dir float32) int {
 	best, bestD := -1, float32(MissileHome)
 	for i := range r.Karts {
 		if i == owner {
 			continue
 		}
 		k := &r.Karts[i]
-		d := r.Track.Wrap(k.Pos - pos)
+		d := r.Track.Wrap((k.Pos - pos) * dir)
 		dx := k.X - x
 		if d < bestD && dx < 1 && dx > -1 {
 			best, bestD = i, d
