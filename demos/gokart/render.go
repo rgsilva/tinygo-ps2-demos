@@ -633,7 +633,7 @@ func (r *renderer) makeRing() {
 			case d2 > c*c:
 				continue
 			case d2 > (c-8)*(c-8):
-				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0xff, 0xff, 0xff, 0x80
+				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0x30, 0x30, 0x40, 0x80
 			default:
 				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0xf0, 0xf0, 0xf8, 0x48
 			}
@@ -815,7 +815,9 @@ func starTint(frame int) [3]uint8 {
 // range is small and near sprites can be larger than the screen).
 func (r *renderer) drawSprite(s *sprite) {
 	x1, y1, x2, y2 := s.x-s.sw/2, s.y-s.sh, s.x+s.sw/2, s.y
-	u1, v1, u2, v2 := s.u, s.v, s.u+s.w, s.v+s.h
+	// Half a texel in from the cell's edges, so bilinear sampling does not
+	// bleed the neighbouring cell.
+	u1, v1, u2, v2 := s.u+0.5, s.v+0.5, s.u+s.w-0.5, s.v+s.h-0.5
 	if s.flip {
 		u1, u2 = u2, u1
 	}
@@ -904,7 +906,7 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	y := r.h - 12*r.sy + bob*r.sy
 	// A soft elliptical shadow: the puff disc, black, squashed.
 	gskit.PrimSpriteTexture3D(r.gs, r.puffTex, x-sw*0.46, y-sh*0.16, 2, 0, 0, x+sw*0.46, y+sh*0.06, 2, puffSize, puffSize, colHeroShadow)
-	u1, u2 := float32(fr*heroCell), float32(fr*heroCell+heroCell)
+	u1, u2 := float32(fr*heroCell)+0.5, float32(fr*heroCell+heroCell)-0.5
 	if flip {
 		u1, u2 = u2, u1
 	}
