@@ -54,8 +54,9 @@ type Kart struct {
 	Inked          int     // frames of ink on the screen left
 	Shield         int     // frames of shield left
 	Coins          int     // each one raises the top speed a little
-	Burst          int     // frames of a coin's quiet burst left
-	BurstSpeed     float32 // its top speed multiplier
+	Burst          int     // frames of a coin's kick left
+	BurstGap       int     // frames before a coin can kick again
+	BurstSpeed     float32 // the kick, a multiplier the top speed allows meanwhile
 	Bullet         int     // frames of the gopher rocket left
 }
 
@@ -75,6 +76,12 @@ func (k *Kart) tick() {
 	}
 	if k.Inked > 0 {
 		k.Inked--
+	}
+	if k.Burst > 0 {
+		k.Burst--
+	}
+	if k.BurstGap > 0 {
+		k.BurstGap--
 	}
 	if k.Shield > 0 {
 		k.Shield--
@@ -163,8 +170,6 @@ func (k *Kart) Update(t *Track, in Input) {
 	}
 	if k.Boost > 0 {
 		accel = Accel * 2
-	} else if k.Burst > 0 && in.Accel {
-		accel = Accel * 1.5
 	}
 	k.Speed += accel * Step
 	if k.Speed < 0 {

@@ -48,19 +48,22 @@ const (
 	BombBlast    = 2.5 * SegmentLength // karts this close are hit
 	InkFrames    = 240                 // frames the ink covers the screen
 	StealRange   = 60 * SegmentLength
-	ShieldFrames = 600             // frames a shield lasts
-	ShieldBlink  = 120             // its last frames, blinking
-	MissileWidth = 0.4             // |dX| for a missile to hit
-	UseCooldown  = 12              // frames after a use before the next one
-	BulletFrames = 600             // frames of the gopher rocket
-	BulletSpeed  = 1.5             // its speed, times the top speed
-	BulletWidth  = 0.5             // lateral units it sweeps
-	BulletTurn   = 3.0             // lateral units per second it moves to the middle
-	MaxCoins     = 10              // coins a kart can carry
-	CoinSpeed    = 0.01            // top speed gained per coin
-	CoinBurst    = 60              // frames of the quiet burst a coin gives
-	CoinBurstMin = 1.05            // its top speed multiplier, rolled ...
-	CoinBurstMax = 1.10            // ... between these
+	ShieldFrames = 600 // frames a shield lasts
+	ShieldBlink  = 120 // its last frames, blinking
+	MissileWidth = 0.4 // |dX| for a missile to hit
+	UseCooldown  = 12  // frames after a use before the next one
+	BulletFrames = 600 // frames of the gopher rocket
+	BulletSpeed  = 1.5 // its speed, times the top speed
+	BulletWidth  = 0.5 // lateral units it sweeps
+	BulletTurn   = 3.0 // lateral units per second it moves to the middle
+	MaxCoins     = 10  // coins a kart can carry
+	TopKMH       = 220 // MaxSpeed on the speedometer
+	CoinsKMH     = 2   // km/h a full purse adds to the top speed
+	CoinSpeed    = float32(CoinsKMH) / TopKMH / MaxCoins
+	CoinBurst    = 30              // frames a coin's kick to the current speed lasts
+	CoinBurstGap = 90              // frames after a kick before the next one
+	CoinBurstMin = 1.01            // the kick, rolled ...
+	CoinBurstMax = 1.03            // ... between these
 	PropReach    = 0.2             // |dX| to drive into an obstacle
 	PropDown     = 900             // frames a knocked obstacle stays away
 	ConeReach    = KartWidth / 2   // |dX| for a kart's bumper to touch a cone
@@ -582,14 +585,19 @@ func (r *Race) roadCoins(prev []float32) {
 	}
 }
 
-// giveCoin adds a coin to kart i with a little burst.
+// giveCoin adds a coin to kart i; below a full purse it also kicks the
+// speed up a little for a moment, unless a kick was given lately.
 func (r *Race) giveCoin(i int) {
 	k := &r.Karts[i]
 	if k.Coins < MaxCoins {
 		k.Coins++
+		if k.BurstGap == 0 {
+			k.Burst = CoinBurst
+			k.BurstGap = CoinBurstGap
+			k.BurstSpeed = CoinBurstMin + r.rng.Float32()*(CoinBurstMax-CoinBurstMin)
+			k.Speed *= k.BurstSpeed
+		}
 	}
-	k.Burst = CoinBurst
-	k.BurstSpeed = CoinBurstMin + r.rng.Float32()*(CoinBurstMax-CoinBurstMin)
 	r.CoinPickups = append(r.CoinPickups, i)
 }
 

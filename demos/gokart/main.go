@@ -450,7 +450,7 @@ func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, work time.D
 	}
 	hudText(r, 12, 10*r.sy, 2, fmt.Sprintf("LAP %d/%d", lap, laps))
 	hudText(r, 12, 30*r.sy, 3, ordinals[(position-1)%len(ordinals)])
-	speed := fmt.Sprintf("%3.0f KM/H", k.Speed/gokart.MaxSpeed*220)
+	speed := fmt.Sprintf("%3.0f KM/H", k.Speed/gokart.MaxSpeed*gokart.TopKMH)
 	hudText(r, r.w-12-r.font.TextWidth(speed, 2), 10*r.sy, 2, speed)
 	ms := float32(work.Microseconds()) / 1000
 	hudText(r, 12, r.h-20*r.sy, 1, fmt.Sprintf("FRAME %d  %.1f MS", frame, ms))

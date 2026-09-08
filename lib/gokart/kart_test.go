@@ -681,16 +681,70 @@ func TestCoinsRaiseTheTopSpeed(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
 	r := NewRace(tr, 1, 50, 1)
-	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed, Coins: 5}
+	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed, Coins: MaxCoins}
 	for i := 0; i < 120; i++ {
 		r.Step([]Input{{Accel: true}})
 	}
-	if s := r.Karts[0].Speed; s < MaxSpeed*1.049 || s > MaxSpeed*1.051 {
-		t.Fatalf("speed with 5 coins %v", s)
+	want := float32(MaxSpeed) * (TopKMH + CoinsKMH) / TopKMH
+	if s := r.Karts[0].Speed; s < want*0.999 || s > want*1.001 {
+		t.Fatalf("speed with a full purse %v, want %v", s, want)
 	}
 	r.strike(0, ItemOil)
-	if r.Karts[0].Coins != 4 {
+	if r.Karts[0].Coins != MaxCoins-1 {
 		t.Fatalf("a strike did not cost a coin: %d", r.Karts[0].Coins)
+	}
+}
+
+func TestCoinKicksTheSpeedBriefly(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 50, 1)
+	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed, Coins: 3}
+	r.giveCoin(0)
+	k := &r.Karts[0]
+	if k.Speed < MaxSpeed*CoinBurstMin || k.Speed > MaxSpeed*CoinBurstMax {
+		t.Fatalf("kick %v", k.Speed/MaxSpeed)
+	}
+	kicked := k.Speed
+	r.Step([]Input{{Accel: true}})
+	if k.Speed < kicked*0.999 {
+		t.Fatalf("the kick was clamped at once: %v", k.Speed/MaxSpeed)
+	}
+	for i := 0; i < CoinBurst+5; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	top := MaxSpeed * (1 + CoinSpeed*float32(k.Coins))
+	if k.Burst != 0 || k.Speed > top*1.001 {
+		t.Fatalf("after the kick: burst %d speed %v top %v", k.Burst, k.Speed, top)
+	}
+	k.Coins = MaxCoins
+	r.giveCoin(0)
+	if k.Burst != 0 || k.Coins != MaxCoins {
+		t.Fatalf("a full purse still got a kick: burst %d coins %d", k.Burst, k.Coins)
+	}
+}
+
+func TestCoinKickOncePerLine(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 50, 1)
+	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed}
+	k := &r.Karts[0]
+	r.giveCoin(0)
+	first := k.BurstSpeed
+	for i := 0; i < 4; i++ {
+		r.Step([]Input{{Accel: true}})
+		r.giveCoin(0)
+	}
+	if k.Coins != 5 || k.BurstSpeed != first || k.Burst != CoinBurst-4 {
+		t.Fatalf("a line of coins kicked more than once: coins %d burst %d", k.Coins, k.Burst)
+	}
+	for i := 0; i < CoinBurstGap; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	r.giveCoin(0)
+	if k.Burst != CoinBurst {
+		t.Fatalf("no kick after the gap: burst %d", k.Burst)
 	}
 }
 
