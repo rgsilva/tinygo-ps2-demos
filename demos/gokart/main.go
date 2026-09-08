@@ -279,7 +279,7 @@ func (g *game) step() {
 	for _, h := range g.race.PropHits {
 		g.r.spark(h.Kart, g.frame)
 		if h.Kart == g.hero {
-			debug.Serialf("knocked prop\n")
+			debug.Serialf("hit prop\n")
 		}
 	}
 	for _, i := range g.race.Pickups {

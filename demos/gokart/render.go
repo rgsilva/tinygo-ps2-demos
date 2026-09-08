@@ -537,6 +537,21 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
 	}
+	for i := range race.Cones {
+		c := &race.Cones[i]
+		sx, sy, hw, n, ok := r.roadPoint(c.Pos, c.X, camZ, camX, t)
+		if !ok {
+			continue
+		}
+		d := &spriteDefs[kindCone]
+		w := hw * d.worldW
+		z := t.Wrap(c.Pos - camZ)
+		if c.Carrier == r.heroIndex {
+			z = r.playerZ - 1 // on the bumper: in front of the kart
+		}
+		r.addSprite(z, r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
+	}
 	r.addTrails(race, camZ, camX, frame)
 	for i := range race.Bombs {
 		b := &race.Bombs[i]

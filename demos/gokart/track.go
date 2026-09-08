@@ -104,10 +104,10 @@ func scatter(t *gokart.Track, r *rand.Rand, boxes []int, f flora) {
 // cones around it.
 func closeRoad(t *gokart.Track, from, to int, x0, x1 float32) {
 	t.AddZone(from, to, x0, x1)
-	t.AddObstacle(from-1, kindBarrier, (x0+x1)/2, 0.5)
+	t.AddObstacle(from-1, kindBarrier, (x0+x1)/2, 0.5, false)
 	for i := from - 1; i < to; i += 3 {
-		t.AddObstacle(i, kindCone, x0, 0.8)
-		t.AddObstacle(i, kindCone, x1, 0.8)
+		t.AddCone(i, x0)
+		t.AddCone(i, x1)
 	}
 }
 
