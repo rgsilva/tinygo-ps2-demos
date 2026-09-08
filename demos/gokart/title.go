@@ -220,7 +220,7 @@ const (
 	logoShine  = true // a bright band sweeping across every few seconds
 	logoWave   = true // a ripple running through the letters
 	logoShadow = true // a dark copy behind and below, waving along
-	logoSlices = 105  // 4 pixels each: the wave and the shine stay smooth
+	logoSlices = 420  // one pixel each: the wave and the shine are smooth
 )
 
 // drawLogo draws the logo at (x, y) with the effects, in vertical slices.
@@ -237,7 +237,7 @@ func (r *renderer) drawLogo(tex *gskit.GSTexture, x, y, w, h float32, frame int)
 		if !logoWave {
 			return 0
 		}
-		return 2.5 * r.sy * float32(math.Sin(float64(frame)*0.09+float64(i)*0.1))
+		return 2.5 * r.sy * float32(math.Sin(float64(frame)*0.09+float64(i)*0.025))
 	}
 	slice := func(i int, dx, dy float32, c uint64) {
 		u1, u2 := du*float32(i), du*float32(i+1)
