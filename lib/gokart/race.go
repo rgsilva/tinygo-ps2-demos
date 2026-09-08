@@ -20,6 +20,7 @@ type Race struct {
 	Pickups    []int       // karts that took a box in the last Step
 	Stolen     []int       // karts that stole an item in the last Step
 	Explosions []Explosion // bombs that went off in the last Step
+	PropHits   []PropHit   // obstacles driven into in the last Step
 
 	rng  *rand.Rand
 	prev []float32 // positions before the last Step

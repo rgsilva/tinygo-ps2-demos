@@ -637,3 +637,20 @@ func TestBotAvoidsTheZone(t *testing.T) {
 		}
 	}
 }
+
+func TestObstacleSlowsAndIsKnockedAway(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	tr.AddObstacle(20, 0, 0.5, 0.6)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 19*SegmentLength + 50, X: 0.5, Speed: MaxSpeed}
+	r.Step([]Input{{Accel: true}})
+	if len(r.PropHits) != 1 || r.Karts[0].Speed > MaxSpeed*0.7 {
+		t.Fatalf("hits %v speed %v", r.PropHits, r.Karts[0].Speed)
+	}
+	r.Karts[0].Pos = 19*SegmentLength + 50
+	r.Step([]Input{{Accel: true}})
+	if len(r.PropHits) != 0 {
+		t.Fatalf("a knocked obstacle hit again")
+	}
+}

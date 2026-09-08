@@ -50,7 +50,14 @@ const (
 	ShieldBlink  = 120 // its last frames, blinking
 	MissileWidth = 0.4 // |dX| for a missile to hit
 	UseCooldown  = 12  // frames after a use before the next one
+	PropReach    = 0.2 // |dX| to drive into an obstacle
+	PropDown     = 900 // frames a knocked obstacle stays away
 )
+
+// A PropHit is a kart that drove into an obstacle in the last Step.
+type PropHit struct {
+	Kart, Seg, Prop int
+}
 
 // A BoxSpot is where an item box sits on the track.
 type BoxSpot struct {
@@ -257,6 +264,7 @@ func (r *Race) items(prev []float32, inputs []Input) {
 	}
 	r.flyMissiles()
 	r.tickBombs()
+	r.obstacles(prev)
 	live := r.Oils[:0]
 	for _, o := range r.Oils {
 		if !o.gone {
@@ -469,4 +477,34 @@ func spinWobble(spin int) float32 {
 func (r *Race) pop(i int) {
 	r.Karts[i].Shield = 0
 	r.Hits = append(r.Hits, Hit{Kart: i, Item: ItemShield})
+}
+
+// obstacles knocks over the solid props the karts drive into, slowing
+// them, unless they are boosting or a star.
+func (r *Race) obstacles(prev []float32) {
+	r.PropHits = r.PropHits[:0]
+	t := r.Track
+	for i := range r.Karts {
+		k := &r.Karts[i]
+		moved := k.Speed * Step
+		from := t.Index(prev[i])
+		n := int(moved/SegmentLength) + 2
+		for s := 0; s < n; s++ {
+			seg := (from + s) % len(t.Segments)
+			for p := range t.Segments[seg].Props {
+				prop := &t.Segments[seg].Props[p]
+				if prop.Solid == 0 || prop.Down > r.Tick {
+					continue
+				}
+				dx := k.X - prop.X
+				if dx < PropReach && dx > -PropReach && r.passed(prev[i], moved, float32(seg)*SegmentLength) {
+					prop.Down = r.Tick + PropDown
+					if k.Boost == 0 && k.Star == 0 {
+						k.Speed *= prop.Solid
+					}
+					r.PropHits = append(r.PropHits, PropHit{Kart: i, Seg: seg, Prop: p})
+				}
+			}
+		}
+	}
 }

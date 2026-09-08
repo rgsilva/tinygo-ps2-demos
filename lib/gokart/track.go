@@ -33,6 +33,8 @@ type Prop struct {
 	Kind  int
 	X     float32
 	Scale float32
+	Solid float32 // speed kept by a kart that drives into it (0: not solid)
+	Down  int     // tick it comes back at after being knocked over
 }
 
 // Track is a closed loop of segments with item boxes and construction
@@ -151,6 +153,13 @@ func (t *Track) AddProp(i int, kind int, x float32) { t.AddPropScaled(i, kind, x
 func (t *Track) AddPropScaled(i int, kind int, x, scale float32) {
 	s := &t.Segments[i%len(t.Segments)]
 	s.Props = append(s.Props, Prop{Kind: kind, X: x, Scale: scale})
+}
+
+// AddObstacle puts a prop on segment i that knocks a kart driving into it
+// down to keep times its speed, and is knocked away for a while.
+func (t *Track) AddObstacle(i int, kind int, x, keep float32) {
+	s := &t.Segments[i%len(t.Segments)]
+	s.Props = append(s.Props, Prop{Kind: kind, X: x, Scale: 1, Solid: keep})
 }
 
 func easeIn(a, b, p float32) float32 { return a + (b-a)*p*p }
