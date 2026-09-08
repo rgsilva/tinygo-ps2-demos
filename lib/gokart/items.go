@@ -56,6 +56,8 @@ const (
 	ConeAhead    = 0.6           // kart lengths ahead of a kart its cone rides
 	ConeSlide    = 0.03          // lateral units a cone slides across the bumper per step at full lock
 	ConeDrop     = KartWidth / 2 // past the bumper's edge it falls off
+	ConeShove    = 0.12          // lateral units a cone is shoved aside by one being pushed into it
+	ConeNudge    = 0.06          // lateral units the pushed cone shifts on that shove
 	ConeSpeed    = 0.8  // top speed while pushing a cone
 )
 
@@ -518,6 +520,17 @@ func (r *Race) cones(prev []float32) {
 			k := &r.Karts[i]
 			dx := cone.X - k.X
 			if dx < ConeReach && dx > -ConeReach && r.passed(prev[i]+KartLength*ConeAhead, k.Speed*Step, cone.Pos) {
+				if p := r.pushed(i); p != nil {
+					// Already pushing one: that cone shoves this one aside
+					// and shifts on the bumper, toward falling off.
+					side := float32(1)
+					if dx < p.Offset {
+						side = -1
+					}
+					cone.X += side * ConeShove
+					p.Offset -= side * ConeNudge
+					break
+				}
 				cone.Carrier, cone.Offset = i, dx
 				break
 			}
@@ -526,13 +539,16 @@ func (r *Race) cones(prev []float32) {
 }
 
 // Pushing reports whether kart i has a cone on its bumper.
-func (r *Race) Pushing(i int) bool {
+func (r *Race) Pushing(i int) bool { return r.pushed(i) != nil }
+
+// pushed is the cone on kart i's bumper, or nil.
+func (r *Race) pushed(i int) *Cone {
 	for c := range r.Cones {
 		if r.Cones[c].Carrier == i {
-			return true
+			return &r.Cones[c]
 		}
 	}
-	return false
+	return nil
 }
 
 // obstacles knocks over the solid props the karts drive into, slowing

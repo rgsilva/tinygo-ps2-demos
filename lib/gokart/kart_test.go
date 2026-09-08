@@ -690,3 +690,21 @@ func TestConeRidesTheBumperAndDrops(t *testing.T) {
 		t.Fatalf("dropped cone moved")
 	}
 }
+
+func TestSecondConeIsShovedAside(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(200)
+	tr.AddCone(20, 0)
+	tr.AddCone(30, 0.05)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 18 * SegmentLength, X: 0, Speed: MaxSpeed}
+	for i := 0; i < 60; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if r.Cones[0].Carrier != 0 {
+		t.Fatalf("first cone not pushed")
+	}
+	if r.Cones[1].Carrier != -1 || r.Cones[1].X == 0.05 {
+		t.Fatalf("second cone: carrier %d x %v", r.Cones[1].Carrier, r.Cones[1].X)
+	}
+}
