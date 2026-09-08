@@ -56,6 +56,13 @@ func (t *GSTexture) Upload(gs GSGlobal, data []byte) error {
 	return nil
 }
 
+// Reupload sends the texture's data again into newly allocated VRAM, after
+// a VRAMRelease.
+func (t *GSTexture) Reupload(gs GSGlobal) error {
+	t.native.Vram = 0
+	return t.Upload(gs, t.data)
+}
+
 // Free releases the texture's C memory. Its VRAM stays allocated (see
 // VRAMClear).
 func (t *GSTexture) Free() {

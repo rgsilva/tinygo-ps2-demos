@@ -37,6 +37,13 @@ func VRAMClear(g GSGlobal) {
 	C.gsKit_vram_clear(g.toNative())
 }
 
+// VRAMMark returns the allocator's position; VRAMRelease frees everything
+// allocated after a mark, so textures loaded for one scene can be replaced
+// by another's.
+func VRAMMark(g GSGlobal) uint32 { return uint32(g.native.CurrentPointer) }
+
+func VRAMRelease(g GSGlobal, mark uint32) { g.native.CurrentPointer = C.uint(mark) }
+
 func SyncFlip(g GSGlobal) {
 	C.gsKit_sync_flip(g.toNative())
 }
