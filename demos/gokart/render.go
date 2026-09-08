@@ -1268,7 +1268,7 @@ func (r *renderer) drawCoinFly(frame int) {
 	p = p * p
 	at := r.kartAt[r.heroIndex]
 	x0, y0 := at.x, at.y-at.w*0.5*r.sy
-	x1, y1 := float32(22), 66*r.sy
+	x1, y1 := float32(20), 64*r.sy
 	x, y := x0+(x1-x0)*p, y0+(y1-y0)*p
 	size := 22 - 10*p
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
@@ -1276,16 +1276,20 @@ func (r *renderer) drawCoinFly(frame int) {
 	gskit.PrimSpriteTexture3D(r.gs, r.items, x-size, y-size*r.sy, 5, u, 0.5, x+size, y+size*r.sy, 5, u+itemCell-1, itemCell-0.5, white)
 }
 
-// drawCoins shows the coin count under the position, with the coin
-// icon; the count pops for a moment after a pickup.
+// drawCoins shows the coin count under the position, with a pixel coin
+// (two font glyphs: a dark rim and a bright face); it pops for a moment
+// after a pickup.
 func (r *renderer) drawCoins(coins int, since int, frame int) {
-	size := float32(20)
+	scale := float32(2)
 	x, y := float32(12), 56*r.sy
 	if age := frame - since; since >= 0 && age < 12 {
-		size += 6 * float32(12-age) / 12
+		scale += 0.6 * float32(12-age) / 12
 	}
-	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
-	u := float32(cellCoin*itemCell) + 0.5
-	gskit.PrimSpriteTexture3D(r.gs, r.items, x, y, 4, u, 0.5, x+size, y+size*r.sy, 4, u+itemCell-1, itemCell-0.5, white)
-	hudText(r, x+size+4, y+2*r.sy, 2, fmt.Sprintf("%d", coins))
+	rim := gskit.GS_SETREG_RGBAQ(0xa0, 0x70, 0x10, 0x80, 0)
+	face := gskit.GS_SETREG_RGBAQ(0xff, 0xd0, 0x30, 0x80, 0)
+	shadow := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0)
+	gskit.FontPrintXY(r.gs, r.font, x+scale, y+scale*r.sy, 4, scale, scale*r.sy, shadow, "\x01")
+	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, rim, "\x01")
+	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, face, "\x02")
+	hudText(r, x+8*scale+6, y, 2, fmt.Sprintf("%d", coins))
 }
