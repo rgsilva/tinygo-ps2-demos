@@ -45,6 +45,7 @@ type Kart struct {
 	Reserve        int     // the second item, moved up when the first is used up
 	ReserveUses    int
 	ReserveRolling int
+	Cooldown       int // frames before the next use is accepted
 	Held           int // frames the item has been held
 	Boost          int // frames of boost left
 	Spin           int // frames of spin-out left
