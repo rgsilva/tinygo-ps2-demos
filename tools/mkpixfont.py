@@ -405,6 +405,27 @@ GLYPHS = {
 ......""",
 }
 
+# Two glyphs for the HUD coin at codes 1 and 2: the rim and the face,
+# printed in two colors on top of each other.
+GLYPHS['\x01'] = """
+..####..
+.######.
+########
+########
+########
+########
+.######.
+..####.."""
+GLYPHS['\x02'] = """
+........
+..####..
+.######.
+.##.###.
+.######.
+.######.
+..####..
+........"""
+
 CELL, CELLS, TEX = 8, 16, 128
 
 

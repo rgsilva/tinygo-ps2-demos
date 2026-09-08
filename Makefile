@@ -108,7 +108,7 @@ $(BUILD):
 
 # Programs import the shared packages, so depend on all their sources (Go,
 # and the C files cgo compiles) and on the embedded IOP modules.
-GO_SOURCES := $(shell find . \( -name '*.go' -o -name '*.c' -o -name '*.h' -o -name '*.S' \) -not -path './$(BUILD)/*')
+GO_SOURCES := $(shell find . \( -name '*.go' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.fnt' \) -not -path './$(BUILD)/*')
 $(BUILD)/%.elf: $(GO_SOURCES) $(IRX_FILES) $(RAW_FILES) $(MAKEFILES_) | $(BUILD)
 	@echo "  TINYGO  $@"
 	$(Q)mkdir -p $(@D)
