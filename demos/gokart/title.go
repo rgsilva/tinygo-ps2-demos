@@ -29,8 +29,8 @@ const (
 	attractAfter = 900 // idle frames on the splash before a demo race
 	titleW       = 640 // the cover and menu scene sheets, 1:1 on screen
 	titleH       = 448
-	logoW        = 512
-	logoH        = 192
+	logoW        = 1024
+	logoH        = 384
 )
 
 var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "ONLINE", "COURSE"}
