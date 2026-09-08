@@ -63,6 +63,16 @@ func wait(sockfd int, want int, deadline time.Time) error {
 	}
 }
 
+// Ready reports whether a receive on the socket would find data now: one
+// select, no sleeping, for callers that poll once a frame.
+func Ready(sockfd int) (bool, error) {
+	ret := C.ps2go_ready(C.int(sockfd), 0)
+	if ret < 0 {
+		return false, cerr("select", ret)
+	}
+	return ret > 0, nil
+}
+
 func cerr(op string, ret C.int) error {
 	return fmt.Errorf("ps2net: %s: %s (%d)", op, C.GoString(C.ps2go_strerror(-ret)), int(-ret))
 }

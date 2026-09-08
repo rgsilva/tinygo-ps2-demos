@@ -28,7 +28,7 @@ V      ?= 0
 # from the ps2sdk in the image. `make <name>` builds build/<name>.elf.
 # ---------------------------------------------------------------------------
 
-DEMOS = flappygopher blend cube httpclient httpserver imagestream gokart
+DEMOS = flappygopher blend cube httpclient httpserver imagestream gokart netping
 
 # Per-program knobs: <name>_TINYGO_FLAGS and <name>_LIBC_HEAP. Libraries are
 # declared by the packages that use them (#cgo LDFLAGS lines).
@@ -155,11 +155,16 @@ check-iso: $(BUILD)/flappygopher.iso $(BUILD)/cube.iso
 # machine as host.ps2go). The demos are booted until they are on the
 # network; the HTTP client then needs the internet, so only its lease is
 # checked.
-check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BUILD)/imagestream.elf
+check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BUILD)/imagestream.elf $(BUILD)/netping.elf $(BUILD)/gokart-server
 	$(PS2TEST) --net $(BUILD)/net.elf
 	$(PS2TEST) --net --until 'Network up' --timeout 60 $(BUILD)/httpclient.elf
 	$(PS2TEST) --net --until 'Listening on' --timeout 60 $(BUILD)/httpserver.elf
 	$(PS2TEST) --net --until 'image 3' --timeout 90 $(BUILD)/imagestream.elf
+	$(PS2TEST) --net --until 'ping 3:' --timeout 90 $(BUILD)/netping.elf
+
+# The GoKart server, a normal Go program for the host.
+$(BUILD)/gokart-server: server/*.go lib/gokart/proto/*.go
+	go build -o $@ ./server
 
 # Prove the harness itself: each control must produce its verdict.
 check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUILD)/flappygopher.elf $(BUILD)/gokart.elf

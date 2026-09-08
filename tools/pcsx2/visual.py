@@ -164,8 +164,16 @@ class NetHelpers:
         self.servers.append(imageserver.Server(("0.0.0.0", 9001), imageserver.Handler))
         for srv in self.servers:
             threading.Thread(target=srv.serve_forever, daemon=True).start()
+        # The GoKart server (build/gokart-server), when it has been built.
+        self.gokart = None
+        exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "build", "gokart-server")
+        if os.path.exists(exe):
+            self.gokart = subprocess.Popen([exe, "-beacon=false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def stop(self):
+        if self.gokart:
+            self.gokart.kill()
+            self.gokart.wait()
         for srv in self.servers:
             srv.shutdown()
             srv.server_close()
