@@ -94,8 +94,15 @@ func scatter(t *gokart.Track, r *rand.Rand, boxes []int, f flora) {
 		t.AddProp(i, kindRocks, 2.4)
 	}
 	for _, seg := range boxes {
-		for _, x := range [...]float32{-0.6, 0, 0.6} {
-			t.AddBox(seg+r.IntN(7), x+(r.Float32()-0.5)*0.2)
+		for _, x := range [...]float32{-0.65, 0, 0.65} {
+			t.AddBox(seg+r.IntN(7), x+(r.Float32()-0.5)*0.1)
+		}
+	}
+	// Lines of coins along a lane, between the box groups.
+	for i := 120; i < n-40; i += 130 + r.IntN(120) {
+		x := float32(r.IntN(3)-1) * 0.55
+		for j := 0; j < 5; j++ {
+			t.AddCoin(i+j*3, x)
 		}
 	}
 }

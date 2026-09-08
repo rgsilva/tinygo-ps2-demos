@@ -295,7 +295,8 @@ func (g *game) step() {
 	}
 	for _, i := range g.race.CoinPickups {
 		if i == g.hero {
-			g.coinAt = g.frame
+			g.coinAt = g.frame + 24
+			g.r.coinFly(g.frame)
 			debug.Serialf("coin %d\n", k.Coins)
 		}
 	}
@@ -354,6 +355,7 @@ func (g *game) draw() {
 	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
 	r.drawItemSlots(k, g.frame)
 	r.drawCoins(k.Coins, g.coinAt, g.frame)
+	r.drawCoinFly(g.frame)
 	r.drawInk(k.Inked, g.frame)
 	r.drawFlash(g.frame)
 

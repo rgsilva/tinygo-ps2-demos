@@ -104,6 +104,7 @@ type renderer struct {
 	launchAt  int  // frame of the rear missile launch; -1 for none
 	ghostAt   int  // frame of the steal effect; -1 for none
 	ghostGain bool // the hero stole (else was robbed)
+	coinFlyAt int  // frame a coin started flying to the counter; -1 for none
 }
 
 // A trailFX is a smoke puff left on the track by a missile.
@@ -224,7 +225,7 @@ type sprite struct {
 }
 
 func newRenderer(gs gskit.GSGlobal) *renderer {
-	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height()), flashAt: -1, launchAt: -1, ghostAt: -1}
+	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height()), flashAt: -1, launchAt: -1, ghostAt: -1, coinFlyAt: -1}
 	r.makePuff()
 	r.makeRing()
 	r.sy = r.h / 448
@@ -546,6 +547,22 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		bob := hw * 0.03 * float32(math.Sin(float64(frame+i*5)*0.1))
 		r.addSprite(t.Wrap(f.Pos-camZ), r.road, roadFakeBox*roadCell, 0, roadCell, roadCell, false,
 			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
+	}
+	for i := range race.RoadCoins {
+		c := &race.RoadCoins[i]
+		if c.Taken {
+			continue
+		}
+		sx, sy, hw, n, ok := r.roadPoint(c.Pos, c.X, camZ, camX, t)
+		if !ok {
+			continue
+		}
+		spin := float32(math.Abs(math.Cos(float64(frame+i*9) * 0.1)))
+		w := hw * 0.13
+		bob := hw * 0.02 * float32(math.Sin(float64(frame+i*5)*0.12))
+		r.addSprite(t.Wrap(c.Pos-camZ), r.items, cellCoin*itemCell, 0, itemCell, itemCell, false,
+			sx, sy-hw*0.04*r.sy-bob*r.sy, w*(0.25+0.75*spin), w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
 	}
 	for i := range race.Cones {
@@ -1231,6 +1248,32 @@ func (r *renderer) drawGhost(frame int) {
 	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x70, 0)
 	gskit.PrimSpriteTexture3D(r.gs, r.items, x-size, y-size*r.sy, 5, cellGhost*itemCell, 0,
 		x+size, y+size*r.sy, 5, (cellGhost+1)*itemCell, itemCell, c)
+}
+
+// coinFly starts a coin flying from the hero to the counter.
+func (r *renderer) coinFly(frame int) { r.coinFlyAt = frame }
+
+// drawCoinFly draws the coin on its way from the kart to the counter.
+func (r *renderer) drawCoinFly(frame int) {
+	if r.coinFlyAt < 0 {
+		return
+	}
+	age := frame - r.coinFlyAt
+	const life = 24
+	if age >= life {
+		r.coinFlyAt = -1
+		return
+	}
+	p := float32(age) / life
+	p = p * p
+	at := r.kartAt[r.heroIndex]
+	x0, y0 := at.x, at.y-at.w*0.5*r.sy
+	x1, y1 := float32(22), 66*r.sy
+	x, y := x0+(x1-x0)*p, y0+(y1-y0)*p
+	size := 22 - 10*p
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	u := float32(cellCoin*itemCell) + 0.5
+	gskit.PrimSpriteTexture3D(r.gs, r.items, x-size, y-size*r.sy, 5, u, 0.5, x+size, y+size*r.sy, 5, u+itemCell-1, itemCell-0.5, white)
 }
 
 // drawCoins shows the coin count under the position, with the coin
