@@ -547,26 +547,8 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		}
 		d := &spriteDefs[kindCone]
 		w := hw * d.worldW
-		z := t.Wrap(c.Pos - camZ)
-		if c.Carrier == r.heroIndex {
-			// On the hero's bumper: behind the kart at its front edge,
-			// the tip showing over the hood.
-			at := r.kartAt[r.heroIndex]
-			sx, sy, w = at.x+c.Offset*at.w/kartWorldW*roadWidth, at.y-at.w*0.5*r.sy, at.w*0.42
-			z = r.playerZ + 1
-		}
-		r.addSprite(z, r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
+		r.addSprite(t.Wrap(c.Pos-camZ), r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
-		// Dragging scuffs it gray, and kicks up dust.
-		wear := float32(c.Wear) / 600
-		if wear > 1 {
-			wear = 1
-		}
-		v := uint8(0x80 - 0x38*wear)
-		r.tintLast([3]uint8{v, v, uint8(0x80 - 0x28*wear)})
-		if c.Carrier >= 0 && frame%4 == 0 && len(r.puffs) < 64 {
-			r.puffs = append(r.puffs, puff{x: sx, y: sy, size: w * 0.35, start: frame, drift: float32(frame/4%3-1) * 0.1})
-		}
 	}
 	r.addTrails(race, camZ, camX, frame)
 	for i := range race.Bombs {
@@ -730,6 +712,18 @@ func (r *renderer) drawPuffs(frame int) {
 		gskit.PrimSpriteTexture3D(r.gs, r.puffTex, x-size, y-size*r.sy, 3, 0, 0, x+size, y+size*r.sy, 3, puffSize, puffSize, c)
 	}
 	r.puffs = live
+}
+
+// dust puffs up at a cone that was just knocked.
+func (r *renderer) dust(race *gokart.Race, cone int, camZ, camX float32, frame int) {
+	c := &race.Cones[cone]
+	sx, sy, hw, _, ok := r.roadPoint(c.Pos-gokart.ConeHop/2, c.X, camZ, camX, race.Track)
+	if !ok {
+		return
+	}
+	for j := 0; j < 3 && len(r.puffs) < 64; j++ {
+		r.puffs = append(r.puffs, puff{x: sx + hw*0.06*float32(j-1), y: sy, size: hw * 0.05, start: frame, drift: float32(j-1) * 0.15})
+	}
 }
 
 // spark starts an impact burst on kart i.

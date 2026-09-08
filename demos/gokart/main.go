@@ -276,6 +276,10 @@ func (g *game) step() {
 	for _, e := range g.race.Explosions {
 		g.r.explode(e.Pos, e.X, g.frame)
 	}
+	for _, h := range g.race.ConeHits {
+		k := &g.race.Karts[g.hero]
+		g.r.dust(g.race, h.Cone, g.track.Wrap(k.Pos-g.r.playerZ), k.X*roadWidth, g.frame)
+	}
 	for _, h := range g.race.PropHits {
 		g.r.spark(h.Kart, g.frame)
 		if h.Kart == g.hero {
