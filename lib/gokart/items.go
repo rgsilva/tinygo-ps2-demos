@@ -58,7 +58,9 @@ const (
 	BulletTurn   = 3.0             // lateral units per second it moves to the middle
 	MaxCoins     = 10              // coins a kart can carry
 	CoinSpeed    = 0.01            // top speed gained per coin
-	CoinBurst    = 12              // frames of boost a coin gives
+	CoinBurst    = 60              // frames of the quiet burst a coin gives
+	CoinBurstMin = 1.05            // its top speed multiplier, rolled ...
+	CoinBurstMax = 1.10            // ... between these
 	PropReach    = 0.2             // |dX| to drive into an obstacle
 	PropDown     = 900             // frames a knocked obstacle stays away
 	ConeReach    = KartWidth / 2   // |dX| for a kart's bumper to touch a cone
@@ -586,9 +588,8 @@ func (r *Race) giveCoin(i int) {
 	if k.Coins < MaxCoins {
 		k.Coins++
 	}
-	if k.Boost < CoinBurst {
-		k.Boost = CoinBurst
-	}
+	k.Burst = CoinBurst
+	k.BurstSpeed = CoinBurstMin + r.rng.Float32()*(CoinBurstMax-CoinBurstMin)
 	r.CoinPickups = append(r.CoinPickups, i)
 }
 

@@ -45,16 +45,18 @@ type Kart struct {
 	Reserve        int     // the second item, moved up when the first is used up
 	ReserveUses    int
 	ReserveRolling int
-	Cooldown       int // frames before the next use is accepted
-	Held           int // frames the item has been held
-	Boost          int // frames of boost left
-	Spin           int // frames of spin-out left
-	Star           int // frames of star power left
-	Slow           int // frames of reduced top speed left
-	Inked          int // frames of ink on the screen left
-	Shield         int // frames of shield left
-	Coins          int // each one raises the top speed a little
-	Bullet         int // frames of the gopher rocket left
+	Cooldown       int     // frames before the next use is accepted
+	Held           int     // frames the item has been held
+	Boost          int     // frames of boost left
+	Spin           int     // frames of spin-out left
+	Star           int     // frames of star power left
+	Slow           int     // frames of reduced top speed left
+	Inked          int     // frames of ink on the screen left
+	Shield         int     // frames of shield left
+	Coins          int     // each one raises the top speed a little
+	Burst          int     // frames of a coin's quiet burst left
+	BurstSpeed     float32 // its top speed multiplier
+	Bullet         int     // frames of the gopher rocket left
 }
 
 // Shielded reports whether the kart has its shield up.
@@ -105,6 +107,9 @@ func (k *Kart) Update(t *Track, in Input) {
 		top *= SlowSpeed
 	}
 	top *= 1 + CoinSpeed*float32(k.Coins)
+	if k.Burst > 0 {
+		top *= k.BurstSpeed
+	}
 
 	// Steering ramps so a digital pad still steers smoothly.
 	target := float32(0)
@@ -158,6 +163,8 @@ func (k *Kart) Update(t *Track, in Input) {
 	}
 	if k.Boost > 0 {
 		accel = Accel * 2
+	} else if k.Burst > 0 && in.Accel {
+		accel = Accel * 1.5
 	}
 	k.Speed += accel * Step
 	if k.Speed < 0 {
