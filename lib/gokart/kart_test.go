@@ -156,10 +156,10 @@ func TestRaceFinishes(t *testing.T) {
 		t.Fatalf("race not done after 60 s, lap %d", r.Karts[0].Lap)
 	}
 	for i := 0; i < 60*10; i++ {
-		r.Step(in)
+		r.Step(nil)
 	}
-	if r.Karts[0].Speed != 0 {
-		t.Fatalf("finished kart still moving at %v", r.Karts[0].Speed)
+	if s := r.Karts[0].Speed; s < MaxSpeed*0.6 || s > MaxSpeed*FinishedCruise+1 {
+		t.Fatalf("finished kart not cruising by itself: %v", s)
 	}
 }
 
@@ -762,5 +762,20 @@ func TestPressHurriesTheReserveRoll(t *testing.T) {
 	r.Step([]Input{{Use: true}})
 	if k.ReserveRolling != RollHurry-1 && k.ReserveRolling != RollHurry {
 		t.Fatalf("reserve roll not hurried: %d", k.ReserveRolling)
+	}
+}
+
+func TestRoadCoinTakenOnce(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	tr.AddCoin(20, 0.1)
+	r := NewRace(tr, 2, 9, 1)
+	r.Karts[0] = Kart{Pos: 19 * SegmentLength, X: 0, Speed: MaxSpeed}
+	r.Karts[1] = Kart{Pos: 18 * SegmentLength, X: 0, Speed: MaxSpeed}
+	for i := 0; i < 20; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[0].Coins != 1 || r.Karts[1].Coins != 0 || !r.RoadCoins[0].Taken {
+		t.Fatalf("coins %d %d taken %v", r.Karts[0].Coins, r.Karts[1].Coins, r.RoadCoins[0].Taken)
 	}
 }

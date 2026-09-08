@@ -4,7 +4,7 @@ import "math/rand/v2"
 
 // Race is a track with karts on it, advanced one Step at a time. A kart
 // has finished after Laps crossings of the line past the first; it then
-// coasts to a stop.
+// drives itself around at a cruising pace.
 type Race struct {
 	Track       *Track
 	Karts       []Kart
@@ -16,6 +16,7 @@ type Race struct {
 	Bombs       []Bomb
 	Fakes       []Fake
 	Cones       []Cone
+	RoadCoins   []RoadCoin
 	Bumps       []Bump      // collisions of the last Step
 	Hits        []Hit       // item strikes of the last Step
 	Pickups     []int       // karts that took a box in the last Step
@@ -37,6 +38,8 @@ const (
 	BumpSlow   = 0.8 // speed kept by a kart that runs into the one ahead
 	BumpGive   = 0.2 // share of the speed difference handed to the kart hit
 	BumpPush   = 0.6 // lateral units per second the karts are pushed apart
+
+	FinishedCruise = 0.7 // top speed a finished kart drives itself at
 )
 
 // A Bump is a collision in the last Step: Rear ran into Front.
@@ -55,6 +58,9 @@ func NewRace(t *Track, n, laps int, seed uint64) *Race {
 	for _, c := range t.Cones {
 		r.Cones = append(r.Cones, Cone{Pos: float32(c.Seg) * SegmentLength, X: c.X})
 	}
+	for _, c := range t.Coins {
+		r.RoadCoins = append(r.RoadCoins, RoadCoin{Pos: float32(c.Seg) * SegmentLength, X: c.X})
+	}
 	for i := range r.Karts {
 		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i*GridGap + GridStart)) * SegmentLength), Color: i}
 		if i%2 == 1 {
@@ -71,7 +77,11 @@ func (r *Race) Step(inputs []Input) {
 	for i := range r.Karts {
 		r.prev[i] = r.Karts[i].Pos
 		var in Input
-		if i < len(inputs) && !r.Finished(i) {
+		switch {
+		case r.Finished(i):
+			in = r.Drive(i, 0, FinishedCruise)
+			in.Use = false
+		case i < len(inputs):
 			in = inputs[i]
 		}
 		r.Karts[i].Update(r.Track, in)

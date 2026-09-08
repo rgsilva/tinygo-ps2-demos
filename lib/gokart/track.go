@@ -45,6 +45,12 @@ type Track struct {
 	Boxes    []BoxSpot
 	Zones    []Zone
 	Cones    []BoxSpot // where the cones start
+	Coins    []BoxSpot // coins lying on the road
+}
+
+// AddCoin puts a coin on segment seg at x.
+func (t *Track) AddCoin(seg int, x float32) {
+	t.Coins = append(t.Coins, BoxSpot{Seg: seg, X: x})
 }
 
 // AddCone puts a cone on segment seg at x.

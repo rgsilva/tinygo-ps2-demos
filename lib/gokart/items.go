@@ -75,6 +75,12 @@ type Cone struct {
 	Pos, X float32
 }
 
+// A RoadCoin is a coin on the road, gone once taken.
+type RoadCoin struct {
+	Pos, X float32
+	Taken  bool
+}
+
 // A ConeHit is a kart that knocked a cone in the last Step.
 type ConeHit struct {
 	Kart, Cone int
@@ -309,6 +315,7 @@ func (r *Race) items(prev []float32, inputs []Input) {
 	r.tickBombs()
 	r.obstacles(prev)
 	r.cones(prev)
+	r.roadCoins(prev)
 	live := r.Oils[:0]
 	for _, o := range r.Oils {
 		if !o.gone {
@@ -556,6 +563,31 @@ func (r *Race) cones(prev []float32) {
 					k.Speed *= ConeSlow
 				}
 				r.ConeHits = append(r.ConeHits, ConeHit{Kart: i, Cone: c})
+				break
+			}
+		}
+	}
+}
+
+// roadCoins gives the coins on the road to the karts driving over them.
+func (r *Race) roadCoins(prev []float32) {
+	for c := range r.RoadCoins {
+		coin := &r.RoadCoins[c]
+		if coin.Taken {
+			continue
+		}
+		for i := range r.Karts {
+			k := &r.Karts[i]
+			dx := coin.X - k.X
+			if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], k.Speed*Step, coin.Pos) {
+				coin.Taken = true
+				if k.Coins < MaxCoins {
+					k.Coins++
+				}
+				if k.Boost < CoinBurst {
+					k.Boost = CoinBurst
+				}
+				r.CoinPickups = append(r.CoinPickups, i)
 				break
 			}
 		}
