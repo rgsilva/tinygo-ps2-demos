@@ -52,10 +52,10 @@ const (
 	UseCooldown  = 12   // frames after a use before the next one
 	PropReach    = 0.2  // |dX| to drive into an obstacle
 	PropDown     = 900  // frames a knocked obstacle stays away
-	ConeReach    = 0.25 // |dX| to catch a cone on the bumper
-	ConeAhead    = 0.6  // kart lengths ahead of a kart its cone rides
-	ConeSlide    = 0.02 // lateral units a cone slides across the bumper per step at full lock
-	ConeDrop     = 0.32 // |offset| past which a cone falls off the bumper
+	ConeReach    = KartWidth / 2 // |dX| to catch a cone on the bumper: the bumper's width
+	ConeAhead    = 0.6           // kart lengths ahead of a kart its cone rides
+	ConeSlide    = 0.03          // lateral units a cone slides across the bumper per step at full lock
+	ConeDrop     = KartWidth / 2 // past the bumper's edge it falls off
 	ConeSpeed    = 0.8  // top speed while pushing a cone
 )
 
