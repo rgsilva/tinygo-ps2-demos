@@ -58,7 +58,7 @@ const (
 	BulletTurn   = 3.0             // lateral units per second it moves to the middle
 	MaxCoins     = 10              // coins a kart can carry
 	CoinSpeed    = 0.01            // top speed gained per coin
-	CoinBurst    = 30              // frames of boost a coin gives on pickup
+	CoinBurst    = 12              // frames of boost a coin gives
 	PropReach    = 0.2             // |dX| to drive into an obstacle
 	PropDown     = 900             // frames a knocked obstacle stays away
 	ConeReach    = KartWidth / 2   // |dX| for a kart's bumper to touch a cone
@@ -273,19 +273,9 @@ func (r *Race) items(prev []float32, inputs []Input) {
 				dx := k.X - box.X
 				if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, float32(box.Seg)*SegmentLength) {
 					rolled := r.roll(i)
-					switch {
-					case rolled == ItemCoin:
-						// Taken at once: a coin and a little burst.
-						if k.Coins < MaxCoins {
-							k.Coins++
-						}
-						if k.Boost < CoinBurst {
-							k.Boost = CoinBurst
-						}
-						r.CoinPickups = append(r.CoinPickups, i)
-					case k.Item == ItemNone:
+					if k.Item == ItemNone {
 						k.Item, k.Uses, k.Rolling = base(rolled), Uses(rolled), RollFrames
-					default:
+					} else {
 						k.Reserve, k.ReserveUses, k.ReserveRolling = base(rolled), Uses(rolled), RollFrames
 					}
 					box.Respawn = r.Tick + BoxRespawn
@@ -390,6 +380,8 @@ func (r *Race) use(i int) {
 		r.Fakes = append(r.Fakes, Fake{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
 	case ItemShield:
 		k.Shield = ShieldFrames
+	case ItemCoin:
+		r.giveCoin(i)
 	case ItemStar:
 		k.Star = StarFrames
 		k.Spin = 0
@@ -581,17 +573,23 @@ func (r *Race) roadCoins(prev []float32) {
 			dx := coin.X - k.X
 			if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], k.Speed*Step, coin.Pos) {
 				coin.Taken = true
-				if k.Coins < MaxCoins {
-					k.Coins++
-				}
-				if k.Boost < CoinBurst {
-					k.Boost = CoinBurst
-				}
-				r.CoinPickups = append(r.CoinPickups, i)
+				r.giveCoin(i)
 				break
 			}
 		}
 	}
+}
+
+// giveCoin adds a coin to kart i with a little burst.
+func (r *Race) giveCoin(i int) {
+	k := &r.Karts[i]
+	if k.Coins < MaxCoins {
+		k.Coins++
+	}
+	if k.Boost < CoinBurst {
+		k.Boost = CoinBurst
+	}
+	r.CoinPickups = append(r.CoinPickups, i)
 }
 
 // obstacles knocks over the solid props the karts drive into, slowing

@@ -63,7 +63,7 @@ func (r *Race) wantsToUse(i int, curveAhead float32) bool {
 				return true
 			}
 		}
-	case ItemLightning, ItemStar, ItemSteal, ItemBullet:
+	case ItemLightning, ItemStar, ItemSteal, ItemBullet, ItemCoin:
 		return true
 	case ItemBomb:
 		for j := range r.Karts {
