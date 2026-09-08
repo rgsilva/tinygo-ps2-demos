@@ -227,9 +227,9 @@ func TestShieldTakesAHit(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
 	r := NewRace(tr, 1, 3, 1)
-	r.Karts[0] = Kart{Pos: 5000, Shield: true}
+	r.Karts[0] = Kart{Pos: 5000, Shield: ShieldFrames}
 	r.strike(0, ItemOil)
-	if r.Karts[0].Shield || r.Karts[0].Spin != 0 {
+	if r.Karts[0].Shielded() || r.Karts[0].Spin != 0 {
 		t.Fatalf("shield did not take the hit: shield %v spin %d", r.Karts[0].Shield, r.Karts[0].Spin)
 	}
 }
@@ -276,10 +276,10 @@ func TestBumpPopsTheShield(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
 	r := NewRace(tr, 2, 5, 1)
-	r.Karts[0] = Kart{Pos: 1000, X: 0, Speed: MaxSpeed / 2, Shield: true}
+	r.Karts[0] = Kart{Pos: 1000, X: 0, Speed: MaxSpeed / 2, Shield: ShieldFrames}
 	r.Karts[1] = Kart{Pos: 1000 - KartLength/2, X: 0.1, Speed: MaxSpeed}
 	r.Step(nil)
-	if r.Karts[0].Shield {
+	if r.Karts[0].Shielded() {
 		t.Fatalf("shield survived the bump")
 	}
 	if len(r.Hits) != 1 || r.Hits[0] != (Hit{Kart: 0, Item: ItemShield}) {
@@ -487,5 +487,49 @@ func TestLastPlaceOnlyItems(t *testing.T) {
 	}
 	if !got {
 		t.Fatalf("the last kart never rolled lightning or the triple missile")
+	}
+}
+
+func TestShieldExpires(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 1000, Item: ItemShield, Uses: 1}
+	r.Step([]Input{{Use: true}})
+	if !r.Karts[0].Shielded() {
+		t.Fatalf("shield not raised")
+	}
+	for i := 0; i < ShieldFrames; i++ {
+		r.Step(nil)
+	}
+	if r.Karts[0].Shielded() {
+		t.Fatalf("shield still up after its time")
+	}
+}
+
+func TestMissileHitsTheKartRightAhead(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, X: 0, Speed: MaxSpeed, Item: ItemMissile, Uses: 1}
+	r.Karts[1] = Kart{Pos: 5000 + KartLength*0.8, X: 0.35, Speed: MaxSpeed}
+	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
+	for i := 0; i < 30 && r.Karts[1].Spin == 0; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[1].Spin == 0 {
+		t.Fatalf("the kart right ahead was missed (missiles %v)", r.Missiles)
+	}
+}
+
+func TestShieldBlocksInk(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 1000, Item: ItemInk, Uses: 1}
+	r.Karts[1] = Kart{Pos: 5000, Shield: ShieldFrames}
+	r.Step([]Input{{Use: true}})
+	if r.Karts[1].Inked != 0 || r.Karts[1].Shielded() {
+		t.Fatalf("inked %d shield %d", r.Karts[1].Inked, r.Karts[1].Shield)
 	}
 }

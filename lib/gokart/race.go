@@ -112,10 +112,10 @@ func (r *Race) collide() {
 					rear.Speed = front.Speed * BumpSlow
 				}
 				r.Bumps = append(r.Bumps, Bump{Rear: ri, Front: fi})
-				if a.Shield && b.Star == 0 {
+				if a.Shielded() && b.Star == 0 {
 					r.pop(i)
 				}
-				if b.Shield && a.Star == 0 {
+				if b.Shielded() && a.Star == 0 {
 					r.pop(j)
 				}
 			}

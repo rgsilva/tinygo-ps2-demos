@@ -35,7 +35,7 @@ const (
 	MissileSpeed = MaxSpeed * 2    // world units per second
 	MissileLife  = 300             // frames before a missile dies
 	MissileHome  = 12 * SegmentLength
-	MissileTurn  = 3.0 // lateral units per second toward the target
+	MissileTurn  = 6.0 // lateral units per second toward the target
 	StarFrames   = 360 // frames of star power
 	StarSpeed    = 1.15
 	SlowFrames   = 300 // frames of reduced top speed after lightning
@@ -45,6 +45,9 @@ const (
 	BombBlast    = 2.5 * SegmentLength // karts this close are hit
 	InkFrames    = 240                 // frames the ink covers the screen
 	StealRange   = 60 * SegmentLength
+	ShieldFrames = 600 // frames a shield lasts
+	ShieldBlink  = 120 // its last frames, blinking
+	MissileWidth = 0.4 // |dX| for a missile to hit
 )
 
 // A BoxSpot is where an item box sits on the track.
@@ -129,7 +132,7 @@ func (t *Track) AddBox(seg int, x float32) {
 // to the last kart.
 var (
 	leaderWeights = [itemKinds]float32{
-		ItemBoost: 10, ItemOil: 25, ItemShield: 25, ItemRearMissile: 15, ItemBomb: 10,
+		ItemBoost: 10, ItemOil: 25, ItemShield: 18, ItemRearMissile: 18, ItemBomb: 12,
 		ItemInk: 5, ItemTripleOil: 10,
 	}
 	lastWeights = [itemKinds]float32{
@@ -277,15 +280,15 @@ func (r *Race) use(i int) {
 	case ItemBoost:
 		k.Boost = BoostFrames
 	case ItemMissile:
-		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos + KartLength), X: k.X, Owner: i, Life: MissileLife, Dir: 1})
+		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos + 20), X: k.X, Owner: i, Life: MissileLife, Dir: 1})
 	case ItemRearMissile:
-		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Life: MissileLife, Dir: -1})
+		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos - 20), X: k.X, Owner: i, Life: MissileLife, Dir: -1})
 	case ItemOil:
 		r.Oils = append(r.Oils, Oil{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
 	case ItemBomb:
 		r.Bombs = append(r.Bombs, Bomb{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Fuse: BombFuse})
 	case ItemShield:
-		k.Shield = true
+		k.Shield = ShieldFrames
 	case ItemStar:
 		k.Star = StarFrames
 		k.Spin = 0
@@ -298,6 +301,10 @@ func (r *Race) use(i int) {
 	case ItemInk:
 		for j := range r.Karts {
 			if j != i && r.Position(j) < r.Position(i) && r.Karts[j].Star == 0 {
+				if r.Karts[j].Shielded() {
+					r.pop(j)
+					continue
+				}
 				r.Karts[j].Inked = InkFrames
 				r.Hits = append(r.Hits, Hit{Kart: j, Item: ItemInk})
 			}
@@ -347,7 +354,7 @@ func (r *Race) strike(i, item int) bool {
 	if k.Star > 0 {
 		return false
 	}
-	if k.Shield {
+	if k.Shielded() {
 		r.pop(i)
 		return false
 	}
@@ -380,7 +387,7 @@ func (r *Race) flyMissiles() {
 			if m.Dir < 0 {
 				from, to = k.Pos, prev
 			}
-			if dx < KartWidth && dx > -KartWidth && r.passed(from, moved+KartLength/2, to) {
+			if dx < MissileWidth && dx > -MissileWidth && r.passed(from, moved+KartLength/2, to) {
 				r.strike(i, ItemMissile)
 				hit = true
 				break
@@ -418,6 +425,6 @@ func spinWobble(spin int) float32 {
 
 // pop bursts kart i's shield.
 func (r *Race) pop(i int) {
-	r.Karts[i].Shield = false
+	r.Karts[i].Shield = 0
 	r.Hits = append(r.Hits, Hit{Kart: i, Item: ItemShield})
 }

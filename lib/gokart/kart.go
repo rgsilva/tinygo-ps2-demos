@@ -48,8 +48,11 @@ type Kart struct {
 	Star    int     // frames of star power left
 	Slow    int     // frames of reduced top speed left
 	Inked   int     // frames of ink on the screen left
-	Shield  bool
+	Shield  int     // frames of shield left
 }
+
+// Shielded reports whether the kart has its shield up.
+func (k *Kart) Shielded() bool { return k.Shield > 0 }
 
 // tick counts the timed states down.
 func (k *Kart) tick() {
@@ -61,6 +64,9 @@ func (k *Kart) tick() {
 	}
 	if k.Inked > 0 {
 		k.Inked--
+	}
+	if k.Shield > 0 {
+		k.Shield--
 	}
 }
 
