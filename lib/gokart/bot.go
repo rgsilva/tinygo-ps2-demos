@@ -64,7 +64,7 @@ func (r *Race) wantsToUse(i int, curveAhead float32) bool {
 			}
 		}
 		return k.Held > 300
-	case ItemOil:
+	case ItemOil, ItemFakeBox:
 		// With someone close behind, or anyway within a few seconds,
 		// preferably on a straight where it is hard to see coming.
 		for j := range r.Karts {

@@ -16,6 +16,7 @@ const (
 	ItemBomb
 	ItemInk
 	ItemSteal
+	ItemFakeBox
 	ItemTripleBoost
 	ItemTripleOil
 	ItemTripleMissile
@@ -87,6 +88,13 @@ type Bomb struct {
 	gone   bool
 }
 
+// A Fake is a fake item box on the road: it spins whoever takes it.
+type Fake struct {
+	Pos, X float32
+	Owner  int
+	gone   bool
+}
+
 // An Explosion is a bomb that went off in the last Step.
 type Explosion struct {
 	Pos, X float32
@@ -132,12 +140,12 @@ func (t *Track) AddBox(seg int, x float32) {
 // to the last kart.
 var (
 	leaderWeights = [itemKinds]float32{
-		ItemBoost: 10, ItemOil: 25, ItemShield: 18, ItemRearMissile: 18, ItemBomb: 12,
-		ItemInk: 5, ItemTripleOil: 10,
+		ItemBoost: 10, ItemOil: 20, ItemShield: 18, ItemRearMissile: 18, ItemBomb: 12,
+		ItemInk: 5, ItemFakeBox: 12, ItemTripleOil: 10,
 	}
 	lastWeights = [itemKinds]float32{
 		ItemBoost: 15, ItemMissile: 15, ItemShield: 3, ItemLightning: 12, ItemStar: 12,
-		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemTripleBoost: 10, ItemTripleMissile: 6,
+		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemFakeBox: 2, ItemTripleBoost: 10, ItemTripleMissile: 6,
 	}
 	lastOnly = [itemKinds]bool{ItemLightning: true, ItemTripleMissile: true}
 )
@@ -221,6 +229,14 @@ func (r *Race) items(prev []float32, inputs []Input) {
 				oil.gone = true
 			}
 		}
+		for f := range r.Fakes {
+			fake := &r.Fakes[f]
+			dx := k.X - fake.X
+			if !fake.gone && dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, fake.Pos) {
+				r.strike(i, ItemFakeBox)
+				fake.gone = true
+			}
+		}
 	}
 	r.flyMissiles()
 	r.tickBombs()
@@ -231,6 +247,13 @@ func (r *Race) items(prev []float32, inputs []Input) {
 		}
 	}
 	r.Oils = live
+	fakes := r.Fakes[:0]
+	for _, f := range r.Fakes {
+		if !f.gone {
+			fakes = append(fakes, f)
+		}
+	}
+	r.Fakes = fakes
 }
 
 // tickBombs burns the fuses and sets off bombs with a kart close by.
@@ -287,6 +310,8 @@ func (r *Race) use(i int) {
 		r.Oils = append(r.Oils, Oil{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
 	case ItemBomb:
 		r.Bombs = append(r.Bombs, Bomb{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Fuse: BombFuse})
+	case ItemFakeBox:
+		r.Fakes = append(r.Fakes, Fake{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
 	case ItemShield:
 		k.Shield = ShieldFrames
 	case ItemStar:

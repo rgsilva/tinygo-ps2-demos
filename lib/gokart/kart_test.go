@@ -533,3 +533,21 @@ func TestShieldBlocksInk(t *testing.T) {
 		t.Fatalf("inked %d shield %d", r.Karts[1].Inked, r.Karts[1].Shield)
 	}
 }
+
+func TestFakeBoxSpinsButKeepsTheItem(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 2, 3, 1)
+	r.Karts[0] = Kart{Pos: 5000, X: 0, Speed: MaxSpeed, Item: ItemFakeBox, Uses: 1}
+	r.Karts[1] = Kart{Pos: 5000 - 3*SegmentLength, X: 0.1, Speed: MaxSpeed, Item: ItemBoost, Uses: 1}
+	r.Step([]Input{{Accel: true, Use: true}, {Accel: true}})
+	if len(r.Fakes) != 1 {
+		t.Fatalf("fake box not dropped")
+	}
+	for i := 0; i < 60 && r.Karts[1].Spin == 0; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[1].Spin == 0 || r.Karts[1].Item != ItemBoost || len(r.Fakes) != 0 {
+		t.Fatalf("spin %d item %d fakes %d", r.Karts[1].Spin, r.Karts[1].Item, len(r.Fakes))
+	}
+}

@@ -14,6 +14,7 @@ type Race struct {
 	Missiles   []Missile
 	Oils       []Oil
 	Bombs      []Bomb
+	Fakes      []Fake
 	Bumps      []Bump      // collisions of the last Step
 	Hits       []Hit       // item strikes of the last Step
 	Pickups    []int       // karts that took a box in the last Step
