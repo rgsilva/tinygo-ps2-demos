@@ -30,7 +30,7 @@ var spriteDefs = [...]spriteDef{
 	kindTree:    {0, 1 * sceneryCell, 0, sceneryCell, sceneryCell, 1.6},
 	kindRocks:   {0, 2 * sceneryCell, 0, sceneryCell, sceneryCell, 1.0},
 	kindBoard:   {0, 3 * sceneryCell, 0, sceneryCell, sceneryCell, 1.3},
-	kindCone:    {0, 4 * sceneryCell, 0, sceneryCell, sceneryCell, 0.22},
+	kindCone:    {0, 4 * sceneryCell, 0, sceneryCell, sceneryCell, 0.17},
 	kindBarrier: {0, 5 * sceneryCell, 0, sceneryCell, sceneryCell, 0.9},
 	kindFinish:  {1, 0, 0, finishW, finishH, 3.6},
 }
@@ -132,11 +132,13 @@ func buildTrack2() *gokart.Track {
 	t.Straight(40)
 	t.Section(25, 25, 25, 5, 400)
 	t.Section(25, 25, 25, -5, -400)
-	t.Straight(80)
-	t.Section(40, 80, 40, -3, 900)
-	t.Hill(50, -500)
+	t.Straight(60)
+	t.Hill(90, 2600) // the big one
+	t.Hill(70, -2200)
+	t.Section(40, 60, 40, -4, 1300) // a long left, climbing
+	t.Hill(50, -1300)
 	t.Section(30, 30, 30, 6, 0)
-	t.Straight(120)
+	t.Straight(100)
 	t.Hill(40, 600)
 	t.Hill(40, -600)
 	t.Section(30, 40, 30, -4, 0)
