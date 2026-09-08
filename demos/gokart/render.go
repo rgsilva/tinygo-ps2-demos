@@ -73,6 +73,7 @@ type renderer struct {
 	items     *gskit.GSTexture // HUD icons and the shield bubble
 	road      *gskit.GSTexture // box, missile, oil, bomb on the road
 	explosion *gskit.GSTexture
+	bullet    *gskit.GSTexture
 	ink       *gskit.GSTexture
 	dirtTex   *gskit.GSTexture
 	font      *gskit.GSFont
@@ -411,7 +412,15 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			sw *= 0.75
 		}
 		fr, flip := kartFrame(o.Steer)
-		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+		if o.Bullet > 0 {
+			bw := sw * 1.5
+			r.addSprite(dz, r.bullet, 0, 0, bulletCell, bulletCell, false, sx, sy+bw*0.1*r.sy, bw, bw*r.sy, r.fade[n])
+			if frame%2 == 0 {
+				r.trail(o.Pos-150, o.X, frame)
+			}
+		} else {
+			r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+		}
 		r.clipLast(r.segs[n].clip)
 		if o.Star > 0 {
 			r.tintLast(starTint(frame))
@@ -920,6 +929,17 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 		tint = starTint(frame)
 	}
 	white := gskit.GS_SETREG_RGBAQ(tint[0], tint[1], tint[2], 0x80, 0)
+	if k.Bullet > 0 {
+		// The gopher rocket instead of the kart, shaking a little.
+		bw := sw * 1.4
+		bh := bw * r.sy
+		jx := float32(frame%3-1) * 2
+		gskit.PrimSpriteTexture3D(r.gs, r.bullet, x-bw/2+jx, y-bh+bh*0.08, 3, 0.5, 0.5, x+bw/2+jx, y+bh*0.08, 3, bulletCell-0.5, bulletCell-0.5, white)
+		if r.heroIndex < len(r.kartAt) {
+			r.kartAt[r.heroIndex] = kartScreen{x: x, y: y, w: bw, visible: true}
+		}
+		return
+	}
 	gskit.PrimSpriteTexture3D(r.gs, r.hero, x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, heroCell, white)
 	if r.heroIndex < len(r.kartAt) {
 		r.kartAt[r.heroIndex] = kartScreen{x: x, y: y, w: sw, visible: true}

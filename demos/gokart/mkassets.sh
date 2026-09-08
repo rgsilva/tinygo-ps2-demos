@@ -10,7 +10,7 @@ for c in red green yellow orange pink; do
 	$mk --frames 3 --cell 128x128 "$src/kart-$c.png" "$out/kart_$c.16.png"
 	$mk --frames 3 --cell 160x160 "$src/kart-$c.png" "$out/hero_$c.png"
 done
-icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox coin"
+icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox coin bullet"
 for i in $icons; do
 	$mk --cell 64x64 --align center "$src/item-$i.png" "$tmp/$i.png"
 done
@@ -36,6 +36,7 @@ $mk --opaque --crop 0,0,0,66 --cell 512x160 "$src/backdrop.png" "$out/backdrop.1
 $mk --opaque --crop 0,0,0,76 --cell 512x160 "$src/backdrop-desert.png" "$out/backdrop_desert.16.png"
 $mk --frames 4 --cell 96x192 --composite "$src/lamps.png" "$out/lamps.16.png"
 $mk --cell 128x128 "$src/gopher-trophy.png" "$out/trophy.png"
+$mk --cell 192x192 "$src/bullet.png" "$out/bullet.png"
 for b in go 2 3 4 final finish; do
 	$mk --cell 256x96 --align center "$src/lap-$b.png" "$tmp/lap-$b.png"
 done

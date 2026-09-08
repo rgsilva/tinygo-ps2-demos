@@ -76,6 +76,9 @@ var (
 	//go:align 16
 	//go:embed assets/dirt.16.raw
 	texDirt []byte
+	//go:align 16
+	//go:embed assets/bullet.raw
+	texBullet []byte
 )
 
 const (
@@ -106,12 +109,13 @@ const (
 	bannerCols  = 3
 	bannerRows  = 2
 	itemCell    = 64 // items sheet (HUD icons, the shield): see itemCells
-	itemCells   = 13
+	itemCells   = 14
 	roadCell    = 128 // road items sheet: see roadBox..
 	roadCells   = 6
 	explCell    = 128 // explosion sheet: flash, fireball, smoke
 	explCells   = 3
 	inkSize     = 256
+	bulletCell  = 192 // the gopher rocket, seen from behind
 )
 
 // Cells of the items sheet.
@@ -129,6 +133,7 @@ const (
 	cellGhost
 	cellFakeBox
 	cellCoin
+	cellBullet
 )
 
 // Cells of the road items sheet.
@@ -155,4 +160,5 @@ var itemIcons = [...]int{
 	gokart.ItemSteal:       cellGhost,
 	gokart.ItemFakeBox:     cellFakeBox,
 	gokart.ItemCoin:        cellCoin,
+	gokart.ItemBullet:      cellBullet,
 }

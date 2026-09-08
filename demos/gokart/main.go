@@ -96,6 +96,7 @@ func main() {
 	r.road = load(roadCells*roadCell, roadCell, ct16, texRoadItems)
 	r.explosion = load(explCells*explCell, explCell, ct16, texExplosion)
 	r.ink = load(inkSize, inkSize, ct16, texInk)
+	r.bullet = load(bulletCell, bulletCell, gskit.GS_PSM_CT32, texBullet)
 	must(r.puffTex.Upload(gs, r.puffData))
 	must(r.ringTex.Upload(gs, r.ringData))
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
@@ -319,6 +320,9 @@ func (g *game) step() {
 				g.r.smoke(i, g.frame)
 			}
 		}
+	}
+	if k.Bullet > 0 && g.frame%2 == 0 {
+		g.r.trail(k.Pos-200, k.X, g.frame)
 	}
 	if g.heldItem != gokart.ItemNone && (k.Item != g.heldItem || k.Uses < g.heldUses) && k.Rolling == 0 {
 		debug.Serialf("used %d\n", g.heldItem)
