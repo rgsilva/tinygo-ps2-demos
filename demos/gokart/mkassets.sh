@@ -24,7 +24,10 @@ $mk --cell 256x256 --align center "$src/inksplat.png" "$out/inksplat.16.png"
 for s in pine tree rocks board; do
 	$mk --cell 128x128 "$src/roadside-$s.png" "$tmp/$s.png"
 done
-$mk --pack "$out/scenery.16.png" "$tmp/pine.png" "$tmp/tree.png" "$tmp/rocks.png" "$tmp/board.png"
+$mk --cell 128x128 --crop 0,0,1180,0 "$src/construction.png" "$tmp/cone.png"
+$mk --cell 128x128 --crop 600,0,0,0 "$src/construction.png" "$tmp/barrier.png"
+$mk --pack "$out/scenery.16.png" "$tmp/pine.png" "$tmp/tree.png" "$tmp/rocks.png" "$tmp/board.png" "$tmp/cone.png" "$tmp/barrier.png"
+$mk --cell 256x256 --align center "$src/dirt.png" "$out/dirt.16.png"
 $mk --cell 512x256 "$src/roadside-finish.png" "$out/finish.16.png"
 $mk --opaque --crop 0,0,0,66 --cell 512x160 "$src/backdrop.png" "$out/backdrop.16.png"
 $mk --frames 4 --cell 128x256 --composite "$src/lamps.png" "$out/lamps.16.png"
