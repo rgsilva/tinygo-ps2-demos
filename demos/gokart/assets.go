@@ -67,6 +67,9 @@ var (
 	//go:align 16
 	//go:embed assets/inksplat.16.raw
 	texInk []byte
+	//go:align 16
+	//go:embed assets/dirt.16.raw
+	texDirt []byte
 )
 
 const (

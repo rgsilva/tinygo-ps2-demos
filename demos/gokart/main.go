@@ -82,7 +82,8 @@ func main() {
 		r.karts[i] = load(kartFrames*kartCell, kartCell, ct16, sheet)
 	}
 	r.hero = load(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, heroSheets[heroColor])
-	r.scenery = load(4*sceneryCell, sceneryCell, ct16, texScenery)
+	r.scenery = load(6*sceneryCell, sceneryCell, ct16, texScenery)
+	r.dirtTex = load(inkSize, inkSize, ct16, texDirt)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
 	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
@@ -97,7 +98,7 @@ func main() {
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
 
-	g := &game{r: r, pad: pad, track: buildTrack(), auto: true, hero: bots, heroColor: heroColor}
+	g := &game{r: r, pad: pad, auto: true, hero: bots, heroColor: heroColor}
 	g.msg.start, g.lampsPos.start = -1, -1
 	g.restart()
 	debug.Printf("Track: %d segments\n", len(g.track.Segments))
@@ -113,7 +114,8 @@ func main() {
 		g.work = time.Since(start)
 		g.frame++
 		if g.frame%100 == 0 {
-			debug.Serialf("frame %d: %v\n", g.frame, g.work)
+			k := &g.race.Karts[g.hero]
+			debug.Serialf("frame %d: %v seg %d y %.0f\n", g.frame, g.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
 		}
 	}
 }
@@ -126,6 +128,7 @@ type game struct {
 	pad       *libpad.Pad
 	track     *gokart.Track
 	race      *gokart.Race
+	course    int
 	hero      int // the player's kart: the last grid slot, behind the bots
 	heroColor int
 	inputs    []gokart.Input
@@ -148,6 +151,7 @@ type game struct {
 }
 
 func (g *game) restart() {
+	g.track = courses[g.course].build()
 	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.frame))
 	g.finished, g.autoSince = 0, 0
 	for i := range g.race.Karts {
@@ -164,6 +168,14 @@ func (g *game) restart() {
 	g.lastLap = 0
 	g.msg.start = -1
 	g.lampsPos = banner{start: 0, hold: countdown + 45 - bannerSlide}
+	g.msg.show(courses[g.course].name, 70, colBannerGold, g.frame)
+	debug.Serialf("course %s\n", courses[g.course].name)
+}
+
+// nextCourse restarts on another course.
+func (g *game) nextCourse(step int) {
+	g.course = (g.course + step + len(courses)) % len(courses)
+	g.restart()
 }
 
 func (g *game) step() {
@@ -183,6 +195,12 @@ func (g *game) step() {
 		if p.Start && !g.held.Start && g.race.Finished(g.hero) {
 			g.restart()
 		}
+		if p.R1 && !g.held.R1 {
+			g.nextCourse(1)
+		}
+		if p.L1 && !g.held.L1 {
+			g.nextCourse(-1)
+		}
 		g.held = p
 	}
 	k := &g.race.Karts[g.hero]
@@ -195,7 +213,7 @@ func (g *game) step() {
 			since = g.autoSince
 		}
 		if g.race.Finished(g.hero) && g.raceFrame > since+60*8 {
-			g.restart()
+			g.nextCourse(1)
 			return
 		}
 	}

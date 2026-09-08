@@ -52,12 +52,15 @@ type renderer struct {
 	road      *gskit.GSTexture // box, missile, oil, bomb on the road
 	explosion *gskit.GSTexture
 	ink       *gskit.GSTexture
+	dirtTex   *gskit.GSTexture
 	font      *gskit.GSFont
 
 	fog     [drawDistance]float32 // 1 near .. 0 far
 	fade    [drawDistance]float32 // sprite alpha: 1 until the far third, then 0
 	colors  [drawDistance][2][5]uint64
 	segX    [drawDistance + 1]float32 // curve offset of each drawn segment's near edge
+	segs    [drawDistance]segView     // the drawn segments this frame
+	camY    float32                   // camera height this frame
 	sprites []sprite
 	skyX    float32 // backdrop scroll, texels
 
@@ -173,6 +176,16 @@ const (
 	oilWorldW     = 0.4
 )
 
+// segView is a segment as projected this frame: its near (1) and far (2)
+// edges on screen, and the y below which its sprites are hidden by nearer
+// road (a crest).
+type segView struct {
+	z1                     float32
+	x1, y1, w1, x2, y2, w2 float32
+	clip                   float32
+	visible                bool
+}
+
 // A sprite to draw after the road, sorted far to near.
 type sprite struct {
 	z          float32
@@ -183,6 +196,7 @@ type sprite struct {
 	sw, sh     float32 // screen size
 	alpha      uint8
 	tint       [3]uint8 // vertex color, 0x80 is neutral
+	clip       float32  // hidden below this y (a crest in front)
 }
 
 func newRenderer(gs gskit.GSGlobal) *renderer {
@@ -219,13 +233,13 @@ func (r *renderer) fogged(c [3]uint8, n int) uint64 {
 
 func rgb(c [3]uint8) uint64 { return gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x80, 0) }
 
-// project maps a world point (x across, z ahead, on the ground) seen from
-// the camera at (camX, cameraHeight) to screen x, y and the road
-// half-width in pixels there.
-func (r *renderer) project(x, z, camX float32) (sx, sy, hw float32) {
+// project maps a world point (x across, y up, z ahead) seen from the
+// camera at (camX, camY) to screen x, y and the road half-width in
+// pixels there.
+func (r *renderer) project(x, y, z, camX float32) (sx, sy, hw float32) {
 	scale := r.depth / z
 	sx = r.w/2 + scale*(x-camX)*r.w/2
-	sy = r.h/2 + scale*cameraHeight*r.h/2
+	sy = r.h/2 - scale*(y-r.camY)*r.h/2
 	hw = scale * roadWidth * r.w / 2
 	return
 }
@@ -251,8 +265,8 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	// Ground under everything, so the far end fades into the fog.
 	gskit.PrimSprite(gs, 0, r.h/2, r.w, r.h, 1, rgb(colFog))
 
-	// Road, far to near. x is the accumulated curve offset at the near
-	// edge of the segment, dx its growth per segment.
+	// x is the accumulated curve offset at the near edge of each segment,
+	// dx its growth per segment.
 	x := float32(0)
 	dx := -segs[base].Curve * basePct
 	for n := 0; n < drawDistance; n++ {
@@ -261,24 +275,43 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		dx += segs[(base+n)%len(segs)].Curve
 	}
 	r.segX[drawDistance] = x
+	r.camY = cameraHeight + t.Height(k.Pos)
+
+	// Near to far: project the segments and find which are hidden behind
+	// a crest (their far edge would be below the nearest road so far).
+	maxy := r.h
+	for n := 1; n < drawDistance; n++ {
+		idx := (base + n) % len(segs)
+		sv := &r.segs[n]
+		sv.z1 = float32(base+n)*gokart.SegmentLength - camZ
+		sv.clip = maxy
+		sv.visible = false
+		if sv.z1 <= 1 {
+			continue
+		}
+		sv.x1, sv.y1, sv.w1 = r.project(r.segX[n], segs[idx].Y, sv.z1, camX)
+		sv.x2, sv.y2, sv.w2 = r.project(r.segX[n+1], segs[(idx+1)%len(segs)].Y, sv.z1+gokart.SegmentLength, camX)
+		if sv.y1 > r.h {
+			// Clip the near edge to the bottom of the screen.
+			p := (r.h - sv.y2) / (sv.y1 - sv.y2)
+			sv.x1, sv.w1, sv.y1 = sv.x2+(sv.x1-sv.x2)*p, sv.w2+(sv.w1-sv.w2)*p, r.h
+		}
+		if sv.y2 >= maxy || sv.y2 >= sv.y1 {
+			continue
+		}
+		sv.visible = true
+		maxy = sv.y2
+	}
+
+	// Far to near: the road, then its sprites sorted later.
 	r.sprites = r.sprites[:0]
 	for n := drawDistance - 1; n >= 1; n-- {
 		idx := (base + n) % len(segs)
-		z1 := float32(base+n)*gokart.SegmentLength - camZ
-		z2 := z1 + gokart.SegmentLength
-		if z1 <= 1 {
+		sv := &r.segs[n]
+		if !sv.visible {
 			continue
 		}
-		x1, y1, w1 := r.project(r.segX[n], z1, camX)
-		x2, y2, w2 := r.project(r.segX[n+1], z2, camX)
-		if y1 > r.h {
-			// Clip the near edge to the bottom of the screen.
-			p := (r.h - y2) / (y1 - y2)
-			x1, w1, y1 = x2+(x1-x2)*p, w2+(w1-w2)*p, r.h
-		}
-		if y2 >= y1 {
-			continue
-		}
+		x1, y1, w1, x2, y2, w2 := sv.x1, sv.y1, sv.w1, sv.x2, sv.y2, sv.w2
 		c := &r.colors[n][idx%2]
 		gskit.PrimSprite(gs, 0, y2, r.w, y1, 1, c[0])
 		r.strip(x1, y1, w1*1.0, w1*1.15, x2, y2, w2*1.0, w2*1.15, c[1])
@@ -290,12 +323,20 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		rail := float32(gokart.RailX)
 		r.strip(x1, y1, w1*rail, w1*(rail+0.04), x2, y2, w2*rail, w2*(rail+0.04), c[4])
 		r.strip(x1, y1, -w1*rail, -w1*(rail+0.04), x2, y2, -w2*rail, -w2*(rail+0.04), c[4])
-
+		r.dirt(t, idx, sv, n)
+	}
+	for n := drawDistance - 1; n >= 1; n-- {
+		idx := (base + n) % len(segs)
+		sv := &r.segs[n]
+		if sv.z1 <= 1 {
+			continue
+		}
 		for _, p := range segs[idx].Props {
 			d := &spriteDefs[p.Kind]
-			sx := x1 + w1*p.X
-			sw := w1 * d.worldW
-			r.addSprite(z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, y1, sw, sw*d.h/d.w*r.sy, r.fade[n])
+			sx := sv.x1 + sv.w1*p.X
+			sw := sv.w1 * d.worldW
+			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, sv.y1, sw, sw*d.h/d.w*r.sy, r.fade[n])
+			r.clipLast(sv.clip)
 		}
 	}
 
@@ -312,7 +353,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		}
 		p := dz/gokart.SegmentLength - float32(n)
 		cx := r.segX[n] + (r.segX[n+1]-r.segX[n])*p
-		sx, sy, hw := r.project(cx+o.X*roadWidth, dz, camX)
+		sx, sy, hw := r.project(cx+o.X*roadWidth, t.Height(o.Pos), dz, camX)
 		if sy > r.h {
 			continue
 		}
@@ -322,6 +363,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		}
 		fr, flip := kartFrame(o.Steer)
 		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
 		if o.Star > 0 {
 			r.tintLast(starTint(frame))
 		}
@@ -330,6 +372,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		}
 		if sc, al, show := r.shieldLook(i, o.Shield, frame); show {
 			r.addSprite(dz-1, r.items, 4*itemCell, 0, itemCell, itemCell, false, sx, sy+sw*0.2*r.sy, sw*1.4*sc, sw*1.4*sc*r.sy, r.fade[n]*0.55*al)
+			r.clipLast(r.segs[n].clip)
 		}
 	}
 
@@ -367,8 +410,24 @@ func (r *renderer) roadPoint(pos, x, camZ, camX float32, t *gokart.Track) (sx, s
 	}
 	p := dz/gokart.SegmentLength - float32(n)
 	cx := r.segX[n] + (r.segX[n+1]-r.segX[n])*p
-	sx, sy, hw = r.project(cx+x*roadWidth, dz, camX)
+	sx, sy, hw = r.project(cx+x*roadWidth, t.Height(pos), dz, camX)
 	return sx, sy, hw, n, sy <= r.h
+}
+
+// dirt draws the construction zone's dirt over segment idx, as drawn
+// in sv, fogged like the segment.
+func (r *renderer) dirt(t *gokart.Track, idx int, sv *segView, n int) {
+	for _, z := range t.Zones {
+		if idx < z.From || idx >= z.To {
+			continue
+		}
+		v1 := inkSize * float32(idx-z.From) / float32(z.To-z.From)
+		v2 := inkSize * float32(idx+1-z.From) / float32(z.To-z.From)
+		c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, uint8(0x80*r.fog[n]), 0)
+		gskit.PrimQuadTexture(r.gs, r.dirtTex,
+			sv.x1+sv.w1*z.X0, sv.y1, 0, v1, sv.x1+sv.w1*z.X1, sv.y1, inkSize, v1,
+			sv.x2+sv.w2*z.X0, sv.y2, 0, v2, sv.x2+sv.w2*z.X1, sv.y2, inkSize, v2, 1, c)
+	}
 }
 
 // addRoadItems queues the item boxes (spinning and bobbing), missiles and
@@ -389,6 +448,7 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		bob := hw * 0.03 * float32(math.Sin(float64(frame+i*5)*0.1))
 		r.addSprite(t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ), r.road, 0, 0, roadCell, roadCell, false,
 			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
 	}
 	for i := range race.Missiles {
 		m := &race.Missiles[i]
@@ -426,6 +486,7 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		bob := hw * 0.03 * float32(math.Sin(float64(frame+i*5)*0.1))
 		r.addSprite(t.Wrap(f.Pos-camZ), r.road, roadFakeBox*roadCell, 0, roadCell, roadCell, false,
 			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
 	}
 	r.addTrails(race, camZ, camX, frame)
 	for i := range race.Bombs {
@@ -641,7 +702,14 @@ func (r *renderer) addSprite(z float32, tex *gskit.GSTexture, u, v, w, h float32
 		return
 	}
 	r.sprites = append(r.sprites, sprite{z: z, tex: tex, u: u, v: v, w: w, h: h, flip: flip,
-		x: x, y: y, sw: sw, sh: sh, alpha: uint8(0x80 * fog), tint: [3]uint8{0x80, 0x80, 0x80}})
+		x: x, y: y, sw: sw, sh: sh, alpha: uint8(0x80 * fog), tint: [3]uint8{0x80, 0x80, 0x80}, clip: r.h})
+}
+
+// clipLast hides the sprite just added below y.
+func (r *renderer) clipLast(y float32) {
+	if n := len(r.sprites); n > 0 && y < r.sprites[n-1].clip {
+		r.sprites[n-1].clip = y
+	}
 }
 
 // tintLast colors the sprite just added.
@@ -680,9 +748,12 @@ func (r *renderer) drawSprite(s *sprite) {
 		v1 += (v2 - v1) * (0 - y1) / (y2 - y1)
 		y1 = 0
 	}
-	if y2 > r.h {
-		v2 -= (v2 - v1) * (y2 - r.h) / (y2 - y1)
-		y2 = r.h
+	if s.clip < r.h && y1 >= s.clip {
+		return
+	}
+	if bottom := min(r.h, s.clip); y2 > bottom {
+		v2 -= (v2 - v1) * (y2 - bottom) / (y2 - y1)
+		y2 = bottom
 	}
 	c := gskit.GS_SETREG_RGBAQ(s.tint[0], s.tint[1], s.tint[2], s.alpha, 0)
 	gskit.PrimSpriteTexture3D(r.gs, s.tex, x1, y1, 2, u1, v1, x2, y2, 2, u2, v2, c)
@@ -848,7 +919,12 @@ func (r *renderer) drawSlot(cx, cy, rad float32, item, uses, rolling int) {
 	ir := rad * 0.68
 	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-ir, cy-ir*r.sy, 4, u, 0, cx+ir, cy+ir*r.sy, 4, u+itemCell, itemCell, white)
 	if rolling == 0 && uses > 1 {
-		hudText(r, cx+rad*0.35, cy+rad*0.3*r.sy, 1, fmt.Sprintf("X%d", uses))
+		// The uses on a dark pill at the circle's lower right.
+		text := fmt.Sprintf("X%d", uses)
+		tw := r.font.TextWidth(text, 2)
+		px, py := cx+rad*0.45, cy+rad*0.5*r.sy
+		gskit.PrimSprite(r.gs, px-3, py-2*r.sy, px+tw+3, py+18*r.sy, 4, gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x20, 0x70, 0))
+		hudText(r, px, py, 2, text)
 	}
 }
 
