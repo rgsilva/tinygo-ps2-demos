@@ -50,6 +50,9 @@ var (
 	//go:embed assets/backdrop.16.raw
 	texBackdrop []byte
 	//go:align 16
+	//go:embed assets/backdrop_desert.16.raw
+	texBackdropDesert []byte
+	//go:align 16
 	//go:embed assets/lamps.16.raw
 	texLamps []byte
 	//go:align 16
@@ -75,7 +78,7 @@ var (
 const (
 	kartFrames = 3   // straight, slight turn, hard turn (turning left; mirrored for right)
 	kartCell   = 128 // pixels per frame in the kart sheets (the other karts)
-	heroCell   = 192 // pixels per frame in the hero sheets (the player's kart)
+	heroCell   = 160 // pixels per frame in the hero sheets (the player's kart)
 )
 
 // The kart sheets by color, opponent and hero size.
@@ -91,9 +94,9 @@ const (
 	finishH     = 256
 	backdropW   = 512
 	backdropH   = 160
-	lampW       = 128 // lamps sheet: off, red, yellow, green
+	lampW       = 96 // lamps sheet: off, red, yellow, green
 	lampFrames  = 4
-	lampH       = 256
+	lampH       = 192
 	lampScreenW = 80  // on screen, pixels
 	bannerW     = 256 // banners sheet, 3 per row: GO!, LAP 2, LAP 3 / LAP 4, FINAL LAP, FINISH
 	bannerH     = 96

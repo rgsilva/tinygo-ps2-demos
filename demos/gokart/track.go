@@ -35,13 +35,14 @@ var spriteDefs = [...]spriteDef{
 	kindFinish:  {1, 0, 0, finishW, finishH, 3.6},
 }
 
-// A course is a track with a name.
+// A course is a track with a name and a look.
 type course struct {
 	name  string
 	build func() *gokart.Track
+	theme *theme
 }
 
-var courses = [...]course{{"SUNNY LOOP", buildTrack}, {"HILL CLIMB", buildTrack2}}
+var courses = [...]course{{"SUNNY LOOP", buildTrack, &themeForest}, {"HILL CLIMB", buildTrack2, &themeDesert}}
 
 // scatter puts trees, rocks and billboards along t (no trees in front of
 // the billboards), item boxes in loose groups at the box segments, and

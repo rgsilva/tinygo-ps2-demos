@@ -85,7 +85,10 @@ func main() {
 	r.scenery = load(6*sceneryCell, sceneryCell, ct16, texScenery)
 	r.dirtTex = load(inkSize, inkSize, ct16, texDirt)
 	r.finish = load(finishW, finishH, ct16, texFinish)
-	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
+	// The courses' own textures go after the shared ones and are swapped
+	// on a course change (see setTheme).
+	themeForest.backdrop = gskit.NewTexture(backdropW, backdropH, ct16, gskit.GS_FILTER_LINEAR)
+	themeDesert.backdrop = gskit.NewTexture(backdropW, backdropH, ct16, gskit.GS_FILTER_LINEAR)
 	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
 	r.items = load(itemCells*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)
@@ -97,6 +100,9 @@ func main() {
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
+	r.vramMark = gskit.VRAMMark(gs)
+	must(themeForest.backdrop.Upload(gs, texBackdrop))
+	must(themeDesert.backdrop.Upload(gs, texBackdropDesert))
 
 	g := &game{r: r, pad: pad, auto: true, hero: bots, heroColor: heroColor}
 	g.msg.start, g.lampsPos.start = -1, -1
@@ -152,6 +158,7 @@ type game struct {
 
 func (g *game) restart() {
 	g.track = courses[g.course].build()
+	g.r.setTheme(courses[g.course].theme)
 	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.frame))
 	g.finished, g.autoSince = 0, 0
 	for i := range g.race.Karts {

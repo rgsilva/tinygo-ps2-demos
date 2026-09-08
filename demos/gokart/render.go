@@ -22,15 +22,34 @@ const (
 	heroScreenW  = 176.0 // the player's kart on screen, pixels
 )
 
-// Palette (r, g, b).
+// A theme is a course's look: the backdrop and the colors of the ground
+// (two alternating shades), the road and the haze the distance fades to.
+type theme struct {
+	backdrop *gskit.GSTexture
+	fog      [3]uint8
+	ground   [2][3]uint8
+	road     [2][3]uint8
+}
+
+// Palette (r, g, b) shared by the themes.
 var (
-	colFog        = [3]uint8{0xa8, 0xd8, 0xf8}
-	colGrass      = [2][3]uint8{{0x4c, 0xa8, 0x2a}, {0x40, 0x94, 0x22}}
 	colRumble     = [2][3]uint8{{0xe8, 0xe8, 0xe8}, {0xd0, 0x20, 0x20}}
-	colRoad       = [2][3]uint8{{0x6c, 0x6c, 0x74}, {0x64, 0x64, 0x6c}}
 	colLane       = [3]uint8{0xe0, 0xe0, 0xe0}
 	colRail       = [2][3]uint8{{0xc8, 0xc8, 0xd0}, {0x90, 0x90, 0x98}}
 	colHeroShadow = gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x78, 0)
+)
+
+var (
+	themeForest = theme{
+		fog:    [3]uint8{0xa8, 0xd8, 0xf8},
+		ground: [2][3]uint8{{0x4c, 0xa8, 0x2a}, {0x40, 0x94, 0x22}},
+		road:   [2][3]uint8{{0x6c, 0x6c, 0x74}, {0x64, 0x64, 0x6c}},
+	}
+	themeDesert = theme{
+		fog:    [3]uint8{0xf8, 0xc8, 0x90},
+		ground: [2][3]uint8{{0xe0, 0xa8, 0x60}, {0xd0, 0x98, 0x54}},
+		road:   [2][3]uint8{{0x78, 0x6c, 0x68}, {0x70, 0x64, 0x60}},
+	}
 )
 
 // renderer holds the screen geometry and the per-frame scratch.
@@ -41,6 +60,8 @@ type renderer struct {
 	depth   float32 // camera depth, 1/tan(fov/2)
 	playerZ float32 // distance from the camera to the player's kart
 
+	theme     *theme
+	vramMark  uint32 // VRAM after the shared textures; a course's come after
 	karts     [5]*gskit.GSTexture
 	hero      *gskit.GSTexture // the player's color at heroCell
 	scenery   *gskit.GSTexture
@@ -214,22 +235,38 @@ func newRenderer(gs gskit.GSGlobal) *renderer {
 		if d > 0.66 {
 			r.fade[n] = float32((1 - d) / 0.34)
 		}
-		for i := 0; i < 2; i++ {
-			r.colors[n][i][0] = r.fogged(colGrass[i], n)
-			r.colors[n][i][1] = r.fogged(colRumble[i], n)
-			r.colors[n][i][2] = r.fogged(colRoad[i], n)
-			r.colors[n][i][3] = r.fogged(colLane, n)
-			r.colors[n][i][4] = r.fogged(colRail[i], n)
-		}
 	}
 	r.sprites = make([]sprite, 0, 256)
 	return r
 }
 
+// setTheme switches the look: the course's textures replace the previous
+// course's in VRAM, and the fogged color tables are rebuilt.
+func (r *renderer) setTheme(t *theme) {
+	if r.theme != t {
+		gskit.VRAMRelease(r.gs, r.vramMark)
+		if err := t.backdrop.Reupload(r.gs); err != nil {
+			panic(err)
+		}
+	}
+	r.theme = t
+	r.backdrop = t.backdrop
+	for n := 0; n < drawDistance; n++ {
+		for i := 0; i < 2; i++ {
+			r.colors[n][i][0] = r.fogged(t.ground[i], n)
+			r.colors[n][i][1] = r.fogged(colRumble[i], n)
+			r.colors[n][i][2] = r.fogged(t.road[i], n)
+			r.colors[n][i][3] = r.fogged(colLane, n)
+			r.colors[n][i][4] = r.fogged(colRail[i], n)
+		}
+	}
+}
+
 func (r *renderer) fogged(c [3]uint8, n int) uint64 {
 	f := r.fog[n]
+	fog := r.theme.fog
 	mix := func(a, b uint8) uint8 { return uint8(float32(a)*f + float32(b)*(1-f)) }
-	return gskit.GS_SETREG_RGBAQ(mix(c[0], colFog[0]), mix(c[1], colFog[1]), mix(c[2], colFog[2]), 0x80, 0)
+	return gskit.GS_SETREG_RGBAQ(mix(c[0], fog[0]), mix(c[1], fog[1]), mix(c[2], fog[2]), 0x80, 0)
 }
 
 func rgb(c [3]uint8) uint64 { return gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x80, 0) }
@@ -264,7 +301,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	r.drawSky(segs[t.Index(k.Pos)].Curve, k.Speed/gokart.MaxSpeed)
 
 	// Ground under everything, so the far end fades into the fog.
-	gskit.PrimSprite(gs, 0, r.h/2, r.w, r.h, 1, rgb(colFog))
+	gskit.PrimSprite(gs, 0, r.h/2, r.w, r.h, 1, rgb(r.theme.fog))
 
 	// x is the accumulated curve offset at the near edge of each segment,
 	// dx its growth per segment.
