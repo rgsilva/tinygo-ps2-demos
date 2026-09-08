@@ -114,10 +114,12 @@ type shieldFX struct {
 
 const shieldAnim = 8
 
-// shieldLook returns the bubble's scale and alpha factors for kart i, and
-// whether to draw it at all.
-func (r *renderer) shieldLook(i int, on bool, frame int) (scale, alpha float32, show bool) {
+// shieldLook returns the bubble's scale and alpha factors for kart i with
+// left frames of shield, and whether to draw it at all. It blinks in its
+// last frames.
+func (r *renderer) shieldLook(i int, left int, frame int) (scale, alpha float32, show bool) {
 	fx := &r.shields[i]
+	on := left > 0
 	if on != fx.on {
 		fx.on, fx.since = on, frame
 	}
@@ -126,6 +128,8 @@ func (r *renderer) shieldLook(i int, on bool, frame int) (scale, alpha float32, 
 	case on && age < shieldAnim:
 		p := float32(age) / shieldAnim
 		return 0.6 + 0.4*p, p, true
+	case on && left < gokart.ShieldBlink:
+		return 1, 0.55 + 0.45*float32(math.Sin(float64(frame)*0.5)), true
 	case on:
 		return 1, 1, true
 	case age < shieldAnim:
@@ -395,11 +399,16 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		if !ok {
 			continue
 		}
-		w := hw * boxWorldW
+		// The bomb swells and reddens as the fuse burns, blinking at the end.
+		burn := 1 - float32(b.Fuse)/gokart.BombFuse
+		w := hw * boxWorldW * (1 + 0.5*burn)
 		r.addSprite(t.Wrap(b.Pos-camZ), r.road, roadBomb*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*r.sy, r.fade[n])
-		if b.Fuse < 120 && frame%8 < 4 {
-			r.tintLast([3]uint8{0xff, 0x60, 0x60})
+		red := uint8(0x80 + 0x7f*burn)
+		low := uint8(0x80 - 0x50*burn)
+		if b.Fuse < 60 && frame%6 < 3 {
+			red, low = 0x80, 0x80
 		}
+		r.tintLast([3]uint8{red, low, low})
 	}
 	r.addExplosions(race, camZ, camX, frame)
 }
