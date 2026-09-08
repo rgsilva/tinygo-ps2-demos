@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"unsafe"
@@ -40,16 +41,18 @@ type renderer struct {
 	depth   float32 // camera depth, 1/tan(fov/2)
 	playerZ float32 // distance from the camera to the player's kart
 
-	karts    [5]*gskit.GSTexture
-	hero     *gskit.GSTexture // the player's color at heroCell
-	scenery  *gskit.GSTexture
-	finish   *gskit.GSTexture
-	backdrop *gskit.GSTexture
-	lamps    *gskit.GSTexture
-	banners  *gskit.GSTexture
-	items    *gskit.GSTexture // HUD icons and the shield bubble
-	road     *gskit.GSTexture // box, missile, oil on the road
-	font     *gskit.GSFont
+	karts     [5]*gskit.GSTexture
+	hero      *gskit.GSTexture // the player's color at heroCell
+	scenery   *gskit.GSTexture
+	finish    *gskit.GSTexture
+	backdrop  *gskit.GSTexture
+	lamps     *gskit.GSTexture
+	banners   *gskit.GSTexture
+	items     *gskit.GSTexture // HUD icons and the shield bubble
+	road      *gskit.GSTexture // box, missile, oil, bomb on the road
+	explosion *gskit.GSTexture
+	ink       *gskit.GSTexture
+	font      *gskit.GSFont
 
 	fog     [drawDistance]float32 // 1 near .. 0 far
 	fade    [drawDistance]float32 // sprite alpha: 1 until the far third, then 0
@@ -66,7 +69,21 @@ type renderer struct {
 	puffs     []puff
 	puffTex   *gskit.GSTexture
 	puffData  []byte
+	booms     []boomFX
+	flashAt   int  // frame of the last lightning flash; -1 for none
+	flashHero bool // the flash is on the hero (full) or in the distance
+	launchAt  int  // frame of the rear missile launch; -1 for none
+	ghostAt   int  // frame of the steal effect; -1 for none
+	ghostGain bool // the hero stole (else was robbed)
 }
+
+// A boomFX is an explosion playing at a track position.
+type boomFX struct {
+	pos, x float32
+	start  int
+}
+
+const boomFrames = 24
 
 // A burstFX is a taken item box flying apart; onHero draws it at the
 // player's kart, where the box would be behind the camera.
@@ -148,10 +165,11 @@ type sprite struct {
 	x, y       float32 // screen, bottom center
 	sw, sh     float32 // screen size
 	alpha      uint8
+	tint       [3]uint8 // vertex color, 0x80 is neutral
 }
 
 func newRenderer(gs gskit.GSGlobal) *renderer {
-	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height())}
+	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height()), flashAt: -1, launchAt: -1, ghostAt: -1}
 	r.makePuff()
 	r.sy = r.h / 448
 	r.depth = float32(1 / math.Tan(fovDegrees/2*math.Pi/180))
@@ -281,8 +299,14 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			continue
 		}
 		sw := hw * kartWorldW / roadWidth
+		if o.Slow > 0 {
+			sw *= 0.75
+		}
 		fr, flip := kartFrame(o.Steer)
 		r.addSprite(dz, r.karts[o.Color%len(r.karts)], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+		if o.Star > 0 {
+			r.tintLast(starTint(frame))
+		}
 		if i < len(r.kartAt) {
 			r.kartAt[i] = kartScreen{x: sx, y: sy, w: sw, visible: true}
 		}
@@ -309,6 +333,8 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	}
 	r.drawPuffs(frame)
 	r.drawSparks(frame)
+	r.drawLaunch(frame)
+	r.drawGhost(frame)
 }
 
 // roadPoint places a world position (pos along the track, x across) seen
@@ -352,7 +378,7 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			continue
 		}
 		w := hw * missileWorldW
-		r.addSprite(t.Wrap(m.Pos-camZ), r.road, roadCell, 0, roadCell, roadCell, false, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n])
+		r.addSprite(t.Wrap(m.Pos-camZ), r.road, roadMissile*roadCell, 0, roadCell, roadCell, m.Dir < 0, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n])
 	}
 	for i := range race.Oils {
 		o := &race.Oils[i]
@@ -361,8 +387,21 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			continue
 		}
 		w := hw * oilWorldW
-		r.addSprite(t.Wrap(o.Pos-camZ), r.road, 2*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n])
+		r.addSprite(t.Wrap(o.Pos-camZ), r.road, roadOil*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n])
 	}
+	for i := range race.Bombs {
+		b := &race.Bombs[i]
+		sx, sy, hw, n, ok := r.roadPoint(b.Pos, b.X, camZ, camX, t)
+		if !ok {
+			continue
+		}
+		w := hw * boxWorldW
+		r.addSprite(t.Wrap(b.Pos-camZ), r.road, roadBomb*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*r.sy, r.fade[n])
+		if b.Fuse < 120 && frame%8 < 4 {
+			r.tintLast([3]uint8{0xff, 0x60, 0x60})
+		}
+	}
+	r.addExplosions(race, camZ, camX, frame)
 }
 
 // makePuff builds the smoke texture: a white disc with a soft alpha edge
@@ -533,7 +572,20 @@ func (r *renderer) addSprite(z float32, tex *gskit.GSTexture, u, v, w, h float32
 		return
 	}
 	r.sprites = append(r.sprites, sprite{z: z, tex: tex, u: u, v: v, w: w, h: h, flip: flip,
-		x: x, y: y, sw: sw, sh: sh, alpha: uint8(0x80 * fog)})
+		x: x, y: y, sw: sw, sh: sh, alpha: uint8(0x80 * fog), tint: [3]uint8{0x80, 0x80, 0x80}})
+}
+
+// tintLast colors the sprite just added.
+func (r *renderer) tintLast(c [3]uint8) {
+	if n := len(r.sprites); n > 0 {
+		r.sprites[n-1].tint = c
+	}
+}
+
+// starTint is the cycling color of a kart with star power.
+func starTint(frame int) [3]uint8 {
+	colors := [...][3]uint8{{0xff, 0x70, 0x70}, {0xff, 0xff, 0x70}, {0x70, 0xff, 0x70}, {0x70, 0xff, 0xff}, {0x80, 0x80, 0xff}, {0xff, 0x70, 0xff}}
+	return colors[frame/3%len(colors)]
 }
 
 // drawSprite draws a sprite clipped to the screen (the GS coordinate
@@ -563,7 +615,7 @@ func (r *renderer) drawSprite(s *sprite) {
 		v2 -= (v2 - v1) * (y2 - r.h) / (y2 - y1)
 		y2 = r.h
 	}
-	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, s.alpha, 0)
+	c := gskit.GS_SETREG_RGBAQ(s.tint[0], s.tint[1], s.tint[2], s.alpha, 0)
 	gskit.PrimSpriteTexture3D(r.gs, s.tex, x1, y1, 2, u1, v1, x2, y2, 2, u2, v2, c)
 }
 
@@ -618,6 +670,9 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 		bob += 2
 	}
 	sw := float32(heroScreenW)
+	if k.Slow > 0 {
+		sw *= 0.75
+	}
 	sh := sw * r.sy
 	x := r.w/2 - k.Steer*8
 	y := r.h - 12*r.sy + bob*r.sy
@@ -627,7 +682,11 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	if flip {
 		u1, u2 = u2, u1
 	}
-	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	tint := [3]uint8{0x80, 0x80, 0x80}
+	if k.Star > 0 {
+		tint = starTint(frame)
+	}
+	white := gskit.GS_SETREG_RGBAQ(tint[0], tint[1], tint[2], 0x80, 0)
 	gskit.PrimSpriteTexture3D(r.gs, r.hero, x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, heroCell, white)
 	if r.heroIndex < len(r.kartAt) {
 		r.kartAt[r.heroIndex] = kartScreen{x: x, y: y, w: sw, visible: true}
@@ -681,8 +740,8 @@ func (r *renderer) drawLamps(state int, y float32) {
 var rollTicks = [...]int{46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 25, 22, 19, 15, 10, 5}
 
 // rollCell is the icon shown with rolling frames left of a roll that ends
-// on item: each remaining tick steps back one icon, so the sequence ends
-// on the item itself.
+// on item: each remaining tick steps back one icon through the item kinds,
+// so the sequence ends on the item itself.
 func rollCell(item, rolling int) int {
 	left := 0
 	for _, t := range rollTicks {
@@ -690,25 +749,164 @@ func rollCell(item, rolling int) int {
 			left++
 		}
 	}
-	return (item-1+left)%4 + 1
+	kinds := gokart.ItemSteal // the single items, 1..kinds
+	return itemIcons[(item-1+left)%kinds+1]
 }
 
 // drawItemSlot draws the HUD slot at the top center with the held item's
-// icon, or the roll landing on it while rolling frames are left.
-func (r *renderer) drawItemSlot(item int, rolling int, frame int) {
+// icon (and its uses when more than one), or the roll landing on it while
+// rolling frames are left.
+func (r *renderer) drawItemSlot(item, uses, rolling int, frame int) {
 	size := float32(40)
 	x := r.w/2 - size/2
 	y := 8 * r.sy
 	gskit.PrimSprite(r.gs, x-3, y-3*r.sy, x+size+3, y+(size+3)*r.sy, 4, gskit.GS_SETREG_RGBAQ(0xf0, 0xf0, 0xf0, 0x60, 0))
 	gskit.PrimSprite(r.gs, x, y, x+size, y+size*r.sy, 4, gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x20, 0x70, 0))
-	cell := item
+	if item == gokart.ItemNone {
+		return
+	}
+	cell := itemIcons[item]
 	if rolling > 0 {
 		cell = rollCell(item, rolling)
-	}
-	if cell == 0 {
-		return
 	}
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(cell * itemCell)
 	gskit.PrimSpriteTexture3D(r.gs, r.items, x+2, y+2*r.sy, 4, u, 0, x+size-2, y+(size-2)*r.sy, 4, u+itemCell, itemCell, white)
+	if rolling == 0 && uses > 1 {
+		hudText(r, x+size-14, y+(size-12)*r.sy, 1, fmt.Sprintf("X%d", uses))
+	}
+}
+
+// explode starts an explosion at a track position.
+func (r *renderer) explode(pos, x float32, frame int) {
+	r.booms = append(r.booms, boomFX{pos: pos, x: x, start: frame})
+}
+
+// addExplosions queues the explosions in view: three frames of the sheet
+// over boomFrames, growing.
+func (r *renderer) addExplosions(race *gokart.Race, camZ, camX float32, frame int) {
+	live := r.booms[:0]
+	for _, b := range r.booms {
+		age := frame - b.start
+		if age >= boomFrames {
+			continue
+		}
+		live = append(live, b)
+		sx, sy, hw, n, ok := r.roadPoint(b.pos, b.x, camZ, camX, race.Track)
+		if !ok {
+			continue
+		}
+		cell := age * explCells / boomFrames
+		w := hw * (0.8 + 0.6*float32(age)/boomFrames)
+		r.addSprite(race.Track.Wrap(b.pos-camZ), r.explosion, float32(cell*explCell), 0, explCell, explCell, false,
+			sx, sy+hw*0.05*r.sy, w, w*r.sy, r.fade[n])
+	}
+	r.booms = live
+}
+
+// flash starts the lightning flash: over the whole screen when the hero
+// is struck, a glimmer otherwise.
+func (r *renderer) flash(hero bool, frame int) {
+	if r.flashAt < 0 || hero {
+		r.flashAt, r.flashHero = frame, hero
+	}
+}
+
+// drawFlash draws the lightning flash fading out.
+func (r *renderer) drawFlash(frame int) {
+	if r.flashAt < 0 {
+		return
+	}
+	age := frame - r.flashAt
+	const life = 12
+	if age >= life {
+		r.flashAt = -1
+		return
+	}
+	a := float32(0x80) * (1 - float32(age)/life)
+	if !r.flashHero {
+		a *= 0.3
+	}
+	gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 5, gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, uint8(a), 0))
+}
+
+// drawInk covers the screen with splats while the hero is inked: they
+// grow in fast, drip slowly, and fade at the end.
+func (r *renderer) drawInk(inked, frame int) {
+	if inked <= 0 {
+		return
+	}
+	age := gokart.InkFrames - inked
+	spots := [...][3]float32{{0.2, 0.3, 0.55}, {0.72, 0.25, 0.5}, {0.5, 0.62, 0.6}, {0.88, 0.7, 0.4}}
+	for i, sp := range spots {
+		grow := float32(age-i*3) / 10
+		if grow < 0 {
+			continue
+		}
+		if grow > 1 {
+			grow = 1
+		}
+		alpha := float32(1)
+		if inked < 40 {
+			alpha = float32(inked) / 40
+		}
+		size := r.w * sp[2] * 0.27 * grow
+		x := r.w * sp[0]
+		y := r.h*sp[1] + float32(age)*0.15*r.sy*float32(i%3+1)
+		c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, uint8(0x80*alpha), 0)
+		gskit.PrimSpriteTexture3D(r.gs, r.ink, x-size, y-size*r.sy, 5, 0, 0, x+size, y+size*r.sy, 5, inkSize, inkSize, c)
+	}
+}
+
+// rearLaunch starts the rear missile effect on the hero.
+func (r *renderer) rearLaunch(frame int) { r.launchAt = frame }
+
+// drawLaunch shows the rear missile leaving toward the camera: it grows
+// from the kart's rear and drops off the bottom of the screen.
+func (r *renderer) drawLaunch(frame int) {
+	if r.launchAt < 0 {
+		return
+	}
+	age := frame - r.launchAt
+	const life = 14
+	if age >= life {
+		r.launchAt = -1
+		return
+	}
+	at := r.kartAt[r.heroIndex]
+	p := float32(age) / life
+	w := at.w * (0.3 + 1.4*p*p)
+	x := at.x + at.w*0.1
+	y := at.y - at.w*0.12*r.sy + p*p*r.h*0.6
+	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	gskit.PrimSpriteTexture3D(r.gs, r.road, x+w/2, y-w*r.sy/2, 3, roadMissile*roadCell, 0,
+		x-w/2, y+w*r.sy/2, 3, (roadMissile+1)*roadCell, roadCell, c)
+}
+
+// ghost starts the steal effect: the ghost rising from the hero to the
+// item slot with the loot, or leaving the slot with the hero's item.
+func (r *renderer) ghost(gain bool, frame int) { r.ghostAt, r.ghostGain = frame, gain }
+
+// drawGhost draws the ghost flying between the hero and the item slot.
+func (r *renderer) drawGhost(frame int) {
+	if r.ghostAt < 0 {
+		return
+	}
+	age := frame - r.ghostAt
+	const life = 30
+	if age >= life {
+		r.ghostAt = -1
+		return
+	}
+	p := float32(age) / life
+	if !r.ghostGain {
+		p = 1 - p
+	}
+	at := r.kartAt[r.heroIndex]
+	x := at.x + (r.w/2-at.x)*p
+	y := at.y - at.w*0.6*r.sy + (30*r.sy-(at.y-at.w*0.6*r.sy))*p
+	size := float32(28)
+	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x70, 0)
+	gskit.PrimSpriteTexture3D(r.gs, r.items, x-size, y-size*r.sy, 5, cellGhost*itemCell, 0,
+		x+size, y+size*r.sy, 5, (cellGhost+1)*itemCell, itemCell, c)
 }

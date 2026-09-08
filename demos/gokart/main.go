@@ -87,8 +87,10 @@ func main() {
 	r.backdrop = load(backdropW, backdropH, ct16, texBackdrop)
 	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
-	r.items = load(5*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)
-	r.road = load(3*roadCell, roadCell, ct16, texRoadItems)
+	r.items = load(itemCells*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)
+	r.road = load(roadCells*roadCell, roadCell, ct16, texRoadItems)
+	r.explosion = load(explCells*explCell, explCell, ct16, texExplosion)
+	r.ink = load(inkSize, inkSize, ct16, texInk)
 	must(r.puffTex.Upload(gs, r.puffData))
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
@@ -133,6 +135,7 @@ type game struct {
 	raceFrame int // since the race started, drives the countdown
 	finished  int // raceFrame the hero finished at
 	heldItem  int // the hero's item last frame
+	heldUses  int
 	auto      bool
 	held      libpad.ReadResult
 	lastLap   int
@@ -149,6 +152,7 @@ func (g *game) restart() {
 	}
 	g.race.Karts[g.hero].Color = g.heroColor
 	g.inputs = make([]gokart.Input, bots+1)
+	g.heldItem, g.heldUses = gokart.ItemNone, 0
 	g.rng = rand.New(rand.NewPCG(uint64(g.frame), 3))
 	for i := range g.bots {
 		g.bots[i] = bot{delay: g.rng.IntN(24)}
@@ -207,10 +211,29 @@ func (g *game) step() {
 		}
 	}
 	for _, h := range g.race.Hits {
-		g.r.spark(h.Kart, g.frame)
+		switch h.Item {
+		case gokart.ItemInk:
+		case gokart.ItemSteal:
+			if h.Kart == g.hero {
+				g.r.ghost(false, g.frame)
+			}
+		case gokart.ItemLightning:
+			g.r.spark(h.Kart, g.frame)
+			g.r.flash(h.Kart == g.hero, g.frame)
+		default:
+			g.r.spark(h.Kart, g.frame)
+		}
 		if h.Kart == g.hero {
 			debug.Serialf("hit by %d\n", h.Item)
 		}
+	}
+	for _, i := range g.race.Stolen {
+		if i == g.hero {
+			g.r.ghost(true, g.frame)
+		}
+	}
+	for _, e := range g.race.Explosions {
+		g.r.explode(e.Pos, e.X, g.frame)
 	}
 	for _, i := range g.race.Pickups {
 		if i == g.hero {
@@ -239,10 +262,13 @@ func (g *game) step() {
 			}
 		}
 	}
-	if g.heldItem != gokart.ItemNone && k.Item == gokart.ItemNone {
+	if g.heldItem != gokart.ItemNone && (k.Item != g.heldItem || k.Uses < g.heldUses) && k.Rolling == 0 {
 		debug.Serialf("used %d\n", g.heldItem)
+		if g.heldItem == gokart.ItemRearMissile {
+			g.r.rearLaunch(g.frame)
+		}
 	}
-	g.heldItem = k.Item
+	g.heldItem, g.heldUses = k.Item, k.Uses
 
 	switch {
 	case g.raceFrame == countdown:
@@ -264,7 +290,9 @@ func (g *game) draw() {
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
-	r.drawItemSlot(k.Item, k.Rolling, g.frame)
+	r.drawItemSlot(k.Item, k.Uses, k.Rolling, g.frame)
+	r.drawInk(k.Inked, g.frame)
+	r.drawFlash(g.frame)
 
 	if y, ok := g.lampsPos.drop(g.raceFrame, lampScreenW*lampH/lampW*r.sy); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
