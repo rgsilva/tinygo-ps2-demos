@@ -549,7 +549,11 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		w := hw * d.worldW
 		z := t.Wrap(c.Pos - camZ)
 		if c.Carrier == r.heroIndex {
-			z = r.playerZ - 1 // on the bumper: in front of the kart
+			// On the hero's bumper: behind the kart at its front edge,
+			// the tip showing over the hood.
+			at := r.kartAt[r.heroIndex]
+			sx, sy, w = at.x+c.Offset*at.w/kartWorldW*roadWidth, at.y-at.w*0.5*r.sy, at.w*0.42
+			z = r.playerZ + 1
 		}
 		r.addSprite(z, r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
