@@ -8,7 +8,7 @@ mk="python3 $(dirname "$0")/../../tools/mksheet.py"
 tmp=$(mktemp -d)
 for c in red green yellow orange pink; do
 	$mk --frames 3 --cell 128x128 "$src/kart-$c.png" "$out/kart_$c.16.png"
-	$mk --frames 3 --cell 192x192 "$src/kart-$c.png" "$out/hero_$c.png"
+	$mk --frames 3 --cell 160x160 "$src/kart-$c.png" "$out/hero_$c.png"
 done
 icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox"
 for i in $icons; do
@@ -30,7 +30,8 @@ $mk --pack "$out/scenery.16.png" "$tmp/pine.png" "$tmp/tree.png" "$tmp/rocks.png
 $mk --cell 256x256 --align center "$src/dirt.png" "$out/dirt.16.png"
 $mk --cell 512x256 "$src/roadside-finish.png" "$out/finish.16.png"
 $mk --opaque --crop 0,0,0,66 --cell 512x160 "$src/backdrop.png" "$out/backdrop.16.png"
-$mk --frames 4 --cell 128x256 --composite "$src/lamps.png" "$out/lamps.16.png"
+$mk --opaque --crop 0,0,0,76 --cell 512x160 "$src/backdrop-desert.png" "$out/backdrop_desert.16.png"
+$mk --frames 4 --cell 96x192 --composite "$src/lamps.png" "$out/lamps.16.png"
 $mk --cell 128x128 "$src/gopher-trophy.png" "$out/trophy.png"
 for b in go 2 3 4 final finish; do
 	$mk --cell 256x96 --align center "$src/lap-$b.png" "$tmp/lap-$b.png"
