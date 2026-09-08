@@ -1232,13 +1232,13 @@ func (r *renderer) drawGhost(frame int) {
 // drawCoins shows the coin count under the position, with the coin
 // icon; the count pops for a moment after a pickup.
 func (r *renderer) drawCoins(coins int, since int, frame int) {
-	size := float32(20)
-	x, y := float32(12), 56*r.sy
+	size := float32(28)
+	x, y := float32(10), 54*r.sy
 	if age := frame - since; since >= 0 && age < 12 {
-		size += 6 * float32(12-age) / 12
+		size += 8 * float32(12-age) / 12
 	}
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
-	u := float32(cellCoin * itemCell)
-	gskit.PrimSpriteTexture3D(r.gs, r.items, x, y, 4, u, 0, x+size, y+size*r.sy, 4, u+itemCell, itemCell, white)
-	hudText(r, x+size+4, y+2*r.sy, 2, fmt.Sprintf("%d", coins))
+	u := float32(cellCoin*itemCell) + 0.5
+	gskit.PrimSpriteTexture3D(r.gs, r.items, x, y, 4, u, 0.5, x+size, y+size*r.sy, 4, u+itemCell-1, itemCell-0.5, white)
+	hudText(r, x+size+4, y+6*r.sy, 2, fmt.Sprintf("%d", coins))
 }
