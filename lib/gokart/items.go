@@ -165,8 +165,8 @@ func (t *Track) AddBox(seg int, x float32) {
 // to the last kart.
 var (
 	leaderWeights = [itemKinds]float32{
-		ItemBoost: 10, ItemOil: 20, ItemShield: 18, ItemRearMissile: 18, ItemBomb: 12,
-		ItemInk: 5, ItemFakeBox: 12, ItemTripleOil: 10,
+		ItemBoost: 10, ItemOil: 25, ItemShield: 7, ItemRearMissile: 18, ItemBomb: 12,
+		ItemInk: 5, ItemFakeBox: 18, ItemTripleOil: 10,
 	}
 	lastWeights = [itemKinds]float32{
 		ItemBoost: 15, ItemMissile: 15, ItemShield: 3, ItemLightning: 12, ItemStar: 12,
