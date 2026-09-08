@@ -202,6 +202,9 @@ func (r *Race) items(prev []float32, inputs []Input) {
 			if use && k.Rolling > RollHurry {
 				k.Rolling = RollHurry
 			}
+			if k.Rolling == 0 {
+				k.Cooldown = UseCooldown // the press that hurried the roll must not fire
+			}
 		} else if use && k.Item != ItemNone && k.Spin == 0 && k.Cooldown == 0 && !r.Finished(i) {
 			r.use(i)
 			k.Cooldown = UseCooldown

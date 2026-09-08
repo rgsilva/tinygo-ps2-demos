@@ -186,8 +186,15 @@ func TestBoxGivesAnItemAndRespawns(t *testing.T) {
 		r.Step(nil)
 	}
 	r.Step([]Input{{Use: true}})
+	if r.Karts[0].Item == ItemNone {
+		t.Fatalf("a press right after the roll fired the item")
+	}
+	for i := 0; i < UseCooldown; i++ {
+		r.Step(nil)
+	}
+	r.Step([]Input{{Use: true}})
 	if r.Karts[0].Item != ItemNone {
-		t.Fatalf("item not used after the roll")
+		t.Fatalf("item not used after the roll and the cooldown")
 	}
 	r.Karts[0].Item = ItemNone
 	// A second kart right behind finds the box gone.
@@ -576,7 +583,7 @@ func TestReserveItem(t *testing.T) {
 		t.Fatalf("after two boxes: item %d reserve %d", k.Item, k.Reserve)
 	}
 	first, second := k.Item, k.Reserve
-	for k.Rolling > 0 || k.ReserveRolling > 0 {
+	for k.Rolling > 0 || k.ReserveRolling > 0 || k.Cooldown > 0 {
 		r.Step([]Input{{}})
 	}
 	k.Uses = 1
