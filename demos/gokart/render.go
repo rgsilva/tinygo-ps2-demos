@@ -182,6 +182,7 @@ const (
 type segView struct {
 	z1                     float32
 	x1, y1, w1, x2, y2, w2 float32
+	ax, ay, aw             float32 // the near edge before clipping, for its sprites
 	clip                   float32
 	visible                bool
 }
@@ -291,6 +292,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		}
 		sv.x1, sv.y1, sv.w1 = r.project(r.segX[n], segs[idx].Y, sv.z1, camX)
 		sv.x2, sv.y2, sv.w2 = r.project(r.segX[n+1], segs[(idx+1)%len(segs)].Y, sv.z1+gokart.SegmentLength, camX)
+		sv.ax, sv.ay, sv.aw = sv.x1, sv.y1, sv.w1
 		if sv.y1 > r.h {
 			// Clip the near edge to the bottom of the screen.
 			p := (r.h - sv.y2) / (sv.y1 - sv.y2)
@@ -333,9 +335,9 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		}
 		for _, p := range segs[idx].Props {
 			d := &spriteDefs[p.Kind]
-			sx := sv.x1 + sv.w1*p.X
-			sw := sv.w1 * d.worldW
-			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, sv.y1, sw, sw*d.h/d.w*r.sy, r.fade[n])
+			sx := sv.ax + sv.aw*p.X
+			sw := sv.aw * d.worldW
+			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, sv.ay, sw, sw*d.h/d.w*r.sy, r.fade[n])
 			r.clipLast(sv.clip)
 		}
 	}
@@ -919,12 +921,7 @@ func (r *renderer) drawSlot(cx, cy, rad float32, item, uses, rolling int) {
 	ir := rad * 0.68
 	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-ir, cy-ir*r.sy, 4, u, 0, cx+ir, cy+ir*r.sy, 4, u+itemCell, itemCell, white)
 	if rolling == 0 && uses > 1 {
-		// The uses on a dark pill at the circle's lower right.
-		text := fmt.Sprintf("X%d", uses)
-		tw := r.font.TextWidth(text, 2)
-		px, py := cx+rad*0.45, cy+rad*0.5*r.sy
-		gskit.PrimSprite(r.gs, px-3, py-2*r.sy, px+tw+3, py+18*r.sy, 4, gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x20, 0x70, 0))
-		hudText(r, px, py, 2, text)
+		hudText(r, cx+rad*0.45, cy+rad*0.5*r.sy, 2, fmt.Sprintf("X%d", uses))
 	}
 }
 
