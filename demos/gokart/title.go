@@ -216,8 +216,8 @@ func hudGold(r *renderer, x, y, scale float32, text string) {
 const (
 	logoShine  = true // a bright band sweeping across every few seconds
 	logoWave   = true // a ripple running through the letters
-	logoShadow = true // a dark copy behind and below
-	logoSlices = 24
+	logoShadow = true // a dark copy behind and below, waving along
+	logoSlices = 105  // 4 pixels each: the wave and the shine stay smooth
 )
 
 // drawLogo draws the logo at (x, y) with the effects, in vertical slices.
@@ -230,15 +230,29 @@ func (r *renderer) drawLogo(tex *gskit.GSTexture, x, y, w, h float32, frame int)
 			shine = x + w*float32(t)/60
 		}
 	}
+	wave := func(i int) float32 {
+		if !logoWave {
+			return 0
+		}
+		return 2.5 * r.sy * float32(math.Sin(float64(frame)*0.09+float64(i)*0.1))
+	}
+	slice := func(i int, dx, dy float32, c uint64) {
+		u1, u2 := du*float32(i), du*float32(i+1)
+		if i == 0 {
+			u1 += 0.5
+		}
+		if i == logoSlices-1 {
+			u2 -= 0.5
+		}
+		gskit.PrimSpriteTexture3D(r.gs, tex, x+sw*float32(i)+dx, y+dy, 2, u1, 0.5, x+sw*float32(i+1)+dx, y+h+dy, 2, u2, logoH-0.5, c)
+	}
 	if logoShadow {
 		dark := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x50, 0)
-		gskit.PrimSpriteTexture3D(r.gs, tex, x+4, y+5*r.sy, 2, 0.5, 0.5, x+w+4, y+h+5*r.sy, 2, logoW-0.5, logoH-0.5, dark)
+		for i := 0; i < logoSlices; i++ {
+			slice(i, 4, 5*r.sy+wave(i), dark)
+		}
 	}
 	for i := 0; i < logoSlices; i++ {
-		dy := float32(0)
-		if logoWave {
-			dy = 2.5 * r.sy * float32(math.Sin(float64(frame)*0.06+float64(i)*0.45))
-		}
 		v := uint8(0x80)
 		if shine >= 0 {
 			d := (x + sw*(float32(i)+0.5) - shine) / 40
@@ -249,14 +263,6 @@ func (r *renderer) drawLogo(tex *gskit.GSTexture, x, y, w, h float32, frame int)
 				v += uint8(0x60 * (1 - d))
 			}
 		}
-		c := gskit.GS_SETREG_RGBAQ(v, v, v, 0x80, 0)
-		u1, u2 := du*float32(i), du*float32(i+1)
-		if i == 0 {
-			u1 += 0.5
-		}
-		if i == logoSlices-1 {
-			u2 -= 0.5
-		}
-		gskit.PrimSpriteTexture3D(r.gs, tex, x+sw*float32(i), y+dy, 2, u1, 0.5, x+sw*float32(i+1), y+h+dy, 2, u2, logoH-0.5, c)
+		slice(i, 0, wave(i), gskit.GS_SETREG_RGBAQ(v, v, v, 0x80, 0))
 	}
 }
