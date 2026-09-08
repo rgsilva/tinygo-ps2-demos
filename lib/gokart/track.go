@@ -27,10 +27,12 @@ type Zone struct {
 
 // Prop is an object beside the road. X is in road half-widths from the
 // center (1 is the road edge, negative is left); Kind is the sprite id,
-// which the simulation does not interpret.
+// which the simulation does not interpret; Scale is its size relative to
+// its kind's (0 counts as 1).
 type Prop struct {
-	Kind int
-	X    float32
+	Kind  int
+	X     float32
+	Scale float32
 }
 
 // Track is a closed loop of segments with item boxes and construction
@@ -143,9 +145,12 @@ func (t *Track) Section(enter, hold, leave int, curve, dy float32) {
 }
 
 // AddProp puts a prop on segment i.
-func (t *Track) AddProp(i int, kind int, x float32) {
+func (t *Track) AddProp(i int, kind int, x float32) { t.AddPropScaled(i, kind, x, 1) }
+
+// AddPropScaled puts a prop on segment i at scale times its kind's size.
+func (t *Track) AddPropScaled(i int, kind int, x, scale float32) {
 	s := &t.Segments[i%len(t.Segments)]
-	s.Props = append(s.Props, Prop{Kind: kind, X: x})
+	s.Props = append(s.Props, Prop{Kind: kind, X: x, Scale: scale})
 }
 
 func easeIn(a, b, p float32) float32 { return a + (b-a)*p*p }
