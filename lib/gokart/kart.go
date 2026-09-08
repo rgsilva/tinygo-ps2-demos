@@ -54,6 +54,7 @@ type Kart struct {
 	Inked          int // frames of ink on the screen left
 	Shield         int // frames of shield left
 	Coins          int // each one raises the top speed a little
+	Bullet         int // frames of the gopher rocket left
 }
 
 // Shielded reports whether the kart has its shield up.
@@ -63,6 +64,9 @@ func (k *Kart) Shielded() bool { return k.Shield > 0 }
 func (k *Kart) tick() {
 	if k.Star > 0 {
 		k.Star--
+	}
+	if k.Bullet > 0 {
+		k.Bullet--
 	}
 	if k.Slow > 0 {
 		k.Slow--
@@ -83,6 +87,10 @@ func (k *Kart) Update(t *Track, in Input) {
 	k.tick()
 	if k.Spin > 0 {
 		k.spinStep(t)
+		return
+	}
+	if k.Bullet > 0 {
+		k.bulletStep(t)
 		return
 	}
 	top := float32(MaxSpeed)
@@ -158,6 +166,16 @@ func (k *Kart) Update(t *Track, in Input) {
 	if k.Speed > top {
 		k.Speed = top
 	}
+	k.advance(t)
+}
+
+// bulletStep is a step of the gopher rocket: it flies to the middle of
+// the road and holds BulletSpeed times the top speed, ignoring the input,
+// the grass and the rail.
+func (k *Kart) bulletStep(t *Track) {
+	k.X = approach(k.X, 0, BulletTurn*Step)
+	k.Steer = approach(k.Steer, 0, SteerReturn*Step)
+	k.Speed = approach(k.Speed, MaxSpeed*BulletSpeed, MaxSpeed*Step*2)
 	k.advance(t)
 }
 

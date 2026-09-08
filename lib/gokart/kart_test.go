@@ -693,3 +693,33 @@ func TestCoinsRaiseTheTopSpeed(t *testing.T) {
 		t.Fatalf("a strike did not cost a coin: %d", r.Karts[0].Coins)
 	}
 }
+
+func TestBulletFliesMidRoadAndSpinsWhatItTouches(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(200)
+	tr.AddCone(40, 0.3)
+	r := NewRace(tr, 2, 9, 1)
+	r.Karts[0] = Kart{Pos: 20 * SegmentLength, X: -0.8, Speed: MaxSpeed / 2, Item: ItemBullet, Uses: 1}
+	r.Karts[1] = Kart{Pos: 30 * SegmentLength, X: 0.1, Speed: MaxSpeed / 2, Shield: ShieldFrames}
+	r.Step([]Input{{Use: true, Left: true}, {Accel: true}})
+	if r.Karts[0].Bullet == 0 {
+		t.Fatalf("bullet not started")
+	}
+	for i := 0; i < 90; i++ {
+		r.Step([]Input{{Left: true}, {Accel: true}})
+	}
+	k := &r.Karts[0]
+	if k.X < -0.05 || k.X > 0.05 || k.Speed < MaxSpeed*1.4 {
+		t.Fatalf("bullet at x %v speed %v", k.X, k.Speed)
+	}
+	if r.Karts[1].Spin == 0 {
+		t.Fatalf("the kart in the way did not spin")
+	}
+	if len(r.ConeHits) == 0 && r.Cones[0].X == 0.3 {
+		t.Fatalf("the cone in its sweep was not knocked")
+	}
+	r.strike(0, ItemOil)
+	if k.Spin != 0 {
+		t.Fatalf("the bullet was struck")
+	}
+}

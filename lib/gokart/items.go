@@ -18,6 +18,7 @@ const (
 	ItemSteal
 	ItemFakeBox
 	ItemCoin
+	ItemBullet
 	ItemTripleBoost
 	ItemTripleOil
 	ItemTripleMissile
@@ -51,6 +52,10 @@ const (
 	ShieldBlink  = 120             // its last frames, blinking
 	MissileWidth = 0.4             // |dX| for a missile to hit
 	UseCooldown  = 12              // frames after a use before the next one
+	BulletFrames = 600             // frames of the gopher rocket
+	BulletSpeed  = 1.5             // its speed, times the top speed
+	BulletWidth  = 0.5             // lateral units it sweeps
+	BulletTurn   = 3.0             // lateral units per second it moves to the middle
 	MaxCoins     = 10              // coins a kart can carry
 	CoinSpeed    = 0.01            // top speed gained per coin
 	CoinBurst    = 30              // frames of boost a coin gives on pickup
@@ -174,9 +179,9 @@ var (
 	}
 	lastWeights = [itemKinds]float32{
 		ItemBoost: 15, ItemMissile: 15, ItemShield: 3, ItemLightning: 12, ItemStar: 12,
-		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemFakeBox: 2, ItemCoin: 0, ItemTripleBoost: 10, ItemTripleMissile: 6,
+		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemFakeBox: 2, ItemCoin: 0, ItemBullet: 10, ItemTripleBoost: 10, ItemTripleMissile: 6,
 	}
-	lastOnly = [itemKinds]bool{ItemLightning: true, ItemTripleMissile: true}
+	lastOnly = [itemKinds]bool{ItemLightning: true, ItemTripleMissile: true, ItemBullet: true}
 )
 
 // roll picks an item for kart i by its position.
@@ -234,7 +239,7 @@ func (r *Race) items(prev []float32, inputs []Input) {
 			if k.Rolling == 0 {
 				k.Cooldown = UseCooldown // the press that hurried the roll must not fire
 			}
-		} else if use && k.Item != ItemNone && k.Spin == 0 && k.Cooldown == 0 && !r.Finished(i) {
+		} else if use && k.Item != ItemNone && k.Spin == 0 && k.Cooldown == 0 && k.Bullet == 0 && !r.Finished(i) {
 			r.use(i)
 			k.Cooldown = UseCooldown
 		}
@@ -375,6 +380,9 @@ func (r *Race) use(i int) {
 	case ItemStar:
 		k.Star = StarFrames
 		k.Spin = 0
+	case ItemBullet:
+		k.Bullet = BulletFrames
+		k.Spin = 0
 	case ItemLightning:
 		for j := range r.Karts {
 			if j != i && r.strike(j, ItemLightning) {
@@ -434,7 +442,7 @@ func (r *Race) stealTarget(i int) int {
 // it, else it spins. It reports whether the kart was affected.
 func (r *Race) strike(i, item int) bool {
 	k := &r.Karts[i]
-	if k.Star > 0 {
+	if k.Star > 0 || k.Bullet > 0 {
 		return false
 	}
 	if k.Shielded() {
@@ -526,7 +534,11 @@ func (r *Race) cones(prev []float32) {
 		for i := range r.Karts {
 			k := &r.Karts[i]
 			dx := cone.X - k.X
-			if dx < ConeReach && dx > -ConeReach && r.passed(prev[i]+KartLength/2, k.Speed*Step, cone.Pos) {
+			reach := float32(ConeReach)
+			if k.Bullet > 0 {
+				reach = BulletWidth
+			}
+			if dx < reach && dx > -reach && r.passed(prev[i]+KartLength/2, k.Speed*Step, cone.Pos) {
 				side := float32(1)
 				if dx < -0.02 || (dx <= 0.02 && r.rng.IntN(2) == 0) {
 					side = -1
@@ -534,7 +546,7 @@ func (r *Race) cones(prev []float32) {
 				pct := k.Speed / MaxSpeed
 				cone.Pos = t.Wrap(cone.Pos + ConeHop*(0.2+0.8*pct))
 				cone.X += side * (ConeAsideMin + (ConeAsideMax-ConeAsideMin)*pct)
-				if k.Boost == 0 && k.Star == 0 {
+				if k.Boost == 0 && k.Star == 0 && k.Bullet == 0 {
 					k.Speed *= ConeSlow
 				}
 				r.ConeHits = append(r.ConeHits, ConeHit{Kart: i, Cone: c})
@@ -566,7 +578,7 @@ func (r *Race) obstacles(prev []float32) {
 					if prop.Knock {
 						prop.Down = r.Tick + PropDown
 					}
-					if k.Boost == 0 && k.Star == 0 {
+					if k.Boost == 0 && k.Star == 0 && k.Bullet == 0 {
 						k.Speed *= prop.Solid
 					}
 					r.PropHits = append(r.PropHits, PropHit{Kart: i, Seg: seg, Prop: p})

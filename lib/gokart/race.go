@@ -109,8 +109,9 @@ func (r *Race) collide() {
 				if rear == b {
 					ri, fi = j, i
 				}
-				if rear.Star > 0 {
-					// A star kart plows through: the one hit spins.
+				if rear.Star > 0 || rear.Bullet > 0 {
+					// A star kart or the gopher rocket plows through: the
+					// one hit spins.
 					r.strike(fi, ItemStar)
 				} else {
 					front.Speed += (rear.Speed - front.Speed) * BumpGive
@@ -120,10 +121,10 @@ func (r *Race) collide() {
 					rear.Speed = front.Speed * BumpSlow
 				}
 				r.Bumps = append(r.Bumps, Bump{Rear: ri, Front: fi})
-				if a.Shielded() && b.Star == 0 {
+				if a.Shielded() && b.Star == 0 && b.Bullet == 0 {
 					r.pop(i)
 				}
-				if b.Shielded() && a.Star == 0 {
+				if b.Shielded() && a.Star == 0 && a.Bullet == 0 {
 					r.pop(j)
 				}
 			}
