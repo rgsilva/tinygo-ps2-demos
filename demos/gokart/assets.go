@@ -106,7 +106,7 @@ const (
 	bannerCols  = 3
 	bannerRows  = 2
 	itemCell    = 64 // items sheet (HUD icons, the shield): see itemCells
-	itemCells   = 12
+	itemCells   = 13
 	roadCell    = 128 // road items sheet: see roadBox..
 	roadCells   = 6
 	explCell    = 128 // explosion sheet: flash, fireball, smoke
@@ -128,6 +128,7 @@ const (
 	cellInk
 	cellGhost
 	cellFakeBox
+	cellCoin
 )
 
 // Cells of the road items sheet.
@@ -153,4 +154,5 @@ var itemIcons = [...]int{
 	gokart.ItemInk:         cellInk,
 	gokart.ItemSteal:       cellGhost,
 	gokart.ItemFakeBox:     cellFakeBox,
+	gokart.ItemCoin:        cellCoin,
 }

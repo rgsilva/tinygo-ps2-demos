@@ -982,7 +982,7 @@ func rollCell(item, rolling int) int {
 			left++
 		}
 	}
-	kinds := gokart.ItemFakeBox // the single items, 1..kinds
+	kinds := gokart.ItemCoin // the single items, 1..kinds
 	return itemIcons[(item-1+left)%kinds+1]
 }
 
@@ -1207,4 +1207,18 @@ func (r *renderer) drawGhost(frame int) {
 	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x70, 0)
 	gskit.PrimSpriteTexture3D(r.gs, r.items, x-size, y-size*r.sy, 5, cellGhost*itemCell, 0,
 		x+size, y+size*r.sy, 5, (cellGhost+1)*itemCell, itemCell, c)
+}
+
+// drawCoins shows the coin count under the position, with the coin
+// icon; the count pops for a moment after a pickup.
+func (r *renderer) drawCoins(coins int, since int, frame int) {
+	size := float32(20)
+	x, y := float32(12), 56*r.sy
+	if age := frame - since; since >= 0 && age < 12 {
+		size += 6 * float32(12-age) / 12
+	}
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	u := float32(cellCoin * itemCell)
+	gskit.PrimSpriteTexture3D(r.gs, r.items, x, y, 4, u, 0, x+size, y+size*r.sy, 4, u+itemCell, itemCell, white)
+	hudText(r, x+size+4, y+2*r.sy, 2, fmt.Sprintf("%d", coins))
 }

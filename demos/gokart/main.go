@@ -149,6 +149,7 @@ type game struct {
 	finished  int // raceFrame the hero finished at
 	autoSince int // raceFrame the autopilot last took over at
 	heldItem  int // the hero's item last frame
+	coinAt    int // frame of the hero's last coin
 	heldUses  int
 	auto      bool
 	held      libpad.ReadResult
@@ -163,7 +164,7 @@ func (g *game) restart() {
 	g.track = courses[g.course].build()
 	g.r.setTheme(courses[g.course].theme)
 	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.frame))
-	g.finished, g.autoSince = 0, 0
+	g.finished, g.autoSince, g.coinAt = 0, 0, -1
 	for i := range g.race.Karts {
 		g.race.Karts[i].Color = i + 1 // the bots take the colors after the player's
 	}
@@ -291,6 +292,12 @@ func (g *game) step() {
 			debug.Serialf("item %d\n", k.Item)
 		}
 	}
+	for _, i := range g.race.CoinPickups {
+		if i == g.hero {
+			g.coinAt = g.frame
+			debug.Serialf("coin %d\n", k.Coins)
+		}
+	}
 	for b := range g.race.Boxes {
 		box := &g.race.Boxes[b]
 		if box.Respawn != g.race.Tick-1+gokart.BoxRespawn {
@@ -342,6 +349,7 @@ func (g *game) draw() {
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
 	r.drawItemSlots(k, g.frame)
+	r.drawCoins(k.Coins, g.coinAt, g.frame)
 	r.drawInk(k.Inked, g.frame)
 	r.drawFlash(g.frame)
 

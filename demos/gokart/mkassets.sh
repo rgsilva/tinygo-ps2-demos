@@ -10,7 +10,7 @@ for c in red green yellow orange pink; do
 	$mk --frames 3 --cell 128x128 "$src/kart-$c.png" "$out/kart_$c.16.png"
 	$mk --frames 3 --cell 160x160 "$src/kart-$c.png" "$out/hero_$c.png"
 done
-icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox"
+icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox coin"
 for i in $icons; do
 	$mk --cell 64x64 --align center "$src/item-$i.png" "$tmp/$i.png"
 done
