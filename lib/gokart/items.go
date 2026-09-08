@@ -204,7 +204,13 @@ func (r *Race) items(prev []float32, inputs []Input) {
 		} else if use && k.Item != ItemNone && k.Spin == 0 && !r.Finished(i) {
 			r.use(i)
 		}
-		if k.Item == ItemNone {
+		if k.ReserveRolling > 0 {
+			k.ReserveRolling--
+		}
+		if k.Item == ItemNone && k.Reserve != ItemNone && k.ReserveRolling == 0 {
+			k.Item, k.Uses, k.Reserve, k.ReserveUses = k.Reserve, k.ReserveUses, ItemNone, 0
+		}
+		if k.Item == ItemNone || k.Reserve == ItemNone {
 			for b := range r.Boxes {
 				box := &r.Boxes[b]
 				if box.Respawn > r.Tick {
@@ -213,8 +219,11 @@ func (r *Race) items(prev []float32, inputs []Input) {
 				dx := k.X - box.X
 				if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, float32(box.Seg)*SegmentLength) {
 					rolled := r.roll(i)
-					k.Item, k.Uses = base(rolled), Uses(rolled)
-					k.Rolling = RollFrames
+					if k.Item == ItemNone {
+						k.Item, k.Uses, k.Rolling = base(rolled), Uses(rolled), RollFrames
+					} else {
+						k.Reserve, k.ReserveUses, k.ReserveRolling = base(rolled), Uses(rolled), RollFrames
+					}
 					box.Respawn = r.Tick + BoxRespawn
 					r.Pickups = append(r.Pickups, i)
 					break

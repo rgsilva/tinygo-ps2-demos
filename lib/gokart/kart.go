@@ -33,22 +33,25 @@ type Input struct {
 
 // Kart is one racer's state.
 type Kart struct {
-	Pos     float32 // distance along the track, 0 <= Pos < Length
-	X       float32 // lateral offset in road half-widths, 0 is the center
-	Speed   float32 // world units per second
-	Steer   float32 // -1 (left) .. 1 (right), ramped from the input
-	Lap     int     // completed laps
-	Color   int     // kart sheet
-	Item    int     // held item (Item*)
-	Uses    int     // uses left of the held item
-	Rolling int     // frames left of the item roll after a pickup
-	Held    int     // frames the item has been held
-	Boost   int     // frames of boost left
-	Spin    int     // frames of spin-out left
-	Star    int     // frames of star power left
-	Slow    int     // frames of reduced top speed left
-	Inked   int     // frames of ink on the screen left
-	Shield  int     // frames of shield left
+	Pos            float32 // distance along the track, 0 <= Pos < Length
+	X              float32 // lateral offset in road half-widths, 0 is the center
+	Speed          float32 // world units per second
+	Steer          float32 // -1 (left) .. 1 (right), ramped from the input
+	Lap            int     // completed laps
+	Color          int     // kart sheet
+	Item           int     // held item (Item*)
+	Uses           int     // uses left of the held item
+	Rolling        int     // frames left of the item roll after a pickup
+	Reserve        int     // the second item, moved up when the first is used up
+	ReserveUses    int
+	ReserveRolling int
+	Held           int // frames the item has been held
+	Boost          int // frames of boost left
+	Spin           int // frames of spin-out left
+	Star           int // frames of star power left
+	Slow           int // frames of reduced top speed left
+	Inked          int // frames of ink on the screen left
+	Shield         int // frames of shield left
 }
 
 // Shielded reports whether the kart has its shield up.

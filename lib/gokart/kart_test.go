@@ -551,3 +551,28 @@ func TestFakeBoxSpinsButKeepsTheItem(t *testing.T) {
 		t.Fatalf("spin %d item %d fakes %d", r.Karts[1].Spin, r.Karts[1].Item, len(r.Fakes))
 	}
 }
+
+func TestReserveItem(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(50)
+	tr.AddBox(10, 0)
+	tr.AddBox(20, 0)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 9*SegmentLength + 100, Speed: MaxSpeed}
+	for i := 0; i < 15; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	k := &r.Karts[0]
+	if k.Item == ItemNone || k.Reserve == ItemNone {
+		t.Fatalf("after two boxes: item %d reserve %d", k.Item, k.Reserve)
+	}
+	first, second := k.Item, k.Reserve
+	for k.Rolling > 0 || k.ReserveRolling > 0 {
+		r.Step([]Input{{}})
+	}
+	k.Uses = 1
+	r.Step([]Input{{Use: true}})
+	if k.Item != second || k.Reserve != ItemNone {
+		t.Fatalf("after using %d: item %d reserve %d", first, k.Item, k.Reserve)
+	}
+}
