@@ -362,6 +362,15 @@ func TestTripleMissileHasThreeUses(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		r.Step([]Input{{Use: true}})
 	}
+	if len(r.Missiles) != 1 {
+		t.Fatalf("presses during the cooldown fired: %d missiles", len(r.Missiles))
+	}
+	for i := 0; i < 2; i++ {
+		for j := 0; j < UseCooldown; j++ {
+			r.Step(nil)
+		}
+		r.Step([]Input{{Use: true}})
+	}
 	if len(r.Missiles) != 3 || r.Karts[0].Item != ItemNone {
 		t.Fatalf("missiles %d, item %d", len(r.Missiles), r.Karts[0].Item)
 	}

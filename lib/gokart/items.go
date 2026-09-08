@@ -49,6 +49,7 @@ const (
 	ShieldFrames = 600 // frames a shield lasts
 	ShieldBlink  = 120 // its last frames, blinking
 	MissileWidth = 0.4 // |dX| for a missile to hit
+	UseCooldown  = 12  // frames after a use before the next one
 )
 
 // A BoxSpot is where an item box sits on the track.
@@ -201,8 +202,12 @@ func (r *Race) items(prev []float32, inputs []Input) {
 			if use && k.Rolling > RollHurry {
 				k.Rolling = RollHurry
 			}
-		} else if use && k.Item != ItemNone && k.Spin == 0 && !r.Finished(i) {
+		} else if use && k.Item != ItemNone && k.Spin == 0 && k.Cooldown == 0 && !r.Finished(i) {
 			r.use(i)
+			k.Cooldown = UseCooldown
+		}
+		if k.Cooldown > 0 {
+			k.Cooldown--
 		}
 		if k.ReserveRolling > 0 {
 			k.ReserveRolling--
