@@ -44,10 +44,23 @@ type course struct {
 
 var courses = [...]course{{"SUNNY LOOP", buildTrack, &themeForest}, {"HILL CLIMB", buildTrack2, &themeDesert}}
 
+// flora is how the trees of a course are scattered: the gap between them
+// in segments, and their size range relative to the sprite.
+type flora struct {
+	gap, gapVar int
+	minScale    float32
+	maxScale    float32
+}
+
+var (
+	floraForest = flora{6, 6, 1, 1}
+	floraDesert = flora{14, 20, 0.4, 0.75}
+)
+
 // scatter puts trees, rocks and billboards along t (no trees in front of
 // the billboards), item boxes in loose groups at the box segments, and
 // the finish gantry over segment 0.
-func scatter(t *gokart.Track, r *rand.Rand, boxes []int) {
+func scatter(t *gokart.Track, r *rand.Rand, boxes []int, f flora) {
 	n := len(t.Segments)
 	t.AddProp(0, kindFinish, 0)
 	boards := map[int]bool{}
@@ -61,9 +74,9 @@ func scatter(t *gokart.Track, r *rand.Rand, boxes []int) {
 		if x < 0 && boards[i] {
 			return
 		}
-		t.AddProp(i, kind, x)
+		t.AddPropScaled(i, kind, x, f.minScale+r.Float32()*(f.maxScale-f.minScale))
 	}
-	for i := 10; i < n; i += 6 + r.IntN(6) {
+	for i := 10; i < n; i += f.gap + r.IntN(f.gapVar) {
 		kind := kindPine
 		if r.IntN(3) == 0 {
 			kind = kindTree
@@ -118,7 +131,7 @@ func buildTrack() *gokart.Track {
 	t.Curve(40, 40, 40, 2)
 	t.Straight(80)
 
-	scatter(t, rand.New(rand.NewPCG(7, 11)), []int{60, 330, 640, 900, 1210})
+	scatter(t, rand.New(rand.NewPCG(7, 11)), []int{60, 330, 640, 900, 1210}, floraForest)
 	return t
 }
 
@@ -145,6 +158,6 @@ func buildTrack2() *gokart.Track {
 	t.Section(30, 40, 30, -4, 0)
 	t.Straight(60)
 	closeRoad(t, 30, 50, 0.05, 1.05)
-	scatter(t, rand.New(rand.NewPCG(19, 23)), []int{100, 400, 700, 950, 1150})
+	scatter(t, rand.New(rand.NewPCG(19, 23)), []int{100, 400, 700, 950, 1150}, floraDesert)
 	return t
 }

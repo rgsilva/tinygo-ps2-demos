@@ -378,6 +378,9 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			d := &spriteDefs[p.Kind]
 			sx := sv.ax + sv.aw*p.X
 			sw := sv.aw * d.worldW
+			if p.Scale > 0 {
+				sw *= p.Scale
+			}
 			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, sv.ay, sw, sw*d.h/d.w*r.sy, r.fade[n])
 			r.clipLast(sv.clip)
 		}
