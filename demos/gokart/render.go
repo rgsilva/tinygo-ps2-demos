@@ -62,7 +62,9 @@ type renderer struct {
 	playerZ float32 // distance from the camera to the player's kart
 
 	theme     *theme
-	vramMark  uint32 // VRAM after the shared textures; a course's come after
+	baseMark  uint32             // VRAM after the base set (font, discs)
+	vramMark  uint32             // VRAM after the race set; a course's come after
+	raceSet   []*gskit.GSTexture // the textures every race needs, uploaded by loadRace
 	karts     [5]*gskit.GSTexture
 	hero      *gskit.GSTexture // the player's color at heroCell
 	scenery   *gskit.GSTexture
@@ -241,6 +243,19 @@ func newRenderer(gs gskit.GSGlobal) *renderer {
 	}
 	r.sprites = make([]sprite, 0, 256)
 	return r
+}
+
+// loadRace puts the race set in VRAM after the base set (over whatever
+// the title screens had there); the course's textures follow.
+func (r *renderer) loadRace() {
+	gskit.VRAMRelease(r.gs, r.baseMark)
+	for _, tex := range r.raceSet {
+		if err := tex.Reupload(r.gs); err != nil {
+			panic(err)
+		}
+	}
+	r.vramMark = gskit.VRAMMark(r.gs)
+	r.theme = nil
 }
 
 // setTheme switches the look: the course's textures replace the previous

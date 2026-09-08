@@ -27,10 +27,10 @@ const (
 const (
 	fadeFrames   = 20  // frames of the black fade between screens
 	attractAfter = 900 // idle frames on the splash before a demo race
-	titleW       = 448 // the cover and menu scene sheets
-	titleH       = 320
-	logoW        = 384
-	logoH        = 128
+	titleW       = 640 // the cover and menu scene sheets, 1:1 on screen
+	titleH       = 448
+	logoW        = 512
+	logoH        = 192
 )
 
 var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "ONLINE", "COURSE"}
@@ -46,11 +46,11 @@ type title struct {
 	shown              int // frame the screen was entered
 }
 
-// loadTitle puts a title screen's textures in VRAM in place of a course's
-// (or the other screen's).
+// loadTitle puts a title screen's textures in VRAM in place of the race
+// set (or the other screen's).
 func (r *renderer) loadTitle(t *title, mode int) {
-	gskit.VRAMRelease(r.gs, r.vramMark)
-	r.theme = nil // the next setTheme uploads its course again
+	gskit.VRAMRelease(r.gs, r.baseMark)
+	r.theme = nil // the next race uploads its set again
 	picture := t.cover
 	if mode == modeMenu {
 		picture = t.scene
@@ -139,6 +139,7 @@ func (g *game) enter(mode int) {
 		}
 		debug.Serialf("screen %d\n", mode)
 	case modeRace:
+		g.r.loadRace()
 		g.restart()
 	}
 }

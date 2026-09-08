@@ -71,9 +71,19 @@ func main() {
 	gskit.SetPrimAlpha(gs, gskit.GS_BLEND_SOURCE_ALPHA, false)
 
 	r := newRenderer(gs)
+	// The base set stays in VRAM: the effect discs and the font. The race
+	// set (karts, items, ...) is uploaded when a race starts, the title
+	// screens use its space meanwhile (see loadRace and loadTitle).
+	must(r.puffTex.Upload(gs, r.puffData))
+	must(r.ringTex.Upload(gs, r.ringData))
+	r.font = gskit.InitFontFromMemory(fonts.Pixel)
+	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
+	must(gskit.FontUpload(gs, r.font))
+	r.baseMark = gskit.VRAMMark(gs)
 	load := func(w, h, psm int, data []byte) *gskit.GSTexture {
 		t := gskit.NewTexture(w, h, psm, gskit.GS_FILTER_LINEAR)
-		must(t.Upload(gs, data))
+		t.SetData(data)
+		r.raceSet = append(r.raceSet, t)
 		return t
 	}
 	ct16 := gskit.GS_PSM_CT16
@@ -97,12 +107,6 @@ func main() {
 	r.explosion = load(explCells*explCell, explCell, ct16, texExplosion)
 	r.ink = load(inkSize, inkSize, ct16, texInk)
 	r.bullet = load(bulletCell, bulletCell, gskit.GS_PSM_CT32, texBullet)
-	must(r.puffTex.Upload(gs, r.puffData))
-	must(r.ringTex.Upload(gs, r.ringData))
-	r.font = gskit.InitFontFromMemory(fonts.Pixel)
-	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
-	must(gskit.FontUpload(gs, r.font))
-	r.vramMark = gskit.VRAMMark(gs)
 	themeForest.backdrop.SetData(texBackdrop)
 	themeForest.scenery.SetData(texScenery)
 	themeDesert.backdrop.SetData(texBackdropDesert)
@@ -111,8 +115,8 @@ func main() {
 	g := &game{r: r, pad: pad, hero: bots, heroColor: heroColor}
 	g.msg.start, g.lampsPos.start = -1, -1
 	g.title = title{fadeAt: -1}
-	g.title.cover = gskit.NewTexture(titleW, titleH, ct16, gskit.GS_FILTER_LINEAR)
-	g.title.scene = gskit.NewTexture(titleW, titleH, ct16, gskit.GS_FILTER_LINEAR)
+	g.title.cover = gskit.NewTexture(titleW, titleH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	g.title.scene = gskit.NewTexture(titleW, titleH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
 	g.title.logo = gskit.NewTexture(logoW, logoH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
 	g.title.cover.SetData(texCover)
 	g.title.scene.SetData(texMenu)

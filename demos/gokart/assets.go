@@ -80,10 +80,10 @@ var (
 	//go:embed assets/bullet.raw
 	texBullet []byte
 	//go:align 16
-	//go:embed assets/cover.16.raw
+	//go:embed assets/cover.raw
 	texCover []byte
 	//go:align 16
-	//go:embed assets/menubg.16.raw
+	//go:embed assets/menubg.raw
 	texMenu []byte
 	//go:align 16
 	//go:embed assets/logo.raw
