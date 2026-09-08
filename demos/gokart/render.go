@@ -70,12 +70,21 @@ type renderer struct {
 	puffTex   *gskit.GSTexture
 	puffData  []byte
 	booms     []boomFX
+	trails    []trailFX
 	flashAt   int  // frame of the last lightning flash; -1 for none
 	flashHero bool // the flash is on the hero (full) or in the distance
 	launchAt  int  // frame of the rear missile launch; -1 for none
 	ghostAt   int  // frame of the steal effect; -1 for none
 	ghostGain bool // the hero stole (else was robbed)
 }
+
+// A trailFX is a smoke puff left on the track by a missile.
+type trailFX struct {
+	pos, x float32
+	start  int
+}
+
+const trailFrames = 20
 
 // A boomFX is an explosion playing at a track position.
 type boomFX struct {
@@ -382,7 +391,14 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			continue
 		}
 		w := hw * missileWorldW
-		r.addSprite(t.Wrap(m.Pos-camZ), r.road, roadMissile*roadCell, 0, roadCell, roadCell, m.Dir < 0, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n])
+		cell := roadMissileBack
+		if m.Dir < 0 {
+			cell = roadMissileFront
+		}
+		r.addSprite(t.Wrap(m.Pos-camZ), r.road, float32(cell*roadCell), 0, roadCell, roadCell, false, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n])
+		if frame%2 == 0 {
+			r.trail(m.Pos-m.Dir*80, m.X, frame)
+		}
 	}
 	for i := range race.Oils {
 		o := &race.Oils[i]
@@ -393,6 +409,19 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		w := hw * oilWorldW
 		r.addSprite(t.Wrap(o.Pos-camZ), r.road, roadOil*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n])
 	}
+	for i := range race.Fakes {
+		f := &race.Fakes[i]
+		sx, sy, hw, n, ok := r.roadPoint(f.Pos, f.X, camZ, camX, t)
+		if !ok {
+			continue
+		}
+		spin := float32(math.Abs(math.Cos(float64(frame+i*7) * 0.08)))
+		w := hw * boxWorldW
+		bob := hw * 0.03 * float32(math.Sin(float64(frame+i*5)*0.1))
+		r.addSprite(t.Wrap(f.Pos-camZ), r.road, roadFakeBox*roadCell, 0, roadCell, roadCell, false,
+			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
+	}
+	r.addTrails(race, camZ, camX, frame)
 	for i := range race.Bombs {
 		b := &race.Bombs[i]
 		sx, sy, hw, n, ok := r.roadPoint(b.Pos, b.X, camZ, camX, t)
@@ -758,7 +787,7 @@ func rollCell(item, rolling int) int {
 			left++
 		}
 	}
-	kinds := gokart.ItemSteal // the single items, 1..kinds
+	kinds := gokart.ItemFakeBox // the single items, 1..kinds
 	return itemIcons[(item-1+left)%kinds+1]
 }
 
@@ -784,6 +813,35 @@ func (r *renderer) drawItemSlot(item, uses, rolling int, frame int) {
 	if rolling == 0 && uses > 1 {
 		hudText(r, x+size-14, y+(size-12)*r.sy, 1, fmt.Sprintf("X%d", uses))
 	}
+}
+
+// trail leaves a smoke puff at a track position.
+func (r *renderer) trail(pos, x float32, frame int) {
+	if len(r.trails) < 96 {
+		r.trails = append(r.trails, trailFX{pos: pos, x: x, start: frame})
+	}
+}
+
+// addTrails queues the missile smoke: puffs that grow and fade in place.
+func (r *renderer) addTrails(race *gokart.Race, camZ, camX float32, frame int) {
+	live := r.trails[:0]
+	for _, tr := range r.trails {
+		age := frame - tr.start
+		if age >= trailFrames {
+			continue
+		}
+		live = append(live, tr)
+		sx, sy, hw, n, ok := r.roadPoint(tr.pos, tr.x, camZ, camX, race.Track)
+		if !ok {
+			continue
+		}
+		p := float32(age) / trailFrames
+		w := hw * 0.12 * (0.5 + p)
+		r.addSprite(race.Track.Wrap(tr.pos-camZ), r.puffTex, 0, 0, puffSize, puffSize, false,
+			sx, sy-hw*0.06*r.sy+w*r.sy/2, w, w*r.sy, r.fade[n]*0.7*(1-p))
+		r.tintLast([3]uint8{0x60, 0x60, 0x60})
+	}
+	r.trails = live
 }
 
 // explode starts an explosion at a track position.
@@ -888,8 +946,8 @@ func (r *renderer) drawLaunch(frame int) {
 	x := at.x + at.w*0.1
 	y := at.y - at.w*0.12*r.sy + p*p*r.h*0.6
 	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
-	gskit.PrimSpriteTexture3D(r.gs, r.road, x+w/2, y-w*r.sy/2, 3, roadMissile*roadCell, 0,
-		x-w/2, y+w*r.sy/2, 3, (roadMissile+1)*roadCell, roadCell, c)
+	gskit.PrimSpriteTexture3D(r.gs, r.road, x-w/2, y-w*r.sy/2, 3, roadMissileFront*roadCell, 0,
+		x+w/2, y+w*r.sy/2, 3, (roadMissileFront+1)*roadCell, roadCell, c)
 }
 
 // ghost starts the steal effect: the ghost rising from the hero to the

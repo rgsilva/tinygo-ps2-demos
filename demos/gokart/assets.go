@@ -98,8 +98,8 @@ const (
 	bannerRows  = 2
 	itemCell    = 64 // items sheet (HUD icons, the shield): see itemCells
 	itemCells   = 12
-	roadCell    = 128 // road items sheet: box, missile, oil, bomb, fake box
-	roadCells   = 5
+	roadCell    = 128 // road items sheet: see roadBox..
+	roadCells   = 6
 	explCell    = 128 // explosion sheet: flash, fireball, smoke
 	explCells   = 3
 	inkSize     = 256
@@ -123,11 +123,12 @@ const (
 
 // Cells of the road items sheet.
 const (
-	roadBox = iota
-	roadMissile
+	roadBox         = iota
+	roadMissileBack // flying away
 	roadOil
 	roadBomb
 	roadFakeBox
+	roadMissileFront // coming at the camera
 )
 
 // itemCell is the icon of each item kind.
@@ -142,4 +143,5 @@ var itemIcons = [...]int{
 	gokart.ItemBomb:        cellBomb,
 	gokart.ItemInk:         cellInk,
 	gokart.ItemSteal:       cellGhost,
+	gokart.ItemFakeBox:     cellFakeBox,
 }

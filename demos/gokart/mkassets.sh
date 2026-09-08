@@ -15,10 +15,10 @@ for i in $icons; do
 	$mk --cell 64x64 --align center "$src/item-$i.png" "$tmp/$i.png"
 done
 $mk --pack "$out/items.png" $(for i in $icons; do echo "$tmp/$i.png"; done)
-for i in question rocket oil bomb fakebox; do
+for i in question rocket-back oil bomb fakebox rocket-front; do
 	$mk --cell 128x128 --align center "$src/item-$i.png" "$tmp/big-$i.png"
 done
-$mk --pack "$out/road_items.16.png" "$tmp/big-question.png" "$tmp/big-rocket.png" "$tmp/big-oil.png" "$tmp/big-bomb.png" "$tmp/big-fakebox.png"
+$mk --pack "$out/road_items.16.png" "$tmp/big-question.png" "$tmp/big-rocket-back.png" "$tmp/big-oil.png" "$tmp/big-bomb.png" "$tmp/big-fakebox.png" "$tmp/big-rocket-front.png"
 $mk --frames 3 --cell 128x128 --align center "$src/explosion-frames.png" "$out/explosion.16.png"
 $mk --cell 256x256 --align center "$src/inksplat.png" "$out/inksplat.16.png"
 for s in pine tree rocks board; do
