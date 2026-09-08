@@ -577,8 +577,8 @@ func (r *renderer) makePuff() {
 	r.puffTex = gskit.NewTexture(puffSize, puffSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
 }
 
-// makeRing builds the item slot texture: a dark translucent disc with a
-// light rim, in integer math.
+// makeRing builds the item slot texture: a light translucent disc with a
+// white rim, in integer math.
 func (r *renderer) makeRing() {
 	buf := make([]byte, puffSize*puffSize*4+16)
 	off := (16 - int(uintptr(unsafe.Pointer(&buf[0]))%16)) % 16
@@ -593,9 +593,9 @@ func (r *renderer) makeRing() {
 			case d2 > c*c:
 				continue
 			case d2 > (c-8)*(c-8):
-				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0xf0, 0xf0, 0xf0, 0x80
+				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0xff, 0xff, 0xff, 0x80
 			default:
-				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0x10, 0x10, 0x20, 0x60
+				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0xf0, 0xf0, 0xf8, 0x48
 			}
 		}
 	}
