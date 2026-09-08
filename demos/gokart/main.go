@@ -276,6 +276,12 @@ func (g *game) step() {
 	for _, e := range g.race.Explosions {
 		g.r.explode(e.Pos, e.X, g.frame)
 	}
+	for _, h := range g.race.PropHits {
+		g.r.spark(h.Kart, g.frame)
+		if h.Kart == g.hero {
+			debug.Serialf("knocked prop\n")
+		}
+	}
 	for _, i := range g.race.Pickups {
 		if i == g.hero {
 			debug.Serialf("item %d\n", k.Item)

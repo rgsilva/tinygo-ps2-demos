@@ -375,6 +375,9 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			continue
 		}
 		for _, p := range segs[idx].Props {
+			if p.Down > race.Tick {
+				continue
+			}
 			d := &spriteDefs[p.Kind]
 			sx := sv.ax + sv.aw*p.X
 			sw := sv.aw * d.worldW
@@ -540,6 +543,18 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		sx, sy, hw, n, ok := r.roadPoint(b.Pos, b.X, camZ, camX, t)
 		if !ok {
 			continue
+		}
+		// The blast area pulses red on the road under the bomb.
+		_, yFar, _, _, okFar := r.roadPoint(b.Pos+gokart.BombBlast, b.X, camZ, camX, t)
+		_, yNear, _, _, okNear := r.roadPoint(b.Pos-gokart.BombBlast, b.X, camZ, camX, t)
+		if !okNear {
+			yNear = r.h
+		}
+		if okFar {
+			pulse := 0.5 + 0.5*float32(math.Sin(float64(frame)*0.25))
+			r.addSprite(t.Wrap(b.Pos-camZ)+1, r.puffTex, 0, 0, puffSize, puffSize, false,
+				sx, yNear, hw*2.4, yNear-yFar, r.fade[n]*(0.55+0.45*pulse))
+			r.tintLast([3]uint8{0xff, 0x20, 0x20})
 		}
 		// The bomb swells and reddens as the fuse burns, blinking at the end.
 		burn := 1 - float32(b.Fuse)/gokart.BombFuse
