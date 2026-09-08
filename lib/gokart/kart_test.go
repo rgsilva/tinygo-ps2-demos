@@ -668,7 +668,7 @@ func TestConeIsKnockedAside(t *testing.T) {
 		t.Fatalf("cone not touched")
 	}
 	c := r.Cones[0]
-	if c.X < 0.3 || c.Pos < 20*SegmentLength+ConeHop/2 {
+	if c.X < 0.1+ConeAsideMax*0.9 || c.Pos < 20*SegmentLength+ConeHop/2 {
 		t.Fatalf("cone not knocked forward and aside: pos %v x %v", c.Pos, c.X)
 	}
 	if r.Karts[0].Speed >= MaxSpeed {

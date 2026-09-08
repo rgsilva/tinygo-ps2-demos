@@ -46,17 +46,18 @@ const (
 	BombBlast    = 2.5 * SegmentLength // karts this close are hit
 	InkFrames    = 240                 // frames the ink covers the screen
 	StealRange   = 60 * SegmentLength
-	ShieldFrames = 600           // frames a shield lasts
-	ShieldBlink  = 120           // its last frames, blinking
-	MissileWidth = 0.4           // |dX| for a missile to hit
-	UseCooldown  = 12            // frames after a use before the next one
-	PropReach    = 0.2           // |dX| to drive into an obstacle
-	PropDown     = 900           // frames a knocked obstacle stays away
-	ConeReach    = KartWidth / 2 // |dX| for a kart's bumper to touch a cone
-	ConeHop      = KartLength    // how far forward a touched cone is knocked
-	ConeAside    = 0.4           // lateral units a touched cone is knocked out of the way
-	ConeSlow     = 0.92          // speed kept by a kart touching a cone
-	ConeSpeed    = 0.8           // top speed while pushing a cone
+	ShieldFrames = 600             // frames a shield lasts
+	ShieldBlink  = 120             // its last frames, blinking
+	MissileWidth = 0.4             // |dX| for a missile to hit
+	UseCooldown  = 12              // frames after a use before the next one
+	PropReach    = 0.2             // |dX| to drive into an obstacle
+	PropDown     = 900             // frames a knocked obstacle stays away
+	ConeReach    = KartWidth / 2   // |dX| for a kart's bumper to touch a cone
+	ConeHop      = KartLength      // how far forward a touched cone is knocked at full speed
+	ConeAsideMin = KartWidth * 0.1 // how far aside it goes when touched slowly ...
+	ConeAsideMax = KartWidth * 0.5 // ... and at full speed
+	ConeSlow     = 0.92            // speed kept by a kart touching a cone
+	ConeSpeed    = 0.8             // top speed while pushing a cone
 )
 
 // A Cone sits on the road; a kart touching it knocks it forward and out
@@ -496,9 +497,9 @@ func (r *Race) pop(i int) {
 	r.Hits = append(r.Hits, Hit{Kart: i, Item: ItemShield})
 }
 
-// cones knocks the cones the karts touch: forward, and aside to the side
-// the cone was on (a random one when dead center); the kart loses a
-// little speed.
+// cones knocks the cones the karts touch: forward and aside, further the
+// faster the kart, to the side the cone was on (a random one when dead
+// center); the kart loses a little speed.
 func (r *Race) cones(prev []float32) {
 	r.ConeHits = r.ConeHits[:0]
 	t := r.Track
@@ -512,8 +513,9 @@ func (r *Race) cones(prev []float32) {
 				if dx < -0.02 || (dx <= 0.02 && r.rng.IntN(2) == 0) {
 					side = -1
 				}
-				cone.Pos = t.Wrap(cone.Pos + ConeHop)
-				cone.X = k.X + side*ConeAside
+				pct := k.Speed / MaxSpeed
+				cone.Pos = t.Wrap(cone.Pos + ConeHop*(0.2+0.8*pct))
+				cone.X += side * (ConeAsideMin + (ConeAsideMax-ConeAsideMin)*pct)
 				if k.Boost == 0 && k.Star == 0 {
 					k.Speed *= ConeSlow
 				}
