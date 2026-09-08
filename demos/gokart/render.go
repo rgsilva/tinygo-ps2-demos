@@ -26,6 +26,7 @@ const (
 // (two alternating shades), the road and the haze the distance fades to.
 type theme struct {
 	backdrop *gskit.GSTexture
+	scenery  *gskit.GSTexture // the roadside sprites, in the scenery sheet's cell order
 	fog      [3]uint8
 	ground   [2][3]uint8
 	road     [2][3]uint8
@@ -245,12 +246,15 @@ func newRenderer(gs gskit.GSGlobal) *renderer {
 func (r *renderer) setTheme(t *theme) {
 	if r.theme != t {
 		gskit.VRAMRelease(r.gs, r.vramMark)
-		if err := t.backdrop.Reupload(r.gs); err != nil {
-			panic(err)
+		for _, tex := range []*gskit.GSTexture{t.backdrop, t.scenery} {
+			if err := tex.Reupload(r.gs); err != nil {
+				panic(err)
+			}
 		}
 	}
 	r.theme = t
 	r.backdrop = t.backdrop
+	r.scenery = t.scenery
 	for n := 0; n < drawDistance; n++ {
 		for i := 0; i < 2; i++ {
 			r.colors[n][i][0] = r.fogged(t.ground[i], n)

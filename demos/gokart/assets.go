@@ -44,6 +44,9 @@ var (
 	//go:embed assets/scenery.16.raw
 	texScenery []byte
 	//go:align 16
+	//go:embed assets/scenery_desert.16.raw
+	texSceneryDesert []byte
+	//go:align 16
 	//go:embed assets/finish.16.raw
 	texFinish []byte
 	//go:align 16

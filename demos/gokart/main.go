@@ -82,13 +82,14 @@ func main() {
 		r.karts[i] = load(kartFrames*kartCell, kartCell, ct16, sheet)
 	}
 	r.hero = load(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, heroSheets[heroColor])
-	r.scenery = load(6*sceneryCell, sceneryCell, ct16, texScenery)
 	r.dirtTex = load(inkSize, inkSize, ct16, texDirt)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	// The courses' own textures go after the shared ones and are swapped
 	// on a course change (see setTheme).
 	themeForest.backdrop = gskit.NewTexture(backdropW, backdropH, ct16, gskit.GS_FILTER_LINEAR)
 	themeDesert.backdrop = gskit.NewTexture(backdropW, backdropH, ct16, gskit.GS_FILTER_LINEAR)
+	themeForest.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
+	themeDesert.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
 	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
 	r.items = load(itemCells*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)
@@ -101,8 +102,10 @@ func main() {
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
 	r.vramMark = gskit.VRAMMark(gs)
-	must(themeForest.backdrop.Upload(gs, texBackdrop))
-	must(themeDesert.backdrop.Upload(gs, texBackdropDesert))
+	themeForest.backdrop.SetData(texBackdrop)
+	themeForest.scenery.SetData(texScenery)
+	themeDesert.backdrop.SetData(texBackdropDesert)
+	themeDesert.scenery.SetData(texSceneryDesert)
 
 	g := &game{r: r, pad: pad, auto: true, hero: bots, heroColor: heroColor}
 	g.msg.start, g.lampsPos.start = -1, -1
