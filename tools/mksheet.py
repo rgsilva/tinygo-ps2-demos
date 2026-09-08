@@ -14,7 +14,9 @@ Usage:
     --frames N       columns to cut the source into (default 1)
     --cell WxH       cell size in the sheet (default 128x128)
     --align bottom|center   where a frame sits in its cell (default bottom)
-    --opaque         no alpha: crop --crop and scale to exactly the cell
+    --opaque         no alpha: crop --crop and scale to exactly the cell;
+                     the top row is flattened to its average color (a
+                     backdrop's sky continues above it in that color)
     --crop L,T,R,B   pixels to drop from each edge before anything else
     --composite      every frame is frame 0 plus its own saturated pixels
                      (a lamp lit in different colors on one housing)
@@ -160,7 +162,11 @@ def sheet(src, dst, frames, cw, ch, align, opaque, cropbox, comp=False, squash=1
         l, t, r, b = cropbox
         w, h, px = crop(w, h, px, l, t, w - r, h - b)
     if opaque:
-        write(dst, cw, ch, scale(w, h, px, cw, ch))
+        out = scale(w, h, px, cw, ch)
+        avg = [sum(out[x * 4 + c] for x in range(cw)) // cw for c in range(3)]
+        for x in range(cw):
+            out[x * 4:x * 4 + 3] = bytes(avg)
+        write(dst, cw, ch, out)
         return
     fw = w // frames
     boxes = []
