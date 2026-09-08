@@ -56,8 +56,11 @@ func (t *GSTexture) Upload(gs GSGlobal, data []byte) error {
 	return nil
 }
 
-// Reupload sends the texture's data again into newly allocated VRAM, after
-// a VRAMRelease.
+// SetData attaches the pixel data without uploading it (for Reupload).
+func (t *GSTexture) SetData(data []byte) { t.data = data }
+
+// Reupload sends the texture's data into newly allocated VRAM, after a
+// VRAMRelease, or for the first time after SetData.
 func (t *GSTexture) Reupload(gs GSGlobal) error {
 	t.native.Vram = 0
 	return t.Upload(gs, t.data)
