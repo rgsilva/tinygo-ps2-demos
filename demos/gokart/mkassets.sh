@@ -39,7 +39,7 @@ $mk --cell 128x128 "$src/gopher-trophy.png" "$out/trophy.png"
 $mk --cell 192x192 "$src/bullet.png" "$out/bullet.png"
 $mk --opaque --cell 448x320 "$src/cover.png" "$out/cover.16.png"
 $mk --opaque --cell 448x320 "$src/menubg.png" "$out/menubg.16.png"
-$mk --cell 384x128 --align center "$src/logo.png" "$out/logo.16.png"
+$mk --cell 384x128 --align center "$src/logo.png" "$out/logo.png"
 for b in go 2 3 4 final finish; do
 	$mk --cell 256x96 --align center "$src/lap-$b.png" "$tmp/lap-$b.png"
 done
