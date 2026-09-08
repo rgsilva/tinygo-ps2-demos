@@ -88,6 +88,9 @@ var (
 	//go:align 16
 	//go:embed assets/logo.raw
 	texLogo []byte
+	//go:align 16
+	//go:embed assets/logo_small.raw
+	texLogoSmall []byte
 )
 
 const (

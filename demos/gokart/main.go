@@ -121,6 +121,8 @@ func main() {
 	g.title.cover.SetData(texCover)
 	g.title.scene.SetData(texMenu)
 	g.title.logo.SetData(texLogo)
+	g.title.logoSmall = gskit.NewTexture(logoSmallW, logoSmallH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	g.title.logoSmall.SetData(texLogoSmall)
 	r.loadTitle(&g.title, modeSplash)
 	g.mode = modeSplash
 	debug.Printf("Game start\n")

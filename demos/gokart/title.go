@@ -31,6 +31,8 @@ const (
 	titleH       = 448
 	logoW        = 1024
 	logoH        = 384
+	logoSmallW   = 256 // the menu's logo, shrunk by the tool
+	logoSmallH   = 96
 )
 
 var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "ONLINE", "COURSE"}
@@ -39,6 +41,7 @@ var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "ONLINE", "COURSE"}
 // area, like a course's), the cursor and the fade.
 type title struct {
 	cover, scene, logo *gskit.GSTexture
+	logoSmall          *gskit.GSTexture
 	cursor             int
 	fadeAt             int // frame a fade to black started; -1 for none
 	fadeTo             int // the mode after the fade
@@ -51,11 +54,11 @@ type title struct {
 func (r *renderer) loadTitle(t *title, mode int) {
 	gskit.VRAMRelease(r.gs, r.baseMark)
 	r.theme = nil // the next race uploads its set again
-	picture := t.cover
+	set := []*gskit.GSTexture{t.cover, t.logo}
 	if mode == modeMenu {
-		picture = t.scene
+		set = []*gskit.GSTexture{t.scene, t.logoSmall}
 	}
-	for _, tex := range []*gskit.GSTexture{picture, t.logo} {
+	for _, tex := range set {
 		if err := tex.Reupload(r.gs); err != nil {
 			panic(err)
 		}
@@ -165,9 +168,9 @@ func (g *game) drawTitle() {
 		// The scene drifts slowly: drawn a little larger and panned.
 		pan := 12 * float32(math.Sin(float64(g.frame)*0.004))
 		gskit.PrimSpriteTexture3D(r.gs, t.scene, -16+pan, -8*r.sy, 1, 0.5, 0.5, r.w+16+pan, r.h+8*r.sy, 1, titleW-0.5, titleH-0.5, white)
-		lw := float32(220)
-		lh := lw * logoH / logoW * r.sy
-		gskit.PrimSpriteTexture3D(r.gs, t.logo, 24, 12*r.sy, 2, 0.5, 0.5, 24+lw, 12*r.sy+lh, 2, logoW-0.5, logoH-0.5, white)
+		lw := float32(logoSmallW)
+		lh := lw * logoSmallH / logoSmallW * r.sy
+		gskit.PrimSpriteTexture3D(r.gs, t.logoSmall, 24, 12*r.sy, 2, 0.5, 0.5, 24+lw, 12*r.sy+lh, 2, logoSmallW-0.5, logoSmallH-0.5, white)
 		y := 110 * r.sy
 		for i := 0; i < menuEntries; i++ {
 			text := menuNames[i]
