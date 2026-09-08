@@ -215,6 +215,15 @@ func hudGold(r *renderer, x, y, scale float32, text string) {
 	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, gold, text)
 }
 
+// sinTable is a cycle of sine in 256 steps: float64 math is software on
+// the EE, too slow for hundreds of slices a frame.
+var sinTable = func() (t [256]float32) {
+	for i := range t {
+		t[i] = float32(math.Sin(float64(i) * 2 * math.Pi / 256))
+	}
+	return
+}()
+
 // Logo effects, each on its own switch.
 const (
 	logoShine  = true // a bright band sweeping across every few seconds
@@ -237,7 +246,7 @@ func (r *renderer) drawLogo(tex *gskit.GSTexture, x, y, w, h float32, frame int)
 		if !logoWave {
 			return 0
 		}
-		return 2.5 * r.sy * float32(math.Sin(float64(frame)*0.09+float64(i)*0.025))
+		return 2.5 * r.sy * sinTable[(frame*4+i)&255]
 	}
 	slice := func(i int, dx, dy float32, c uint64) {
 		u1, u2 := du*float32(i), du*float32(i+1)
