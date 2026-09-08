@@ -511,6 +511,7 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			cell = roadMissileFront
 		}
 		r.addSprite(t.Wrap(m.Pos-camZ), r.road, float32(cell*roadCell), 0, roadCell, roadCell, false, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
 		if frame%2 == 0 {
 			r.trail(m.Pos-m.Dir*80, m.X, frame)
 		}
@@ -523,6 +524,7 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		}
 		w := hw * oilWorldW
 		r.addSprite(t.Wrap(o.Pos-camZ), r.road, roadOil*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
 	}
 	for i := range race.Fakes {
 		f := &race.Fakes[i]
@@ -579,12 +581,14 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			pulse := 0.5 + 0.5*float32(math.Sin(float64(frame)*0.25))
 			r.addSprite(t.Wrap(b.Pos-camZ)+1, r.puffTex, 0, 0, puffSize, puffSize, false,
 				sx, yNear, hw*2.4, yNear-yFar, r.fade[n]*(0.55+0.45*pulse))
+			r.clipLast(r.segs[n].clip)
 			r.tintLast([3]uint8{0xff, 0x20, 0x20})
 		}
 		// The bomb swells and reddens as the fuse burns, blinking at the end.
 		burn := 1 - float32(b.Fuse)/gokart.BombFuse
 		w := hw * boxWorldW * (1 + 0.5*burn)
 		r.addSprite(t.Wrap(b.Pos-camZ), r.road, roadBomb*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
 		red := uint8(0x80 + 0x7f*burn)
 		low := uint8(0x80 - 0x50*burn)
 		if b.Fuse < 60 && frame%6 < 3 {
@@ -659,7 +663,7 @@ func (r *renderer) addBursts(race *gokart.Race, camZ, camX float32, frame int) {
 		}
 		live = append(live, fx)
 		b := &race.Boxes[fx.box]
-		var sx, sy, hw, z float32
+		var sx, sy, hw, z, clip float32
 		fade := float32(1)
 		if fx.onHero {
 			at := r.kartAt[r.heroIndex]
@@ -671,12 +675,15 @@ func (r *renderer) addBursts(race *gokart.Race, camZ, camX float32, frame int) {
 			if !ok {
 				continue
 			}
-			fade, z = r.fade[n], t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ)
+			fade, z, clip = r.fade[n], t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ), r.segs[n].clip
 		}
 		p := float32(age) / burstFrames
 		w := hw * boxWorldW * (1 + 1.2*p)
 		r.addSprite(z, r.road, 0, 0, roadCell, roadCell, false,
 			sx, sy-hw*0.08*r.sy+w*0.6*p*r.sy, w, w*r.sy, fade*(1-p))
+		if !fx.onHero {
+			r.clipLast(clip)
+		}
 		for j := 0; j < 6; j++ {
 			a := float32(j) * 3.14159 / 3
 			d := hw * boxWorldW * (0.3 + 1.5*p)
@@ -1035,6 +1042,7 @@ func (r *renderer) addTrails(race *gokart.Race, camZ, camX float32, frame int) {
 		w := hw * 0.12 * (0.5 + p)
 		r.addSprite(race.Track.Wrap(tr.pos-camZ), r.puffTex, 0, 0, puffSize, puffSize, false,
 			sx, sy-hw*0.06*r.sy+w*r.sy/2, w, w*r.sy, r.fade[n]*0.7*(1-p))
+		r.clipLast(r.segs[n].clip)
 		r.tintLast([3]uint8{0x60, 0x60, 0x60})
 	}
 	r.trails = live
@@ -1091,6 +1099,7 @@ func (r *renderer) addExplosions(race *gokart.Race, camZ, camX float32, frame in
 		w := hw * (0.8 + 0.6*float32(age)/boomFrames)
 		r.addSprite(race.Track.Wrap(b.pos-camZ), r.explosion, float32(cell*explCell), 0, explCell, explCell, false,
 			sx, sy+hw*0.05*r.sy, w, w*r.sy, r.fade[n])
+		r.clipLast(r.segs[n].clip)
 	}
 	r.booms = live
 }
