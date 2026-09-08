@@ -28,7 +28,7 @@ const (
 // Item tuning.
 const (
 	BoxRespawn   = 240             // frames a taken box stays away
-	BoxReach     = 0.35            // |dX| to take a box or hit an oil
+	BoxReach     = 0.28            // |dX| to take a box or hit an oil
 	RollFrames   = 48              // frames the item roll lasts after a pickup
 	RollHurry    = 10              // frames left once a press hurries the roll
 	BoostFrames  = 180             // frames of boost
