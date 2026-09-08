@@ -6,23 +6,24 @@ import "math/rand/v2"
 // has finished after Laps crossings of the line past the first; it then
 // coasts to a stop.
 type Race struct {
-	Track      *Track
-	Karts      []Kart
-	Laps       int
-	Tick       int
-	Boxes      []Box
-	Missiles   []Missile
-	Oils       []Oil
-	Bombs      []Bomb
-	Fakes      []Fake
-	Cones      []Cone
-	Bumps      []Bump      // collisions of the last Step
-	Hits       []Hit       // item strikes of the last Step
-	Pickups    []int       // karts that took a box in the last Step
-	Stolen     []int       // karts that stole an item in the last Step
-	Explosions []Explosion // bombs that went off in the last Step
-	PropHits   []PropHit   // obstacles driven into in the last Step
-	ConeHits   []ConeHit   // cones knocked in the last Step
+	Track       *Track
+	Karts       []Kart
+	Laps        int
+	Tick        int
+	Boxes       []Box
+	Missiles    []Missile
+	Oils        []Oil
+	Bombs       []Bomb
+	Fakes       []Fake
+	Cones       []Cone
+	Bumps       []Bump      // collisions of the last Step
+	Hits        []Hit       // item strikes of the last Step
+	Pickups     []int       // karts that took a box in the last Step
+	CoinPickups []int       // karts whose box was a coin in the last Step
+	Stolen      []int       // karts that stole an item in the last Step
+	Explosions  []Explosion // bombs that went off in the last Step
+	PropHits    []PropHit   // obstacles driven into in the last Step
+	ConeHits    []ConeHit   // cones knocked in the last Step
 
 	rng  *rand.Rand
 	prev []float32 // positions before the last Step

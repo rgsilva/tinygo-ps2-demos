@@ -570,15 +570,16 @@ func TestFakeBoxSpinsButKeepsTheItem(t *testing.T) {
 
 func TestReserveItem(t *testing.T) {
 	tr := &Track{}
-	tr.Straight(50)
-	tr.AddBox(10, 0)
-	tr.AddBox(20, 0)
+	tr.Straight(200)
+	for seg := 10; seg < 200; seg += 10 {
+		tr.AddBox(seg, 0) // enough boxes that two are not coins
+	}
 	r := NewRace(tr, 1, 9, 1)
 	r.Karts[0] = Kart{Pos: 9*SegmentLength + 100, Speed: MaxSpeed}
-	for i := 0; i < 15; i++ {
+	k := &r.Karts[0]
+	for i := 0; i < 400 && (k.Item == ItemNone || k.Reserve == ItemNone); i++ {
 		r.Step([]Input{{Accel: true}})
 	}
-	k := &r.Karts[0]
 	if k.Item == ItemNone || k.Reserve == ItemNone {
 		t.Fatalf("after two boxes: item %d reserve %d", k.Item, k.Reserve)
 	}
@@ -673,5 +674,22 @@ func TestConeIsKnockedAside(t *testing.T) {
 	}
 	if r.Karts[0].Speed >= MaxSpeed {
 		t.Fatalf("no speed lost")
+	}
+}
+
+func TestCoinsRaiseTheTopSpeed(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 50, 1)
+	r.Karts[0] = Kart{Pos: 100, Speed: MaxSpeed, Coins: 5}
+	for i := 0; i < 120; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if s := r.Karts[0].Speed; s < MaxSpeed*1.049 || s > MaxSpeed*1.051 {
+		t.Fatalf("speed with 5 coins %v", s)
+	}
+	r.strike(0, ItemOil)
+	if r.Karts[0].Coins != 4 {
+		t.Fatalf("a strike did not cost a coin: %d", r.Karts[0].Coins)
 	}
 }

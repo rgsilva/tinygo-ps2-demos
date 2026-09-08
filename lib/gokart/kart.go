@@ -53,6 +53,7 @@ type Kart struct {
 	Slow           int // frames of reduced top speed left
 	Inked          int // frames of ink on the screen left
 	Shield         int // frames of shield left
+	Coins          int // each one raises the top speed a little
 }
 
 // Shielded reports whether the kart has its shield up.
@@ -95,6 +96,7 @@ func (k *Kart) Update(t *Track, in Input) {
 	if k.Slow > 0 {
 		top *= SlowSpeed
 	}
+	top *= 1 + CoinSpeed*float32(k.Coins)
 
 	// Steering ramps so a digital pad still steers smoothly.
 	target := float32(0)

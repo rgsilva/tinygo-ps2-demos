@@ -17,6 +17,7 @@ const (
 	ItemInk
 	ItemSteal
 	ItemFakeBox
+	ItemCoin
 	ItemTripleBoost
 	ItemTripleOil
 	ItemTripleMissile
@@ -50,6 +51,9 @@ const (
 	ShieldBlink  = 120             // its last frames, blinking
 	MissileWidth = 0.4             // |dX| for a missile to hit
 	UseCooldown  = 12              // frames after a use before the next one
+	MaxCoins     = 10              // coins a kart can carry
+	CoinSpeed    = 0.01            // top speed gained per coin
+	CoinBurst    = 30              // frames of boost a coin gives on pickup
 	PropReach    = 0.2             // |dX| to drive into an obstacle
 	PropDown     = 900             // frames a knocked obstacle stays away
 	ConeReach    = KartWidth / 2   // |dX| for a kart's bumper to touch a cone
@@ -165,12 +169,12 @@ func (t *Track) AddBox(seg int, x float32) {
 // to the last kart.
 var (
 	leaderWeights = [itemKinds]float32{
-		ItemBoost: 10, ItemOil: 25, ItemShield: 7, ItemRearMissile: 18, ItemBomb: 12,
-		ItemInk: 5, ItemFakeBox: 18, ItemTripleOil: 10,
+		ItemBoost: 8, ItemOil: 22, ItemShield: 6, ItemRearMissile: 15, ItemBomb: 10,
+		ItemInk: 4, ItemFakeBox: 15, ItemCoin: 30, ItemTripleOil: 8,
 	}
 	lastWeights = [itemKinds]float32{
 		ItemBoost: 15, ItemMissile: 15, ItemShield: 3, ItemLightning: 12, ItemStar: 12,
-		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemFakeBox: 2, ItemTripleBoost: 10, ItemTripleMissile: 6,
+		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemFakeBox: 2, ItemCoin: 0, ItemTripleBoost: 10, ItemTripleMissile: 6,
 	}
 	lastOnly = [itemKinds]bool{ItemLightning: true, ItemTripleMissile: true}
 )
@@ -212,6 +216,7 @@ func (r *Race) passed(prev, moved, target float32) bool {
 // item can be used by a press once the roll is over.
 func (r *Race) items(prev []float32, inputs []Input) {
 	r.Pickups = r.Pickups[:0]
+	r.CoinPickups = r.CoinPickups[:0]
 	for i := range r.Karts {
 		k := &r.Karts[i]
 		moved := k.Speed * Step
@@ -251,9 +256,19 @@ func (r *Race) items(prev []float32, inputs []Input) {
 				dx := k.X - box.X
 				if dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, float32(box.Seg)*SegmentLength) {
 					rolled := r.roll(i)
-					if k.Item == ItemNone {
+					switch {
+					case rolled == ItemCoin:
+						// Taken at once: a coin and a little burst.
+						if k.Coins < MaxCoins {
+							k.Coins++
+						}
+						if k.Boost < CoinBurst {
+							k.Boost = CoinBurst
+						}
+						r.CoinPickups = append(r.CoinPickups, i)
+					case k.Item == ItemNone:
 						k.Item, k.Uses, k.Rolling = base(rolled), Uses(rolled), RollFrames
-					} else {
+					default:
 						k.Reserve, k.ReserveUses, k.ReserveRolling = base(rolled), Uses(rolled), RollFrames
 					}
 					box.Respawn = r.Tick + BoxRespawn
@@ -428,6 +443,9 @@ func (r *Race) strike(i, item int) bool {
 	}
 	k.Spin = SpinFrames
 	k.Boost = 0
+	if k.Coins > 0 {
+		k.Coins--
+	}
 	r.Hits = append(r.Hits, Hit{Kart: i, Item: item})
 	return true
 }
