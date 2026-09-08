@@ -22,6 +22,7 @@ type Race struct {
 	Stolen     []int       // karts that stole an item in the last Step
 	Explosions []Explosion // bombs that went off in the last Step
 	PropHits   []PropHit   // obstacles driven into in the last Step
+	ConeHits   []ConeHit   // cones knocked in the last Step
 
 	rng  *rand.Rand
 	prev []float32 // positions before the last Step
@@ -51,7 +52,7 @@ func NewRace(t *Track, n, laps int, seed uint64) *Race {
 		r.Boxes = append(r.Boxes, Box{BoxSpot: b})
 	}
 	for _, c := range t.Cones {
-		r.Cones = append(r.Cones, Cone{Pos: float32(c.Seg) * SegmentLength, X: c.X, Carrier: -1})
+		r.Cones = append(r.Cones, Cone{Pos: float32(c.Seg) * SegmentLength, X: c.X})
 	}
 	for i := range r.Karts {
 		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i*GridGap + GridStart)) * SegmentLength), Color: i}
@@ -72,7 +73,6 @@ func (r *Race) Step(inputs []Input) {
 		if i < len(inputs) && !r.Finished(i) {
 			in = inputs[i]
 		}
-		r.Karts[i].Pushing = r.Pushing(i)
 		r.Karts[i].Update(r.Track, in)
 	}
 	r.collide()

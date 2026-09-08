@@ -46,28 +46,28 @@ const (
 	BombBlast    = 2.5 * SegmentLength // karts this close are hit
 	InkFrames    = 240                 // frames the ink covers the screen
 	StealRange   = 60 * SegmentLength
-	ShieldFrames = 600  // frames a shield lasts
-	ShieldBlink  = 120  // its last frames, blinking
-	MissileWidth = 0.4  // |dX| for a missile to hit
-	UseCooldown  = 12   // frames after a use before the next one
-	PropReach    = 0.2  // |dX| to drive into an obstacle
-	PropDown     = 900  // frames a knocked obstacle stays away
-	ConeReach    = KartWidth / 2 // |dX| to catch a cone on the bumper: the bumper's width
-	ConeAhead    = 0.6           // kart lengths ahead of a kart its cone rides
-	ConeSlide    = 0.03          // lateral units a cone slides across the bumper per step at full lock
-	ConeDrop     = KartWidth / 2 // past the bumper's edge it falls off
-	ConeShove    = 0.12          // lateral units a cone is shoved aside by one being pushed into it
-	ConeNudge    = 0.06          // lateral units the pushed cone shifts on that shove
-	ConeSpeed    = 0.8  // top speed while pushing a cone
+	ShieldFrames = 600           // frames a shield lasts
+	ShieldBlink  = 120           // its last frames, blinking
+	MissileWidth = 0.4           // |dX| for a missile to hit
+	UseCooldown  = 12            // frames after a use before the next one
+	PropReach    = 0.2           // |dX| to drive into an obstacle
+	PropDown     = 900           // frames a knocked obstacle stays away
+	ConeReach    = KartWidth / 2 // |dX| for a kart's bumper to touch a cone
+	ConeHop      = KartLength    // how far forward a touched cone is knocked
+	ConeAside    = 0.4           // lateral units a touched cone is knocked out of the way
+	ConeSlow     = 0.92          // speed kept by a kart touching a cone
+	ConeSpeed    = 0.8           // top speed while pushing a cone
 )
 
-// A Cone sits on the road until a kart drives into it, then rides on
-// that kart's bumper (Carrier) until it slides off.
+// A Cone sits on the road; a kart touching it knocks it forward and out
+// of its way.
 type Cone struct {
-	Pos, X  float32
-	Carrier int     // kart pushing it, or -1
-	Offset  float32 // where on the bumper, in lateral units
-	Wear    int     // frames it has been pushed around
+	Pos, X float32
+}
+
+// A ConeHit is a kart that knocked a cone in the last Step.
+type ConeHit struct {
+	Kart, Cone int
 }
 
 // A PropHit is a kart that drove into an obstacle in the last Step.
@@ -496,59 +496,32 @@ func (r *Race) pop(i int) {
 	r.Hits = append(r.Hits, Hit{Kart: i, Item: ItemShield})
 }
 
-// cones moves the cones: a free one caught by a kart rides its bumper,
-// sliding across it with the steering until it drops.
+// cones knocks the cones the karts touch: forward, and aside to the side
+// the cone was on (a random one when dead center); the kart loses a
+// little speed.
 func (r *Race) cones(prev []float32) {
+	r.ConeHits = r.ConeHits[:0]
 	t := r.Track
 	for c := range r.Cones {
 		cone := &r.Cones[c]
-		if cone.Carrier >= 0 {
-			k := &r.Karts[cone.Carrier]
-			cone.Offset -= k.Steer * ConeSlide
-			if k.Spin > 0 || cone.Offset > ConeDrop || cone.Offset < -ConeDrop {
-				cone.Carrier = -1
-				continue
-			}
-			cone.Pos = t.Wrap(k.Pos + KartLength*ConeAhead)
-			cone.X = k.X + cone.Offset
-			if k.Speed > 0 {
-				cone.Wear++
-			}
-			continue
-		}
 		for i := range r.Karts {
 			k := &r.Karts[i]
 			dx := cone.X - k.X
-			if dx < ConeReach && dx > -ConeReach && r.passed(prev[i]+KartLength*ConeAhead, k.Speed*Step, cone.Pos) {
-				if p := r.pushed(i); p != nil {
-					// Already pushing one: that cone shoves this one aside
-					// and shifts on the bumper, toward falling off.
-					side := float32(1)
-					if dx < p.Offset {
-						side = -1
-					}
-					cone.X += side * ConeShove
-					p.Offset -= side * ConeNudge
-					break
+			if dx < ConeReach && dx > -ConeReach && r.passed(prev[i]+KartLength/2, k.Speed*Step, cone.Pos) {
+				side := float32(1)
+				if dx < -0.02 || (dx <= 0.02 && r.rng.IntN(2) == 0) {
+					side = -1
 				}
-				cone.Carrier, cone.Offset = i, dx
+				cone.Pos = t.Wrap(cone.Pos + ConeHop)
+				cone.X = k.X + side*ConeAside
+				if k.Boost == 0 && k.Star == 0 {
+					k.Speed *= ConeSlow
+				}
+				r.ConeHits = append(r.ConeHits, ConeHit{Kart: i, Cone: c})
 				break
 			}
 		}
 	}
-}
-
-// Pushing reports whether kart i has a cone on its bumper.
-func (r *Race) Pushing(i int) bool { return r.pushed(i) != nil }
-
-// pushed is the cone on kart i's bumper, or nil.
-func (r *Race) pushed(i int) *Cone {
-	for c := range r.Cones {
-		if r.Cones[c].Carrier == i {
-			return &r.Cones[c]
-		}
-	}
-	return nil
 }
 
 // obstacles knocks over the solid props the karts drive into, slowing

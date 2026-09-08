@@ -45,15 +45,14 @@ type Kart struct {
 	Reserve        int     // the second item, moved up when the first is used up
 	ReserveUses    int
 	ReserveRolling int
-	Cooldown       int  // frames before the next use is accepted
-	Held           int  // frames the item has been held
-	Boost          int  // frames of boost left
-	Spin           int  // frames of spin-out left
-	Star           int  // frames of star power left
-	Slow           int  // frames of reduced top speed left
-	Inked          int  // frames of ink on the screen left
-	Shield         int  // frames of shield left
-	Pushing        bool // a cone on the bumper (set by the race each step)
+	Cooldown       int // frames before the next use is accepted
+	Held           int // frames the item has been held
+	Boost          int // frames of boost left
+	Spin           int // frames of spin-out left
+	Star           int // frames of star power left
+	Slow           int // frames of reduced top speed left
+	Inked          int // frames of ink on the screen left
+	Shield         int // frames of shield left
 }
 
 // Shielded reports whether the kart has its shield up.
@@ -95,9 +94,6 @@ func (k *Kart) Update(t *Track, in Input) {
 	}
 	if k.Slow > 0 {
 		top *= SlowSpeed
-	}
-	if k.Pushing {
-		top *= ConeSpeed
 	}
 
 	// Steering ramps so a digital pad still steers smoothly.
