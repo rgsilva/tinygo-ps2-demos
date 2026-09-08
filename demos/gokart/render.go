@@ -69,6 +69,8 @@ type renderer struct {
 	puffs     []puff
 	puffTex   *gskit.GSTexture
 	puffData  []byte
+	ringTex   *gskit.GSTexture // the HUD item slot: a dark disc with a light rim
+	ringData  []byte
 	booms     []boomFX
 	trails    []trailFX
 	flashAt   int  // frame of the last lightning flash; -1 for none
@@ -86,9 +88,11 @@ type trailFX struct {
 
 const trailFrames = 20
 
-// A boomFX is an explosion playing at a track position.
+// A boomFX is an explosion playing at a track position, or on a kart
+// (kart >= 0).
 type boomFX struct {
 	pos, x float32
+	kart   int
 	start  int
 }
 
@@ -184,6 +188,7 @@ type sprite struct {
 func newRenderer(gs gskit.GSGlobal) *renderer {
 	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height()), flashAt: -1, launchAt: -1, ghostAt: -1}
 	r.makePuff()
+	r.makeRing()
 	r.sy = r.h / 448
 	r.depth = float32(1 / math.Tan(fovDegrees/2*math.Pi/180))
 	r.playerZ = cameraHeight * r.depth
@@ -346,6 +351,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	}
 	r.drawPuffs(frame)
 	r.drawSparks(frame)
+	r.drawKartBooms(frame)
 	r.drawLaunch(frame)
 	r.drawGhost(frame)
 }
@@ -462,6 +468,31 @@ func (r *renderer) makePuff() {
 		}
 	}
 	r.puffTex = gskit.NewTexture(puffSize, puffSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+}
+
+// makeRing builds the item slot texture: a dark translucent disc with a
+// light rim, in integer math.
+func (r *renderer) makeRing() {
+	buf := make([]byte, puffSize*puffSize*4+16)
+	off := (16 - int(uintptr(unsafe.Pointer(&buf[0]))%16)) % 16
+	r.ringData = buf[off : off+puffSize*puffSize*4]
+	const c = puffSize - 1
+	for y := 0; y < puffSize; y++ {
+		for x := 0; x < puffSize; x++ {
+			dx, dy := 2*x-c, 2*y-c
+			d2 := dx*dx + dy*dy
+			i := (y*puffSize + x) * 4
+			switch {
+			case d2 > c*c:
+				continue
+			case d2 > (c-8)*(c-8):
+				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0xf0, 0xf0, 0xf0, 0x80
+			default:
+				r.ringData[i], r.ringData[i+1], r.ringData[i+2], r.ringData[i+3] = 0x10, 0x10, 0x20, 0x60
+			}
+		}
+	}
+	r.ringTex = gskit.NewTexture(puffSize, puffSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
 }
 
 // burst starts the break-up of box b, on the player's kart if it took it.
@@ -791,15 +822,19 @@ func rollCell(item, rolling int) int {
 	return itemIcons[(item-1+left)%kinds+1]
 }
 
-// drawItemSlot draws the HUD slot at the top center with the held item's
-// icon (and its uses when more than one), or the roll landing on it while
-// rolling frames are left.
-func (r *renderer) drawItemSlot(item, uses, rolling int, frame int) {
-	size := float32(40)
-	x := r.w/2 - size/2
-	y := 8 * r.sy
-	gskit.PrimSprite(r.gs, x-3, y-3*r.sy, x+size+3, y+(size+3)*r.sy, 4, gskit.GS_SETREG_RGBAQ(0xf0, 0xf0, 0xf0, 0x60, 0))
-	gskit.PrimSprite(r.gs, x, y, x+size, y+size*r.sy, 4, gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x20, 0x70, 0))
+// drawItemSlots draws the item slots at the bottom right: the held item in
+// the big circle (with its uses when more than one), the reserve in the
+// small one; a rolling slot shows the roll landing on its item.
+func (r *renderer) drawItemSlots(k *gokart.Kart, frame int) {
+	bx, by := r.w-48, r.h-30*r.sy
+	r.drawSlot(bx, by, 26, k.Item, k.Uses, k.Rolling)
+	r.drawSlot(bx-44, by-16*r.sy, 15, k.Reserve, k.ReserveUses, k.ReserveRolling)
+}
+
+// drawSlot draws one circular slot of radius rad centered on (cx, cy).
+func (r *renderer) drawSlot(cx, cy, rad float32, item, uses, rolling int) {
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	gskit.PrimSpriteTexture3D(r.gs, r.ringTex, cx-rad, cy-rad*r.sy, 4, 0, 0, cx+rad, cy+rad*r.sy, 4, puffSize, puffSize, white)
 	if item == gokart.ItemNone {
 		return
 	}
@@ -807,11 +842,11 @@ func (r *renderer) drawItemSlot(item, uses, rolling int, frame int) {
 	if rolling > 0 {
 		cell = rollCell(item, rolling)
 	}
-	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(cell * itemCell)
-	gskit.PrimSpriteTexture3D(r.gs, r.items, x+2, y+2*r.sy, 4, u, 0, x+size-2, y+(size-2)*r.sy, 4, u+itemCell, itemCell, white)
+	ir := rad * 0.68
+	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-ir, cy-ir*r.sy, 4, u, 0, cx+ir, cy+ir*r.sy, 4, u+itemCell, itemCell, white)
 	if rolling == 0 && uses > 1 {
-		hudText(r, x+size-14, y+(size-12)*r.sy, 1, fmt.Sprintf("X%d", uses))
+		hudText(r, cx+rad*0.35, cy+rad*0.3*r.sy, 1, fmt.Sprintf("X%d", uses))
 	}
 }
 
@@ -846,7 +881,32 @@ func (r *renderer) addTrails(race *gokart.Race, camZ, camX float32, frame int) {
 
 // explode starts an explosion at a track position.
 func (r *renderer) explode(pos, x float32, frame int) {
-	r.booms = append(r.booms, boomFX{pos: pos, x: x, start: frame})
+	r.booms = append(r.booms, boomFX{pos: pos, x: x, kart: -1, start: frame})
+}
+
+// explodeOn starts an explosion on kart i.
+func (r *renderer) explodeOn(i, frame int) {
+	r.booms = append(r.booms, boomFX{kart: i, start: frame})
+}
+
+// drawKartBooms draws the explosions bound to karts over everything.
+func (r *renderer) drawKartBooms(frame int) {
+	for _, b := range r.booms {
+		if b.kart < 0 {
+			continue
+		}
+		age := frame - b.start
+		at := r.kartAt[b.kart]
+		if age >= boomFrames || !at.visible {
+			continue
+		}
+		cell := age * explCells / boomFrames
+		w := at.w * (0.7 + 0.5*float32(age)/boomFrames)
+		cx, cy := at.x, at.y-at.w*0.3*r.sy
+		c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+		gskit.PrimSpriteTexture3D(r.gs, r.explosion, cx-w/2, cy-w*r.sy/2, 4, float32(cell*explCell), 0,
+			cx+w/2, cy+w*r.sy/2, 4, float32((cell+1)*explCell), explCell, c)
+	}
 }
 
 // addExplosions queues the explosions in view: three frames of the sheet
@@ -859,6 +919,9 @@ func (r *renderer) addExplosions(race *gokart.Race, camZ, camX float32, frame in
 			continue
 		}
 		live = append(live, b)
+		if b.kart >= 0 {
+			continue
+		}
 		sx, sy, hw, n, ok := r.roadPoint(b.pos, b.x, camZ, camX, race.Track)
 		if !ok {
 			continue

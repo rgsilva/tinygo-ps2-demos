@@ -92,6 +92,7 @@ func main() {
 	r.explosion = load(explCells*explCell, explCell, ct16, texExplosion)
 	r.ink = load(inkSize, inkSize, ct16, texInk)
 	must(r.puffTex.Upload(gs, r.puffData))
+	must(r.ringTex.Upload(gs, r.ringData))
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
 	must(gskit.FontUpload(gs, r.font))
@@ -220,6 +221,9 @@ func (g *game) step() {
 		case gokart.ItemLightning:
 			g.r.spark(h.Kart, g.frame)
 			g.r.flash(h.Kart == g.hero, g.frame)
+		case gokart.ItemMissile:
+			g.r.spark(h.Kart, g.frame)
+			g.r.explodeOn(h.Kart, g.frame)
 		default:
 			g.r.spark(h.Kart, g.frame)
 		}
@@ -290,7 +294,7 @@ func (g *game) draw() {
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
 	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
-	r.drawItemSlot(k.Item, k.Uses, k.Rolling, g.frame)
+	r.drawItemSlots(k, g.frame)
 	r.drawInk(k.Inked, g.frame)
 	r.drawFlash(g.frame)
 
