@@ -135,6 +135,7 @@ type game struct {
 	frame     int // since boot, drives the serial markers
 	raceFrame int // since the race started, drives the countdown
 	finished  int // raceFrame the hero finished at
+	autoSince int // raceFrame the autopilot last took over at
 	heldItem  int // the hero's item last frame
 	heldUses  int
 	auto      bool
@@ -148,6 +149,7 @@ type game struct {
 
 func (g *game) restart() {
 	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.frame))
+	g.finished, g.autoSince = 0, 0
 	for i := range g.race.Karts {
 		g.race.Karts[i].Color = i + 1 // the bots take the colors after the player's
 	}
@@ -175,6 +177,7 @@ func (g *game) step() {
 		}
 		if p.Select && !g.held.Select && !g.auto {
 			g.auto = true
+			g.autoSince = g.raceFrame
 			debug.Serialf("autopilot\n")
 		}
 		if p.Start && !g.held.Start && g.race.Finished(g.hero) {
@@ -185,7 +188,13 @@ func (g *game) step() {
 	k := &g.race.Karts[g.hero]
 	if g.auto {
 		in = g.race.Drive(g.hero, 0, 1)
-		if g.race.Finished(g.hero) && g.raceFrame > g.finished+60*8 {
+		// A new race eight seconds after the finish, or after the
+		// handover if that came later.
+		since := g.finished
+		if g.autoSince > since {
+			since = g.autoSince
+		}
+		if g.race.Finished(g.hero) && g.raceFrame > since+60*8 {
 			g.restart()
 			return
 		}
@@ -302,9 +311,17 @@ func (g *game) draw() {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
 	g.msg.draw(r, g.frame)
-	if g.auto && g.raceFrame > countdown && g.frame%60 < 40 {
-		text := "PRESS X TO DRIVE"
-		hudText(r, r.w/2-r.font.TextWidth(text, 2)/2, r.h-44*r.sy, 2, text)
+	if g.frame%60 < 40 {
+		text := ""
+		switch {
+		case !g.auto && g.race.Finished(g.hero):
+			text = "PRESS START TO RACE AGAIN"
+		case g.auto && g.raceFrame > countdown:
+			text = "PRESS X TO DRIVE"
+		}
+		if text != "" {
+			hudText(r, r.w/2-r.font.TextWidth(text, 2)/2, r.h-44*r.sy, 2, text)
+		}
 	}
 }
 
