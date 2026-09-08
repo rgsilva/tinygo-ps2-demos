@@ -65,6 +65,7 @@ type Cone struct {
 	Pos, X  float32
 	Carrier int     // kart pushing it, or -1
 	Offset  float32 // where on the bumper, in lateral units
+	Wear    int     // frames it has been pushed around
 }
 
 // A PropHit is a kart that drove into an obstacle in the last Step.
@@ -508,6 +509,9 @@ func (r *Race) cones(prev []float32) {
 			}
 			cone.Pos = t.Wrap(k.Pos + KartLength*ConeAhead)
 			cone.X = k.X + cone.Offset
+			if k.Speed > 0 {
+				cone.Wear++
+			}
 			continue
 		}
 		for i := range r.Karts {
