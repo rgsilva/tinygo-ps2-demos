@@ -551,6 +551,16 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		}
 		r.addSprite(z, r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
+		// Dragging scuffs it gray, and kicks up dust.
+		wear := float32(c.Wear) / 600
+		if wear > 1 {
+			wear = 1
+		}
+		v := uint8(0x80 - 0x38*wear)
+		r.tintLast([3]uint8{v, v, uint8(0x80 - 0x28*wear)})
+		if c.Carrier >= 0 && frame%4 == 0 && len(r.puffs) < 64 {
+			r.puffs = append(r.puffs, puff{x: sx, y: sy, size: w * 0.35, start: frame, drift: float32(frame/4%3-1) * 0.1})
+		}
 	}
 	r.addTrails(race, camZ, camX, frame)
 	for i := range race.Bombs {
