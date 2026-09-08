@@ -79,6 +79,15 @@ var (
 	//go:align 16
 	//go:embed assets/bullet.raw
 	texBullet []byte
+	//go:align 16
+	//go:embed assets/cover.16.raw
+	texCover []byte
+	//go:align 16
+	//go:embed assets/menubg.16.raw
+	texMenu []byte
+	//go:align 16
+	//go:embed assets/logo.16.raw
+	texLogo []byte
 )
 
 const (

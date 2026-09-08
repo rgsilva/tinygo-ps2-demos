@@ -108,24 +108,43 @@ func main() {
 	themeDesert.backdrop.SetData(texBackdropDesert)
 	themeDesert.scenery.SetData(texSceneryDesert)
 
-	g := &game{r: r, pad: pad, auto: true, hero: bots, heroColor: heroColor}
+	g := &game{r: r, pad: pad, hero: bots, heroColor: heroColor}
 	g.msg.start, g.lampsPos.start = -1, -1
-	g.restart()
-	debug.Printf("Track: %d segments\n", len(g.track.Segments))
+	g.title = title{fadeAt: -1}
+	g.title.cover = gskit.NewTexture(titleW, titleH, ct16, gskit.GS_FILTER_LINEAR)
+	g.title.scene = gskit.NewTexture(titleW, titleH, ct16, gskit.GS_FILTER_LINEAR)
+	g.title.logo = gskit.NewTexture(logoW, logoH, ct16, gskit.GS_FILTER_LINEAR)
+	g.title.cover.SetData(texCover)
+	g.title.scene.SetData(texMenu)
+	g.title.logo.SetData(texLogo)
+	r.loadTitle(&g.title, modeSplash)
+	g.mode = modeSplash
 	debug.Printf("Game start\n")
 	for {
-		g.step()
+		p, ok := g.pad.Read()
+		if g.mode == modeRace {
+			g.step(p, ok)
+		} else {
+			g.stepTitle(p, ok)
+		}
+		if ok {
+			g.held = p
+		}
 		gskit.SyncFlip(gs)
 		start := time.Now()
 		gskit.SetActive(gs)
 		gskit.Clear(gs, 0, 0, 0, 0x80, 0)
-		g.draw()
+		if g.mode == modeRace {
+			g.draw()
+		} else {
+			g.drawTitle()
+		}
 		gskit.QueueExec(gs)
 		g.work = time.Since(start)
 		g.frame++
-		if g.frame%100 == 0 {
+		if g.mode == modeRace && g.raceFrame%100 == 0 {
 			k := &g.race.Karts[g.hero]
-			debug.Serialf("frame %d: %v seg %d y %.0f\n", g.frame, g.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
+			debug.Serialf("race %d: %v seg %d y %.0f\n", g.raceFrame, g.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
 		}
 	}
 }
@@ -136,6 +155,9 @@ func main() {
 type game struct {
 	r         *renderer
 	pad       *libpad.Pad
+	mode      int
+	title     title
+	races     int // races started, seeding each
 	track     *gokart.Track
 	race      *gokart.Race
 	course    int
@@ -164,7 +186,8 @@ type game struct {
 func (g *game) restart() {
 	g.track = courses[g.course].build()
 	g.r.setTheme(courses[g.course].theme)
-	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.frame))
+	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.course)*7+uint64(g.races))
+	g.races++
 	g.finished, g.autoSince, g.coinAt = 0, 0, -1
 	for i := range g.race.Karts {
 		g.race.Karts[i].Color = i + 1 // the bots take the colors after the player's
@@ -172,7 +195,7 @@ func (g *game) restart() {
 	g.race.Karts[g.hero].Color = g.heroColor
 	g.inputs = make([]gokart.Input, bots+1)
 	g.heldItem, g.heldUses = gokart.ItemNone, 0
-	g.rng = rand.New(rand.NewPCG(uint64(g.frame), 3))
+	g.rng = rand.New(rand.NewPCG(uint64(g.races), 3))
 	for i := range g.bots {
 		g.bots[i] = bot{delay: g.rng.IntN(24)}
 	}
@@ -190,9 +213,18 @@ func (g *game) nextCourse(step int) {
 	g.restart()
 }
 
-func (g *game) step() {
+// The race's own frame markers replace the boot frame in the checks.
+
+func (g *game) step(p libpad.ReadResult, ok bool) {
 	var in gokart.Input
-	p, ok := g.pad.Read()
+	if g.title.fadeAt >= 0 {
+		// Fading out to the menu: the race runs on underneath.
+		if g.frame-g.title.fadeAt >= fadeFrames {
+			g.enter(g.title.fadeTo)
+			return
+		}
+		ok = false
+	}
 	if ok {
 		in = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right, Use: p.Circle && !g.held.Circle}
 		if g.auto && (in.Accel || in.Brake || in.Left || in.Right) {
@@ -204,8 +236,8 @@ func (g *game) step() {
 			g.autoSince = g.raceFrame
 			debug.Serialf("autopilot\n")
 		}
-		if p.Start && !g.held.Start && g.race.Finished(g.hero) {
-			g.restart()
+		if p.Start && !g.held.Start && (g.race.Finished(g.hero) || g.auto) {
+			g.fade(modeMenu)
 		}
 		if p.R1 && !g.held.R1 {
 			g.nextCourse(1)
@@ -213,7 +245,6 @@ func (g *game) step() {
 		if p.L1 && !g.held.L1 {
 			g.nextCourse(-1)
 		}
-		g.held = p
 	}
 	k := &g.race.Karts[g.hero]
 	if g.auto {
@@ -225,7 +256,8 @@ func (g *game) step() {
 			since = g.autoSince
 		}
 		if g.race.Finished(g.hero) && g.raceFrame > since+60*8 {
-			g.nextCourse(1)
+			g.course = (g.course + 1) % len(courses)
+			g.fade(modeSplash)
 			return
 		}
 	}
@@ -363,11 +395,17 @@ func (g *game) draw() {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
 	g.msg.draw(r, g.frame)
+	if age := g.frame - g.title.shown; age < fadeFrames {
+		gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 6, gskit.GS_SETREG_RGBAQ(0, 0, 0, uint8(0x80*(1-float32(age)/fadeFrames)), 0))
+	}
+	if g.title.fadeAt >= 0 {
+		gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 6, gskit.GS_SETREG_RGBAQ(0, 0, 0, uint8(0x80*float32(g.frame-g.title.fadeAt)/fadeFrames), 0))
+	}
 	if g.frame%60 < 40 {
 		text := ""
 		switch {
 		case !g.auto && g.race.Finished(g.hero):
-			text = "PRESS START TO RACE AGAIN"
+			text = "PRESS START FOR THE MENU"
 		case g.auto && g.raceFrame > countdown:
 			text = "PRESS X TO DRIVE"
 		}

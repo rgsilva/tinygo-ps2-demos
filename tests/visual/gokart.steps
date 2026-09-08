@@ -1,10 +1,16 @@
-# GoKart: the grid under the start lights, the GO! banner, then the
-# attract-mode autopilot in the first curve. The countdown holds the grid
-# still, so that shot is exact; the others land a frame or two after their
-# marker with things moving, hence the loose tolerance.
-until frame 100
+# GoKart: the splash, the menu, then Single Player: the grid under the
+# start lights, the GO! banner, and the first curve. The countdown holds
+# the grid still, so that shot is exact; the others land a frame or two
+# after their marker with things moving, hence the loose tolerance.
+until screen 0 ready
+shot gokart-splash
+pad cross
+until screen 1 ready
+shot gokart-menu
+pad cross
+until race 100:
 shot gokart-grid
-until frame 200
+until race 200:
 shot gokart-go 30
-until frame 500
+until race 500:
 shot gokart-driving 30

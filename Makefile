@@ -172,7 +172,7 @@ check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUI
 	$(PS2TEST) --expect CRASH --detail 'goroutine stack overflow' $(BUILD)/stackoverflow.elf
 	$(PS2TEST) --expect PASS    $(BUILD)/tests.elf
 	$(PS2TEST) --until 'Game start' --timeout 30 $(BUILD)/flappygopher.elf
-	$(PS2TEST) --until 'frame 100' --timeout 60 $(BUILD)/gokart.elf
+	$(PS2TEST) --until 'screen 0 ready' --timeout 60 $(BUILD)/gokart.elf
 
 # Visual checks: PCSX2 renders (software renderer), the harness presses
 # buttons and takes screenshots as tests/visual/<demo>.steps says, and
