@@ -153,12 +153,10 @@ func (g *game) drawTitle() {
 	switch g.mode {
 	case modeSplash:
 		gskit.PrimSpriteTexture3D(r.gs, t.cover, 0, 0, 1, 0.5, 0.5, r.w, r.h, 1, titleW-0.5, titleH-0.5, white)
-		// Still, on whole pixels: moving it by fractions would make the
-		// outline shimmer.
 		lw := float32(420)
 		lh := lw * logoH / logoW * r.sy
 		x0, y0 := float32(math.Floor(float64(r.w/2-lw/2))), float32(math.Floor(float64(14*r.sy)))
-		gskit.PrimSpriteTexture3D(r.gs, t.logo, x0, y0, 2, 0.5, 0.5, x0+lw, y0+lh, 2, logoW-0.5, logoH-0.5, white)
+		r.drawLogo(t.logo, x0, y0, lw, lh, g.frame)
 		if g.frame%60 < 40 {
 			text := "PRESS ANY BUTTON"
 			hudText(r, r.w/2-r.font.TextWidth(text, 2)/2, r.h-40*r.sy, 2, text)
@@ -212,4 +210,53 @@ func hudGold(r *renderer, x, y, scale float32, text string) {
 	gold := gskit.GS_SETREG_RGBAQ(0xFF, 0xD0, 0x30, 0x80, 0)
 	gskit.FontPrintXY(r.gs, r.font, x+scale, y+scale*r.sy, 4, scale, scale*r.sy, shadow, text)
 	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, gold, text)
+}
+
+// Logo effects, each on its own switch.
+const (
+	logoShine  = true // a bright band sweeping across every few seconds
+	logoWave   = true // a ripple running through the letters
+	logoShadow = true // a dark copy behind and below
+	logoSlices = 24
+)
+
+// drawLogo draws the logo at (x, y) with the effects, in vertical slices.
+func (r *renderer) drawLogo(tex *gskit.GSTexture, x, y, w, h float32, frame int) {
+	sw := w / logoSlices
+	du := float32(logoW) / logoSlices
+	shine := float32(-1)
+	if logoShine {
+		if t := frame % 240; t < 60 {
+			shine = x + w*float32(t)/60
+		}
+	}
+	if logoShadow {
+		dark := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x50, 0)
+		gskit.PrimSpriteTexture3D(r.gs, tex, x+4, y+5*r.sy, 2, 0.5, 0.5, x+w+4, y+h+5*r.sy, 2, logoW-0.5, logoH-0.5, dark)
+	}
+	for i := 0; i < logoSlices; i++ {
+		dy := float32(0)
+		if logoWave {
+			dy = 2.5 * r.sy * float32(math.Sin(float64(frame)*0.06+float64(i)*0.45))
+		}
+		v := uint8(0x80)
+		if shine >= 0 {
+			d := (x + sw*(float32(i)+0.5) - shine) / 40
+			if d < 0 {
+				d = -d
+			}
+			if d < 1 {
+				v += uint8(0x60 * (1 - d))
+			}
+		}
+		c := gskit.GS_SETREG_RGBAQ(v, v, v, 0x80, 0)
+		u1, u2 := du*float32(i), du*float32(i+1)
+		if i == 0 {
+			u1 += 0.5
+		}
+		if i == logoSlices-1 {
+			u2 -= 0.5
+		}
+		gskit.PrimSpriteTexture3D(r.gs, tex, x+sw*float32(i), y+dy, 2, u1, 0.5, x+sw*float32(i+1), y+h+dy, 2, u2, logoH-0.5, c)
+	}
 }
