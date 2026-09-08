@@ -175,7 +175,7 @@ func (t *Track) AddBox(seg int, x float32) {
 var (
 	leaderWeights = [itemKinds]float32{
 		ItemBoost: 8, ItemOil: 22, ItemShield: 6, ItemRearMissile: 15, ItemBomb: 10,
-		ItemInk: 4, ItemFakeBox: 15, ItemCoin: 30, ItemTripleOil: 8,
+		ItemInk: 4, ItemFakeBox: 15, ItemCoin: 45, ItemTripleOil: 8,
 	}
 	lastWeights = [itemKinds]float32{
 		ItemBoost: 15, ItemMissile: 15, ItemShield: 3, ItemLightning: 12, ItemStar: 12,
@@ -248,9 +248,15 @@ func (r *Race) items(prev []float32, inputs []Input) {
 		}
 		if k.ReserveRolling > 0 {
 			k.ReserveRolling--
+			if use && k.Item == ItemNone && k.ReserveRolling > RollHurry {
+				k.ReserveRolling = RollHurry
+			}
 		}
 		if k.Item == ItemNone && k.Reserve != ItemNone && k.ReserveRolling == 0 {
+			// Moves up with a cooldown, so the press that hurried its
+			// roll (or a stray one) does not fire it.
 			k.Item, k.Uses, k.Reserve, k.ReserveUses = k.Reserve, k.ReserveUses, ItemNone, 0
+			k.Cooldown = UseCooldown
 		}
 		if k.Item == ItemNone || k.Reserve == ItemNone {
 			for b := range r.Boxes {

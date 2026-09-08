@@ -723,3 +723,44 @@ func TestBulletFliesMidRoadAndSpinsWhatItTouches(t *testing.T) {
 		t.Fatalf("the bullet was struck")
 	}
 }
+
+func TestPromotedReserveNeedsAFreshPress(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 9, 1)
+	k := &r.Karts[0]
+	*k = Kart{Pos: 100, Item: ItemBoost, Uses: 1, Reserve: ItemMissile, ReserveUses: 1, ReserveRolling: RollFrames}
+	r.Step([]Input{{Use: true}}) // uses the boost; the reserve is still rolling
+	if k.Item != ItemNone || k.Boost == 0 {
+		t.Fatalf("boost not used: item %d", k.Item)
+	}
+	for k.Item == ItemNone {
+		r.Step(nil)
+	}
+	// The frame it moves up, and the next ones: a press must not fire it.
+	for f := 0; f < UseCooldown-1; f++ {
+		r.Step([]Input{{Use: true}})
+		if len(r.Missiles) > 0 {
+			t.Fatalf("the promoted missile fired %d frames after moving up", f)
+		}
+	}
+	for k.Cooldown > 0 {
+		r.Step(nil)
+	}
+	r.Step([]Input{{Use: true}})
+	if len(r.Missiles) != 1 {
+		t.Fatalf("a press after the cooldown did not fire")
+	}
+}
+
+func TestPressHurriesTheReserveRoll(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 9, 1)
+	k := &r.Karts[0]
+	*k = Kart{Pos: 100, Reserve: ItemMissile, ReserveUses: 1, ReserveRolling: RollFrames}
+	r.Step([]Input{{Use: true}})
+	if k.ReserveRolling != RollHurry-1 && k.ReserveRolling != RollHurry {
+		t.Fatalf("reserve roll not hurried: %d", k.ReserveRolling)
+	}
+}
