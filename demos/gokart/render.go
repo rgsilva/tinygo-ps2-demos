@@ -1034,12 +1034,14 @@ func (r *renderer) drawItemSlots(k *gokart.Kart, frame int) {
 	// The same margin to the right edge (past the reserve) and the bottom.
 	const margin, big, small = 11.5, 26, 15
 	bx, by := r.w-margin-small-34, r.h-(margin+big)*r.sy
-	r.drawSlot(bx, by, big, k.Item, k.Uses, k.Rolling)
-	r.drawSlot(bx+34, by-12*r.sy, small, k.Reserve, k.ReserveUses, k.ReserveRolling)
+	r.drawSlot(bx, by, big, k.Item, k.Uses, k.Rolling, 2)
+	r.drawSlot(bx+34, by-12*r.sy, small, k.Reserve, k.ReserveUses, k.ReserveRolling, 1)
 }
 
-// drawSlot draws one circular slot of radius rad centered on (cx, cy).
-func (r *renderer) drawSlot(cx, cy, rad float32, item, uses, rolling int) {
+// drawSlot draws one circular slot of radius rad centered on (cx, cy);
+// the uses badge is at badge times the font, at the lower right, or
+// above the circle for the small slot, which sits by the screen's edge.
+func (r *renderer) drawSlot(cx, cy, rad float32, item, uses, rolling int, badge float32) {
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	gskit.PrimSpriteTexture3D(r.gs, r.ringTex, cx-rad, cy-rad*r.sy, 4, 0, 0, cx+rad, cy+rad*r.sy, 4, puffSize, puffSize, white)
 	if item == gokart.ItemNone {
@@ -1053,7 +1055,12 @@ func (r *renderer) drawSlot(cx, cy, rad float32, item, uses, rolling int) {
 	ir := rad * 0.68
 	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-ir, cy-ir*r.sy, 4, u, 0, cx+ir, cy+ir*r.sy, 4, u+itemCell, itemCell, white)
 	if rolling == 0 && uses > 1 {
-		hudText(r, cx+rad*0.45, cy+rad*0.5*r.sy, 2, fmt.Sprintf("X%d", uses))
+		text := fmt.Sprintf("X%d", uses)
+		if badge >= 2 {
+			hudText(r, cx+rad*0.45, cy+rad*0.5*r.sy, badge, text)
+		} else {
+			hudText(r, cx-r.font.TextWidth(text, badge)/2, cy-(rad+10)*r.sy, badge, text)
+		}
 	}
 }
 
