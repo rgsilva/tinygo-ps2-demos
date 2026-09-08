@@ -641,7 +641,7 @@ func TestBotAvoidsTheZone(t *testing.T) {
 func TestObstacleSlowsAndIsKnockedAway(t *testing.T) {
 	tr := &Track{}
 	tr.Straight(100)
-	tr.AddObstacle(20, 0, 0.5, 0.6)
+	tr.AddObstacle(20, 0, 0.5, 0.6, true)
 	r := NewRace(tr, 1, 9, 1)
 	r.Karts[0] = Kart{Pos: 19*SegmentLength + 50, X: 0.5, Speed: MaxSpeed}
 	r.Step([]Input{{Accel: true}})
@@ -652,5 +652,41 @@ func TestObstacleSlowsAndIsKnockedAway(t *testing.T) {
 	r.Step([]Input{{Accel: true}})
 	if len(r.PropHits) != 0 {
 		t.Fatalf("a knocked obstacle hit again")
+	}
+}
+
+func TestConeRidesTheBumperAndDrops(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(200)
+	tr.AddCone(20, 0.1)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 18 * SegmentLength, X: 0, Speed: MaxSpeed}
+	for i := 0; i < 30 && r.Cones[0].Carrier < 0; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if r.Cones[0].Carrier != 0 {
+		t.Fatalf("cone not caught")
+	}
+	for i := 0; i < 60; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if r.Karts[0].Speed > MaxSpeed*ConeSpeed+1 {
+		t.Fatalf("pushing a cone at %v", r.Karts[0].Speed)
+	}
+	if d := tr.Wrap(r.Cones[0].Pos - r.Karts[0].Pos); d < 100 || d > 300 {
+		t.Fatalf("cone not riding ahead: %v", d)
+	}
+	for i := 0; i < 120 && r.Cones[0].Carrier == 0; i++ {
+		r.Step([]Input{{Accel: true, Left: true}})
+	}
+	if r.Cones[0].Carrier != -1 {
+		t.Fatalf("cone did not drop while steering")
+	}
+	dropped := r.Cones[0].Pos
+	for i := 0; i < 30; i++ {
+		r.Step([]Input{{Accel: true}})
+	}
+	if r.Cones[0].Pos != dropped {
+		t.Fatalf("dropped cone moved")
 	}
 }

@@ -15,6 +15,7 @@ type Race struct {
 	Oils       []Oil
 	Bombs      []Bomb
 	Fakes      []Fake
+	Cones      []Cone
 	Bumps      []Bump      // collisions of the last Step
 	Hits       []Hit       // item strikes of the last Step
 	Pickups    []int       // karts that took a box in the last Step
@@ -49,6 +50,9 @@ func NewRace(t *Track, n, laps int, seed uint64) *Race {
 	for _, b := range t.Boxes {
 		r.Boxes = append(r.Boxes, Box{BoxSpot: b})
 	}
+	for _, c := range t.Cones {
+		r.Cones = append(r.Cones, Cone{Pos: float32(c.Seg) * SegmentLength, X: c.X, Carrier: -1})
+	}
 	for i := range r.Karts {
 		r.Karts[i] = Kart{Pos: t.Wrap(float32(-(i*GridGap + GridStart)) * SegmentLength), Color: i}
 		if i%2 == 1 {
@@ -68,6 +72,7 @@ func (r *Race) Step(inputs []Input) {
 		if i < len(inputs) && !r.Finished(i) {
 			in = inputs[i]
 		}
+		r.Karts[i].Pushing = r.Pushing(i)
 		r.Karts[i].Update(r.Track, in)
 	}
 	r.collide()

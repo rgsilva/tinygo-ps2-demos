@@ -46,13 +46,26 @@ const (
 	BombBlast    = 2.5 * SegmentLength // karts this close are hit
 	InkFrames    = 240                 // frames the ink covers the screen
 	StealRange   = 60 * SegmentLength
-	ShieldFrames = 600 // frames a shield lasts
-	ShieldBlink  = 120 // its last frames, blinking
-	MissileWidth = 0.4 // |dX| for a missile to hit
-	UseCooldown  = 12  // frames after a use before the next one
-	PropReach    = 0.2 // |dX| to drive into an obstacle
-	PropDown     = 900 // frames a knocked obstacle stays away
+	ShieldFrames = 600  // frames a shield lasts
+	ShieldBlink  = 120  // its last frames, blinking
+	MissileWidth = 0.4  // |dX| for a missile to hit
+	UseCooldown  = 12   // frames after a use before the next one
+	PropReach    = 0.2  // |dX| to drive into an obstacle
+	PropDown     = 900  // frames a knocked obstacle stays away
+	ConeReach    = 0.25 // |dX| to catch a cone on the bumper
+	ConeAhead    = 0.6  // kart lengths ahead of a kart its cone rides
+	ConeSlide    = 0.02 // lateral units a cone slides across the bumper per step at full lock
+	ConeDrop     = 0.32 // |offset| past which a cone falls off the bumper
+	ConeSpeed    = 0.8  // top speed while pushing a cone
 )
+
+// A Cone sits on the road until a kart drives into it, then rides on
+// that kart's bumper (Carrier) until it slides off.
+type Cone struct {
+	Pos, X  float32
+	Carrier int     // kart pushing it, or -1
+	Offset  float32 // where on the bumper, in lateral units
+}
 
 // A PropHit is a kart that drove into an obstacle in the last Step.
 type PropHit struct {
@@ -265,6 +278,7 @@ func (r *Race) items(prev []float32, inputs []Input) {
 	r.flyMissiles()
 	r.tickBombs()
 	r.obstacles(prev)
+	r.cones(prev)
 	live := r.Oils[:0]
 	for _, o := range r.Oils {
 		if !o.gone {
@@ -479,6 +493,44 @@ func (r *Race) pop(i int) {
 	r.Hits = append(r.Hits, Hit{Kart: i, Item: ItemShield})
 }
 
+// cones moves the cones: a free one caught by a kart rides its bumper,
+// sliding across it with the steering until it drops.
+func (r *Race) cones(prev []float32) {
+	t := r.Track
+	for c := range r.Cones {
+		cone := &r.Cones[c]
+		if cone.Carrier >= 0 {
+			k := &r.Karts[cone.Carrier]
+			cone.Offset -= k.Steer * ConeSlide
+			if k.Spin > 0 || cone.Offset > ConeDrop || cone.Offset < -ConeDrop {
+				cone.Carrier = -1
+				continue
+			}
+			cone.Pos = t.Wrap(k.Pos + KartLength*ConeAhead)
+			cone.X = k.X + cone.Offset
+			continue
+		}
+		for i := range r.Karts {
+			k := &r.Karts[i]
+			dx := cone.X - k.X
+			if dx < ConeReach && dx > -ConeReach && r.passed(prev[i]+KartLength*ConeAhead, k.Speed*Step, cone.Pos) {
+				cone.Carrier, cone.Offset = i, dx
+				break
+			}
+		}
+	}
+}
+
+// Pushing reports whether kart i has a cone on its bumper.
+func (r *Race) Pushing(i int) bool {
+	for c := range r.Cones {
+		if r.Cones[c].Carrier == i {
+			return true
+		}
+	}
+	return false
+}
+
 // obstacles knocks over the solid props the karts drive into, slowing
 // them, unless they are boosting or a star.
 func (r *Race) obstacles(prev []float32) {
@@ -498,7 +550,9 @@ func (r *Race) obstacles(prev []float32) {
 				}
 				dx := k.X - prop.X
 				if dx < PropReach && dx > -PropReach && r.passed(prev[i], moved, float32(seg)*SegmentLength) {
-					prop.Down = r.Tick + PropDown
+					if prop.Knock {
+						prop.Down = r.Tick + PropDown
+					}
 					if k.Boost == 0 && k.Star == 0 {
 						k.Speed *= prop.Solid
 					}
