@@ -9,10 +9,20 @@ import "math"
 const SegmentLength = 200
 
 // Segment is one slice of the track. Curve bends the road by that much per
-// segment (positive to the right). Props are the roadside objects.
+// segment (positive to the right); Y is the height of the road at the
+// segment's start (the next segment's Y is its end). Props are the
+// roadside objects.
 type Segment struct {
 	Curve float32
+	Y     float32
 	Props []Prop
+}
+
+// A Zone is a stretch of road under construction: segments From up to To,
+// X0 to X1 across. A kart in it is off the road unless boosting.
+type Zone struct {
+	From, To int
+	X0, X1   float32
 }
 
 // Prop is an object beside the road. X is in road half-widths from the
@@ -23,10 +33,50 @@ type Prop struct {
 	X    float32
 }
 
-// Track is a closed loop of segments with item boxes on it.
+// Track is a closed loop of segments with item boxes and construction
+// zones on it.
 type Track struct {
 	Segments []Segment
 	Boxes    []BoxSpot
+	Zones    []Zone
+}
+
+// Height is the road height at distance pos.
+func (t *Track) Height(pos float32) float32 {
+	i := t.Index(pos)
+	p := (t.Wrap(pos) - float32(i)*SegmentLength) / SegmentLength
+	a, b := t.Segments[i].Y, t.Segments[(i+1)%len(t.Segments)].Y
+	return a + (b-a)*p
+}
+
+// InZone reports whether (pos, x) is inside a construction zone.
+func (t *Track) InZone(pos, x float32) bool {
+	i := t.Index(pos)
+	for _, z := range t.Zones {
+		if i >= z.From && i < z.To && x >= z.X0 && x <= z.X1 {
+			return true
+		}
+	}
+	return false
+}
+
+// ZoneAhead returns the zone that lane x runs into within n segments of
+// pos, or nil.
+func (t *Track) ZoneAhead(pos, x float32, n int) *Zone {
+	i := t.Index(pos)
+	for z := range t.Zones {
+		zone := &t.Zones[z]
+		d := (zone.From - i + len(t.Segments)) % len(t.Segments)
+		if d < n && x >= zone.X0-KartWidth && x <= zone.X1+KartWidth {
+			return zone
+		}
+	}
+	return nil
+}
+
+// AddZone closes the road from segment from to to between x0 and x1.
+func (t *Track) AddZone(from, to int, x0, x1 float32) {
+	t.Zones = append(t.Zones, Zone{From: from, To: to, X0: x0, X1: x1})
 }
 
 // Length is the track length in world units.
@@ -59,24 +109,36 @@ func (t *Track) Wrap(pos float32) float32 {
 	return pos
 }
 
-// Straight appends n straight segments.
-func (t *Track) Straight(n int) {
-	for i := 0; i < n; i++ {
-		t.Segments = append(t.Segments, Segment{})
-	}
-}
+// Straight appends n straight, flat segments.
+func (t *Track) Straight(n int) { t.Section(n, 0, 0, 0, 0) }
 
-// Curve appends a bend: enter segments easing into curve, hold at it, and
-// leave easing back out.
-func (t *Track) Curve(enter, hold, leave int, curve float32) {
-	for i := 0; i < enter; i++ {
-		t.Segments = append(t.Segments, Segment{Curve: easeIn(0, curve, float32(i)/float32(enter))})
+// Curve appends a flat bend: enter segments easing into curve, hold at
+// it, and leave easing back out.
+func (t *Track) Curve(enter, hold, leave int, curve float32) { t.Section(enter, hold, leave, curve, 0) }
+
+// Hill appends n straight segments climbing (or descending) by dy.
+func (t *Track) Hill(n int, dy float32) { t.Section(n/3, n-2*(n/3), n/3, 0, dy) }
+
+// Section appends a stretch of road: the curve eases in over enter
+// segments, holds, and eases out over leave; the height changes by dy
+// over the whole stretch, eased at both ends.
+func (t *Track) Section(enter, hold, leave int, curve, dy float32) {
+	y0 := float32(0)
+	if n := len(t.Segments); n > 0 {
+		y0 = t.Segments[n-1].Y
 	}
-	for i := 0; i < hold; i++ {
-		t.Segments = append(t.Segments, Segment{Curve: curve})
-	}
-	for i := 0; i < leave; i++ {
-		t.Segments = append(t.Segments, Segment{Curve: easeInOut(curve, 0, float32(i)/float32(leave))})
+	total := enter + hold + leave
+	for i := 0; i < total; i++ {
+		var c float32
+		switch {
+		case i < enter:
+			c = easeIn(0, curve, float32(i)/float32(enter))
+		case i < enter+hold:
+			c = curve
+		default:
+			c = easeInOut(curve, 0, float32(i-enter-hold)/float32(leave))
+		}
+		t.Segments = append(t.Segments, Segment{Curve: c, Y: easeInOut(y0, y0+dy, float32(i)/float32(total))})
 	}
 }
 

@@ -92,3 +92,17 @@ func PrimSpriteTexture3D(
 func PrimSprite(gs GSGlobal, x1, y1, x2, y2 float32, z int, color uint64) {
 	C.gsKit_prim_sprite(gs.toNative(), C.float(x1), C.float(y1), C.float(x2), C.float(y2), C.int(z), C.ulonglong(color))
 }
+
+// PrimQuadTexture draws a textured quad; the vertices are in strip order
+// (1-2 is one edge, 3-4 the opposite one), each with its texture
+// coordinates, modulated by color. The mapping is affine, not
+// perspective-correct.
+func PrimQuadTexture(gs GSGlobal, tex *GSTexture,
+	x1, y1, u1, v1, x2, y2, u2, v2, x3, y3, u3, v3, x4, y4, u4, v4 float32, z int, color uint64) {
+	C.gsKit_prim_quad_texture_3d(gs.toNative(), tex.native,
+		C.float(x1), C.float(y1), C.int(z), C.float(u1), C.float(v1),
+		C.float(x2), C.float(y2), C.int(z), C.float(u2), C.float(v2),
+		C.float(x3), C.float(y3), C.int(z), C.float(u3), C.float(v3),
+		C.float(x4), C.float(y4), C.int(z), C.float(u4), C.float(v4),
+		C.ulonglong(color))
+}

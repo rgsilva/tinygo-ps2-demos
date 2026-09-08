@@ -21,6 +21,14 @@ func (r *Race) Drive(i int, lane, top float32) Input {
 			lane = -RoadEdge
 		}
 	}
+	if z := r.Track.ZoneAhead(k.Pos, lane, 30); z != nil {
+		// Go around the closed part of the road.
+		if z.X0 > -RoadEdge+KartWidth {
+			lane = z.X0 - KartWidth*1.5
+		} else {
+			lane = z.X1 + KartWidth*1.5
+		}
+	}
 	steer := pull + (lane-k.X)*1.5
 	in := Input{Accel: speedPct < top, Left: steer < -0.05, Right: steer > 0.05}
 	if pull > 0.9 || pull < -0.9 {

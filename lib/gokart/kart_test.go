@@ -585,3 +585,48 @@ func TestReserveItem(t *testing.T) {
 		t.Fatalf("after using %d: item %d reserve %d", first, k.Item, k.Reserve)
 	}
 }
+
+func TestHillsAndHeight(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(10)
+	tr.Hill(30, 900)
+	tr.Straight(10)
+	if tr.Segments[0].Y != 0 || tr.Segments[39].Y < 850 || tr.Segments[45].Y != tr.Segments[39].Y {
+		t.Fatalf("heights: %v %v %v", tr.Segments[0].Y, tr.Segments[39].Y, tr.Segments[45].Y)
+	}
+	if h := tr.Height(25 * SegmentLength); h <= 0 || h >= 900 {
+		t.Fatalf("height mid-hill %v", h)
+	}
+}
+
+func TestZoneSlowsUnlessBoosting(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	tr.AddZone(20, 95, -1, 0)
+	r := NewRace(tr, 2, 9, 1)
+	r.Karts[0] = Kart{Pos: 20 * SegmentLength, X: -0.5, Speed: MaxSpeed}
+	r.Karts[1] = Kart{Pos: 20 * SegmentLength, X: -0.5, Speed: MaxSpeed, Boost: BoostFrames}
+	for i := 0; i < 60; i++ {
+		r.Step([]Input{{Accel: true}, {Accel: true}})
+	}
+	if r.Karts[0].Speed > GrassMax+1 {
+		t.Fatalf("kart in the zone still at %v", r.Karts[0].Speed)
+	}
+	if r.Karts[1].Speed < MaxSpeed {
+		t.Fatalf("boosting kart slowed in the zone: %v", r.Karts[1].Speed)
+	}
+}
+
+func TestBotAvoidsTheZone(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(200)
+	tr.AddZone(60, 90, -1, 0.2)
+	r := NewRace(tr, 1, 9, 1)
+	r.Karts[0] = Kart{Pos: 30 * SegmentLength, X: -0.5, Speed: MaxSpeed}
+	for i := 0; i < 60*4; i++ {
+		r.Step([]Input{r.Drive(0, -0.5, 1)})
+		if idx := tr.Index(r.Karts[0].Pos); idx >= 62 && idx < 90 && tr.InZone(r.Karts[0].Pos, r.Karts[0].X) {
+			t.Fatalf("bot drove into the zone at segment %d x %v", idx, r.Karts[0].X)
+		}
+	}
+}

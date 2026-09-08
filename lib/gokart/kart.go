@@ -111,7 +111,8 @@ func (k *Kart) Update(t *Track, in Input) {
 	k.Steer = approach(k.Steer, target, rate*Step)
 
 	speedPct := k.Speed / MaxSpeed
-	grass := k.OnGrass() && k.Star == 0 // a star does not care about the grass
+	// Off the road or in a construction zone, unless boosting or a star.
+	grass := (k.OnGrass() || t.InZone(k.Pos, k.X)) && k.Star == 0 && k.Boost == 0
 
 	// Lateral movement: steering, then the curve pulling outward.
 	dx := float32(SteerSpeed) * Step * speedPct
