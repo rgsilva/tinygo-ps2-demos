@@ -658,7 +658,8 @@ func (r *renderer) addBursts(race *gokart.Race, camZ, camX float32, frame int) {
 		}
 		live = append(live, fx)
 		b := &race.Boxes[fx.box]
-		var sx, sy, hw, z, clip float32
+		var sx, sy, hw, z float32
+		clip := r.h
 		fade := float32(1)
 		if fx.onHero {
 			at := r.kartAt[r.heroIndex]
@@ -685,6 +686,9 @@ func (r *renderer) addBursts(race *gokart.Race, camZ, camX float32, frame int) {
 			x := sx + cosF(a)*d
 			y := sy - hw*0.2*r.sy - sinF(a)*d*r.sy
 			size := hw * 0.02
+			if !fx.onHero && y > clip {
+				continue // behind a crest
+			}
 			c := gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, uint8(0x80*(1-p)), 0)
 			gskit.PrimSprite(r.gs, x-size, y-size*r.sy, x+size, y+size*r.sy, 3, c)
 		}
