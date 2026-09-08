@@ -826,9 +826,11 @@ func rollCell(item, rolling int) int {
 // the big circle (with its uses when more than one), the reserve in the
 // small one; a rolling slot shows the roll landing on its item.
 func (r *renderer) drawItemSlots(k *gokart.Kart, frame int) {
-	bx, by := r.w-72, r.h-30*r.sy
-	r.drawSlot(bx, by, 26, k.Item, k.Uses, k.Rolling)
-	r.drawSlot(bx+34, by-12*r.sy, 15, k.Reserve, k.ReserveUses, k.ReserveRolling)
+	// The same margin to the right edge (past the reserve) and the bottom.
+	const margin, big, small = 11.5, 26, 15
+	bx, by := r.w-margin-small-34, r.h-(margin+big)*r.sy
+	r.drawSlot(bx, by, big, k.Item, k.Uses, k.Rolling)
+	r.drawSlot(bx+34, by-12*r.sy, small, k.Reserve, k.ReserveUses, k.ReserveRolling)
 }
 
 // drawSlot draws one circular slot of radius rad centered on (cx, cy).
