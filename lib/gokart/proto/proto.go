@@ -1,17 +1,205 @@
 // Package proto is what the GoKart server and the consoles say to each
-// other, shared by both sides.
+// other, shared by both sides: UDP datagrams, little-endian, the first
+// byte naming the message.
+//
+// A console sends Hello until it is welcomed, then Lobby while in the
+// lobby and Inputs during a race, every frame. The server sends
+// LobbyState while the console is in the lobby, Start when a race
+// begins, a Snapshot every tick of it, and End when it is over.
 package proto
 
-import "time"
+import (
+	"errors"
+	"time"
+
+	"ps2go/lib/gokart"
+)
 
 const (
+	Version     = 1
 	GamePort    = 7777      // the server's UDP port
 	BeaconPort  = 7778      // where consoles listen for the beacon
 	BeaconMagic = "GOKART1" // a beacon: this, the server's IP and port
 	BeaconEvery = 500 * time.Millisecond
+
+	MaxLocal = 2 // players on one console
+	MaxKarts = 8
+	MaxSize  = 900 // bytes of a datagram: the console receives 960 per call
 
 	// A ping is echoed back as it came: the magic, then whatever the
 	// console put in it (a sequence number and a send time).
 	PingMagic = "PING"
 	PingSize  = 32
 )
+
+// Message kinds, the first byte.
+const (
+	KindHello      = 'H' // console: Hello
+	KindLobby      = 'L' // console: Lobby
+	KindInputs     = 'I' // console: Inputs
+	KindBye        = 'B' // console: leaving
+	KindWelcome    = 'W' // server: Welcome
+	KindLobbyState = 'Y' // server: LobbyState
+	KindStart      = 'G' // server: Start
+	KindSnapshot   = 'N' // server: Snapshot
+	KindEnd        = 'E' // server: the race is over, back to the lobby
+)
+
+var ErrShort = errors.New("proto: short message")
+
+// Hello asks to join with Players local players.
+type Hello struct {
+	Players int
+}
+
+// Lobby is a console's lobby choices: whether its players are ready,
+// their colors, and a course it asks for (-1 for no change).
+type Lobby struct {
+	Ready  bool
+	Colors [MaxLocal]int
+	Course int
+}
+
+// Inputs are a console's inputs for the frames up to Seq, oldest first,
+// one row per frame with a packed Input per local player: a lost
+// datagram is covered by the next.
+type Inputs struct {
+	Seq    uint32
+	Frames [][MaxLocal]byte
+}
+
+// Welcome answers a Hello with the console's slots, -1 for none.
+type Welcome struct {
+	Slots [MaxLocal]int
+}
+
+// A Slot is a place in the lobby.
+type Slot struct {
+	Color int
+	Ready bool
+	Bot   bool
+}
+
+// LobbyState is the lobby as the server sees it; Countdown is the
+// frames left before the race starts, 0 when it is not starting.
+type LobbyState struct {
+	Course    int
+	Laps      int
+	Countdown int
+	Slots     []Slot
+}
+
+// Start begins a race: what to build, and which karts are this console's.
+type Start struct {
+	Course int
+	Laps   int
+	Seed   uint64
+	Colors []int
+	Karts  [MaxLocal]int
+}
+
+// A Snapshot is the race after a tick: every kart, the road items, the
+// events of the tick, and Ack, the sequence of the last input of the
+// console the snapshot is for that went into it. Road items carry their
+// lateral position in 1/XScale units; a kart's Held is not sent.
+type Snapshot struct {
+	Tick       uint32
+	Ack        uint32
+	Karts      []gokart.Kart
+	Missiles   []gokart.Missile
+	Oils       []gokart.Oil
+	Bombs      []gokart.Bomb
+	Fakes      []gokart.Fake
+	Boxes      []int // frames until each box is back; 0 when present
+	Coins      []bool
+	Cones      []gokart.Cone
+	Bumps      []gokart.Bump
+	Hits       []gokart.Hit
+	Pickups    []int
+	CoinPicks  []int
+	Stolen     []int
+	Explosions []gokart.Explosion
+	PropHits   []gokart.PropHit
+	ConeHits   []gokart.ConeHit
+}
+
+// PackInput packs an Input in a byte.
+func PackInput(in gokart.Input) byte {
+	var b byte
+	if in.Accel {
+		b |= 1
+	}
+	if in.Brake {
+		b |= 2
+	}
+	if in.Left {
+		b |= 4
+	}
+	if in.Right {
+		b |= 8
+	}
+	if in.Use {
+		b |= 16
+	}
+	return b
+}
+
+// UnpackInput is the reverse of PackInput.
+func UnpackInput(b byte) gokart.Input {
+	return gokart.Input{Accel: b&1 != 0, Brake: b&2 != 0, Left: b&4 != 0, Right: b&8 != 0, Use: b&16 != 0}
+}
+
+// Capture takes a Snapshot of r after its last Step.
+func Capture(r *gokart.Race, ack uint32) *Snapshot {
+	s := &Snapshot{Tick: uint32(r.Tick), Ack: ack,
+		Karts: r.Karts, Missiles: r.Missiles, Oils: r.Oils, Bombs: r.Bombs, Fakes: r.Fakes, Cones: r.Cones,
+		Bumps: r.Bumps, Hits: r.Hits, Pickups: r.Pickups, CoinPicks: r.CoinPickups, Stolen: r.Stolen,
+		Explosions: r.Explosions, PropHits: r.PropHits, ConeHits: r.ConeHits}
+	s.Boxes = make([]int, len(r.Boxes))
+	for i, b := range r.Boxes {
+		if b.Respawn > r.Tick {
+			s.Boxes[i] = b.Respawn - r.Tick
+		}
+	}
+	s.Coins = make([]bool, len(r.RoadCoins))
+	for i, c := range r.RoadCoins {
+		s.Coins[i] = c.Taken
+	}
+	return s
+}
+
+// Apply puts the Snapshot's state into r, a race built like the
+// server's; the events of the tick are r's events afterwards.
+func (s *Snapshot) Apply(r *gokart.Race) {
+	r.Tick = int(s.Tick)
+	copy(r.Karts, s.Karts)
+	r.Missiles = append(r.Missiles[:0], s.Missiles...)
+	r.Oils = append(r.Oils[:0], s.Oils...)
+	r.Bombs = append(r.Bombs[:0], s.Bombs...)
+	r.Fakes = append(r.Fakes[:0], s.Fakes...)
+	for i := range r.Boxes {
+		if i < len(s.Boxes) {
+			r.Boxes[i].Respawn = 0
+			if s.Boxes[i] > 0 {
+				r.Boxes[i].Respawn = r.Tick + s.Boxes[i]
+			}
+		}
+	}
+	for i := range r.RoadCoins {
+		if i < len(s.Coins) {
+			r.RoadCoins[i].Taken = s.Coins[i]
+		}
+	}
+	copy(r.Cones, s.Cones)
+	r.Bumps = append(r.Bumps[:0], s.Bumps...)
+	r.Hits = append(r.Hits[:0], s.Hits...)
+	r.Pickups = append(r.Pickups[:0], s.Pickups...)
+	r.CoinPickups = append(r.CoinPickups[:0], s.CoinPicks...)
+	r.Stolen = append(r.Stolen[:0], s.Stolen...)
+	r.Explosions = append(r.Explosions[:0], s.Explosions...)
+	r.PropHits = append(r.PropHits[:0], s.PropHits...)
+	r.ConeHits = append(r.ConeHits[:0], s.ConeHits...)
+	for _, h := range s.PropHits {
+		r.Track.Segments[h.Seg].Props[h.Prop].Down = r.Tick + gokart.PropDown
+	}
+}

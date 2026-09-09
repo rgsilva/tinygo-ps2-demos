@@ -17,31 +17,10 @@ import (
 )
 
 const (
-	laps      = 3
-	countdown = 180 // frames of start lights before the race
+	laps      = gokart.Laps
+	countdown = gokart.Countdown
 	bots      = 4
 )
-
-// Bot tuning: lane and top speed (fraction of MaxSpeed) by grid slot.
-var (
-	botLanes = [bots]float32{-0.5, 0.5, -0.5, 0.5}
-	botTops  = [bots]float32{0.99, 0.96, 0.93, 0.9}
-)
-
-// A bot's personality for one race: a reaction delay at the start and a
-// lane offset that wanders every few seconds.
-type bot struct {
-	delay  int // frames after green before it accelerates
-	offset float32
-	next   int // raceFrame of the next wander
-}
-
-func (b *bot) wander(r *rand.Rand, frame int) {
-	if frame >= b.next {
-		b.offset = (r.Float32() - 0.5) * 0.5
-		b.next = frame + 120 + r.IntN(240)
-	}
-}
 
 func main() {
 	debug.Init()
@@ -173,7 +152,7 @@ type game struct {
 	hero      int // the player's kart: the last grid slot, behind the bots
 	heroColor int
 	inputs    []gokart.Input
-	bots      [bots]bot
+	bots      [bots]gokart.Bot
 	rng       *rand.Rand
 
 	frame     int // since boot, drives the serial markers
@@ -206,7 +185,7 @@ func (g *game) restart() {
 	g.heldItem, g.heldUses = gokart.ItemNone, 0
 	g.rng = rand.New(rand.NewPCG(uint64(g.races), 3))
 	for i := range g.bots {
-		g.bots[i] = bot{delay: g.rng.IntN(24)}
+		g.bots[i] = gokart.NewBot(g.rng, i)
 	}
 	g.raceFrame = 0
 	g.lastLap = 0
@@ -271,12 +250,7 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 		}
 	}
 	for i := 0; i < bots; i++ {
-		b := &g.bots[i]
-		b.wander(g.rng, g.raceFrame)
-		g.inputs[i] = g.race.Drive(i, botLanes[i]+b.offset, botTops[i])
-		if g.raceFrame < countdown+b.delay {
-			g.inputs[i].Accel = false
-		}
+		g.inputs[i] = g.bots[i].Input(g.rng, g.race, i, g.raceFrame)
 	}
 	g.inputs[g.hero] = in
 	if g.raceFrame < countdown {
