@@ -341,7 +341,9 @@ def main():
         try:
             helpers = visual.NetHelpers()
         except OSError as e:
-            return finish("ERROR", f"net helpers: {e}")
+            if args.pine_slot == 28011:
+                return finish("ERROR", f"net helpers: {e}")
+            say(f"net helpers: {e}: a first instance's serve this one too")
 
     block_addr = None
     symbols = args.elf_symbols or (None if disc else elf)

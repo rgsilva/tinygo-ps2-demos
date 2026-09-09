@@ -356,7 +356,7 @@ func (s *server) start() {
 			s.startMsg[c.key] = (&proto.Start{Course: s.course, Laps: gokart.Laps, Seed: seed, Colors: colors, Karts: c.karts}).Encode()
 		}
 	}
-	log.Printf("race %d on %s: %d karts, %d bots", s.races, gokart.Courses[s.course].Name, n, s.botKarts)
+	log.Printf("race %d on %s: %d karts, %d bots, colors %v", s.races, gokart.Courses[s.course].Name, n, s.botKarts, colors)
 }
 
 func (s *server) raceStep() {

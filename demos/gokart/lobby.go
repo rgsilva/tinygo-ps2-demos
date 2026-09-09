@@ -51,7 +51,7 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 		n.req.Ready = !n.req.Ready
 		debug.Serialf("net ready %v\n", n.req.Ready)
 	}
-	if !n.req.Ready {
+	if !n.req.Ready && n.req.Colors[0] >= 0 {
 		if p.Right && !g.held.Right {
 			n.req.Colors[0] = (n.req.Colors[0] + 1) % numColors
 		}
@@ -89,7 +89,7 @@ func (g *game) drawLobby() {
 				text += "  READY"
 			}
 			mine := i == n.slots[0]
-			if mine {
+			if mine && n.req.Colors[0] >= 0 {
 				hudText(r, 20, y, 2, ">")
 				text = fmt.Sprintf("PLAYER %d  < %s >", i+1, colorNames[n.req.Colors[0]])
 				if n.req.Ready {

@@ -70,7 +70,7 @@ func (n *netClient) enter(state int, frame int, status string) {
 
 // begin starts the connection: an address, then the server.
 func (n *netClient) begin(frame int) {
-	n.req = proto.Lobby{Course: -1}
+	n.req = proto.Lobby{Course: -1, Colors: [proto.MaxLocal]int{-1, -1}}
 	n.ticks = 0
 	cfg, err := ps2ip.GetConfig()
 	if err == nil && cfg.Bound {
@@ -111,6 +111,11 @@ func (n *netClient) connect(frame int) {
 		n.enter(netFailed, frame, "NO SOCKET")
 		return
 	}
+	// A local port of our own choosing: the stack would hand every
+	// console the same first port, and behind the emulator's network
+	// (one host address for all instances) that made them one client.
+	port := uint16(40000 + (time.Now().UnixNano()/1000)%20000)
+	n.d.Bind(fd, netip.AddrPortFrom(netip.IPv4Unspecified(), port))
 	if err := n.d.Connect(fd, "", n.server); err != nil {
 		n.d.Close(fd)
 		n.enter(netFailed, frame, "NO SOCKET")
@@ -224,17 +229,26 @@ func (n *netClient) handle(b []byte, frame int) byte {
 		var w proto.Welcome
 		if w.Decode(b) == nil && n.state == netHello {
 			n.slots = w.Slots
+			n.req.Colors = [proto.MaxLocal]int{-1, -1}
 			n.enter(netLobby, frame, "")
 			debug.Serialf("net lobby slot %d\n", w.Slots[0])
 		}
 	case proto.KindLobbyState:
-		n.lobby.Decode(b)
+		if n.lobby.Decode(b) == nil && n.state == netLobby {
+			// The server's pick of a color stands until the player
+			// changes it.
+			for i := 0; i < n.players; i++ {
+				if s := n.slots[i]; n.req.Colors[i] < 0 && s >= 0 && s < len(n.lobby.Slots) {
+					n.req.Colors[i] = n.lobby.Slots[s].Color
+				}
+			}
+		}
 	case proto.KindStart:
 		if n.state != netRacing && n.start.Decode(b) == nil {
 			n.enter(netRacing, frame, "")
 			n.log = proto.InputLog{}
 			n.ticks = 0
-			debug.Serialf("net start course %d kart %d of %d\n", n.start.Course, n.start.Karts[0], len(n.start.Colors))
+			debug.Serialf("net start course %d kart %d of %d color %d\n", n.start.Course, n.start.Karts[0], len(n.start.Colors), n.start.Colors[n.start.Karts[0]])
 			return proto.KindStart
 		}
 	case proto.KindSnapshot:
