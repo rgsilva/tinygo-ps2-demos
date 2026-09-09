@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"ps2go/lib/debug"
 	"ps2go/lib/gokart"
 	"ps2go/lib/gokart/proto"
@@ -88,24 +86,28 @@ func (g *game) drawLobby() {
 		y += 30 * r.sy
 		hudText(r, 44, y, 2, "COURSE < "+gokart.Courses[n.lobby.Course].Name+" >")
 		y += 30 * r.sy
+		// In columns: the name, then the color, then READY, so that
+		// nothing has to be formatted on every frame.
+		const colorX, readyX = 190, 300
 		for i, s := range n.lobby.Slots {
-			text := fmt.Sprintf("PLAYER %d  %-7s", i+1, colorNames[s.Color%numColors])
-			if s.Ready {
-				text += "  READY"
-			}
+			color, ready := colorNames[s.Color%numColors], s.Ready
 			mine := i == n.slots[0]
 			if mine && n.req.Colors[0] >= 0 {
 				hudText(r, 20, y, 2, ">")
-				text = fmt.Sprintf("PLAYER %d  < %s >", i+1, colorNames[n.req.Colors[0]])
-				if n.req.Ready {
-					text += "  READY"
-				}
+				color, ready = colorNames[n.req.Colors[0]], n.req.Ready
+				hudText(r, colorX-20, y, 2, "<")
+				hudText(r, colorX+90, y, 2, ">")
 			}
-			hudText(r, 44, y, 2, text)
+			hudText(r, 44, y, 2, playerText[clamp(i, len(playerText)-1)])
+			hudText(r, colorX, y, 2, color)
+			if ready {
+				hudGold(r, readyX, y, 2, "READY")
+			}
 			y += 20 * r.sy
 		}
 		for i := len(n.lobby.Slots); i < 5; i++ {
-			hudText(r, 44, y, 2, fmt.Sprintf("PLAYER %d  BOT", i+1))
+			hudText(r, 44, y, 2, playerText[clamp(i, len(playerText)-1)])
+			hudText(r, colorX, y, 2, "BOT")
 			y += 20 * r.sy
 		}
 		y += 10 * r.sy
@@ -113,7 +115,8 @@ func (g *game) drawLobby() {
 		case n.lobby.Racing:
 			hudGold(r, 44, y, 2, "A RACE IS ON, WAIT FOR IT TO END")
 		case n.lobby.Countdown > 0:
-			hudGold(r, 44, y, 2, fmt.Sprintf("STARTING IN %d", (n.lobby.Countdown+59)/60))
+			hudGold(r, 44, y, 2, "STARTING IN")
+			hudGold(r, 44+12*16, y, 2, countText[clamp((n.lobby.Countdown+59)/60, len(countText)-1)])
 		case n.req.Ready:
 			hudText(r, 44, y, 2, "WAITING FOR THE OTHERS")
 		}

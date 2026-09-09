@@ -55,6 +55,16 @@ func (w *writer) count(n int)  { w.u8(n) }
 
 var errVersion = errors.New("proto: another version")
 
+// fit returns s with length n, keeping the array it has when that is
+// big enough: a snapshot arrives every tick, and building its lists
+// again each time is what wakes the collector up in mid-frame.
+func fit[T any](s []T, n int) []T {
+	if cap(s) >= n {
+		return s[:n]
+	}
+	return make([]T, n)
+}
+
 // XScale is the resolution of a road item's lateral position: 1/60 of
 // a road half-width, in a byte.
 const XScale = 60
@@ -122,7 +132,7 @@ func (in *Inputs) Decode(b []byte) error {
 	r.u8()
 	in.Seq = r.u32()
 	n := r.count()
-	in.Frames = make([][MaxLocal]byte, n)
+	in.Frames = fit(in.Frames, n)
 	for i := range in.Frames {
 		copy(in.Frames[i][:], r.take(MaxLocal))
 	}
@@ -331,7 +341,7 @@ func (s *Snapshot) Decode(b []byte) error {
 	r.u8()
 	s.Tick = r.u32()
 	s.Ack = r.u32()
-	s.Karts = make([]gokart.Kart, r.count())
+	s.Karts = fit(s.Karts, r.count())
 	for i := range s.Karts {
 		k := &s.Karts[i]
 		k.Pos = r.f32()
@@ -359,7 +369,7 @@ func (s *Snapshot) Decode(b []byte) error {
 		k.Shield = r.u16()
 		k.Bullet = r.u16()
 	}
-	s.Missiles = make([]gokart.Missile, r.count())
+	s.Missiles = fit(s.Missiles, r.count())
 	for i := range s.Missiles {
 		m := &s.Missiles[i]
 		m.Pos = r.f32()
@@ -368,60 +378,60 @@ func (s *Snapshot) Decode(b []byte) error {
 		m.Life = r.u16()
 		m.Dir = float32(r.i8())
 	}
-	s.Oils = make([]gokart.Oil, r.count())
+	s.Oils = fit(s.Oils, r.count())
 	for i := range s.Oils {
 		s.Oils[i] = gokart.Oil{Pos: r.f32(), X: r.x(), Owner: r.u8()}
 	}
-	s.Bombs = make([]gokart.Bomb, r.count())
+	s.Bombs = fit(s.Bombs, r.count())
 	for i := range s.Bombs {
 		s.Bombs[i] = gokart.Bomb{Pos: r.f32(), X: r.x(), Owner: r.u8(), Fuse: r.u16()}
 	}
-	s.Fakes = make([]gokart.Fake, r.count())
+	s.Fakes = fit(s.Fakes, r.count())
 	for i := range s.Fakes {
 		s.Fakes[i] = gokart.Fake{Pos: r.f32(), X: r.x(), Owner: r.u8()}
 	}
-	s.Boxes = make([]int, r.count())
+	s.Boxes = fit(s.Boxes, r.count())
 	for i := range s.Boxes {
 		s.Boxes[i] = r.u16()
 	}
-	s.Coins = make([]bool, r.count())
+	s.Coins = fit(s.Coins, r.count())
 	for i := 0; i < len(s.Coins); i += 8 {
 		b := r.u8()
 		for j := 0; j < 8 && i+j < len(s.Coins); j++ {
 			s.Coins[i+j] = b&(1<<j) != 0
 		}
 	}
-	s.Cones = make([]gokart.Cone, r.count())
+	s.Cones = fit(s.Cones, r.count())
 	for i := range s.Cones {
 		s.Cones[i] = gokart.Cone{Pos: r.f32(), X: r.x()}
 	}
-	s.Bumps = make([]gokart.Bump, r.count())
+	s.Bumps = fit(s.Bumps, r.count())
 	for i := range s.Bumps {
 		s.Bumps[i] = gokart.Bump{Rear: r.u8(), Front: r.u8()}
 	}
-	s.Hits = make([]gokart.Hit, r.count())
+	s.Hits = fit(s.Hits, r.count())
 	for i := range s.Hits {
 		s.Hits[i] = gokart.Hit{Kart: r.u8(), Item: r.u8()}
 	}
-	list := func() []int {
-		l := make([]int, r.count())
+	list := func(l []int) []int {
+		l = fit(l, r.count())
 		for i := range l {
 			l[i] = r.u8()
 		}
 		return l
 	}
-	s.Pickups = list()
-	s.CoinPicks = list()
-	s.Stolen = list()
-	s.Explosions = make([]gokart.Explosion, r.count())
+	s.Pickups = list(s.Pickups)
+	s.CoinPicks = list(s.CoinPicks)
+	s.Stolen = list(s.Stolen)
+	s.Explosions = fit(s.Explosions, r.count())
 	for i := range s.Explosions {
 		s.Explosions[i] = gokart.Explosion{Pos: r.f32(), X: r.f32()}
 	}
-	s.PropHits = make([]gokart.PropHit, r.count())
+	s.PropHits = fit(s.PropHits, r.count())
 	for i := range s.PropHits {
 		s.PropHits[i] = gokart.PropHit{Kart: r.u8(), Seg: r.u16(), Prop: r.u8()}
 	}
-	s.ConeHits = make([]gokart.ConeHit, r.count())
+	s.ConeHits = fit(s.ConeHits, r.count())
 	for i := range s.ConeHits {
 		s.ConeHits[i] = gokart.ConeHit{Kart: r.u8(), Cone: r.u8()}
 	}

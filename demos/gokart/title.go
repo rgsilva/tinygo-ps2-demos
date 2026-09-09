@@ -142,6 +142,9 @@ func (g *game) enter(mode int) {
 	g.title.shown = g.frame
 	g.title.idle = 0
 	from := g.mode
+	if from == modeRace && mode != modeRace {
+		g.perf.race(false, g.frame)
+	}
 	g.mode = mode
 	switch mode {
 	case modeSplash, modeMenu, modeLobby:
@@ -161,6 +164,7 @@ func (g *game) enter(mode int) {
 		g.r.hero.SetData(heroSheets[color])
 		g.r.loadRace()
 		g.restart()
+		g.perf.race(true, g.frame)
 	}
 }
 

@@ -23,3 +23,7 @@ until race 200:
 pad cross 4
 until race 500:
 shot gokart-net-driving 40
+# Leaving the race prints what it allocated and how often the collector
+# ran: a race that starts allocating again shows up here.
+pad triangle
+until perf race

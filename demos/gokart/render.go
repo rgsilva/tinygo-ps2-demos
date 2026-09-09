@@ -1,9 +1,7 @@
 package main
 
 import (
-	"fmt"
 	"math"
-	"sort"
 	"unsafe"
 
 	"ps2go/lib/gokart"
@@ -245,6 +243,22 @@ func newRenderer(gs gskit.GSGlobal) *renderer {
 	return r
 }
 
+// sortByDepth orders the sprites far to near, a shell sort: the
+// standard sort takes an interface and swaps through reflection, which
+// allocates on every frame and is slow on the R5900.
+func sortByDepth(s []sprite) {
+	for gap := len(s) / 2; gap > 0; gap /= 2 {
+		for i := gap; i < len(s); i++ {
+			v := s[i]
+			j := i
+			for ; j >= gap && s[j-gap].z < v.z; j -= gap {
+				s[j] = s[j-gap]
+			}
+			s[j] = v
+		}
+	}
+}
+
 // loadRace puts the race set in VRAM after the base set (over whatever
 // the title screens had there); the course's textures follow.
 func (r *renderer) loadRace() {
@@ -454,7 +468,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	r.addBursts(race, camZ, camX, frame)
 
 	// Far to near, with the hero drawn among them at its own depth.
-	sort.Slice(r.sprites, func(i, j int) bool { return r.sprites[i].z > r.sprites[j].z })
+	sortByDepth(r.sprites)
 	heroDrawn := false
 	for i := range r.sprites {
 		if !heroDrawn && r.sprites[i].z < r.playerZ {
@@ -1070,7 +1084,7 @@ func (r *renderer) drawSlot(cx, cy, rad float32, item, uses, rolling int, badge 
 	ir := rad * 0.68
 	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-ir, cy-ir*r.sy, 4, u, 0, cx+ir, cy+ir*r.sy, 4, u+itemCell, itemCell, white)
 	if rolling == 0 && uses > 1 {
-		text := fmt.Sprintf("X%d", uses)
+		text := usesText[clamp(uses, len(usesText)-1)]
 		if badge >= 2 {
 			hudText(r, cx+rad*0.45, cy+rad*0.5*r.sy, badge, text)
 		} else {
@@ -1313,5 +1327,5 @@ func (r *renderer) drawCoins(coins int, since int, frame int) {
 	gskit.FontPrintXY(r.gs, r.font, x+scale, y+scale*r.sy, 4, scale, scale*r.sy, shadow, "\x01")
 	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, rim, "\x01")
 	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, face, "\x02")
-	hudText(r, x+8*scale+6, y, 2, fmt.Sprintf("%d", coins))
+	hudText(r, x+8*scale+6, y, 2, countText[clamp(coins, len(countText)-1)])
 }

@@ -24,17 +24,30 @@ func (l *InputLog) Push(in [MaxLocal]byte) uint32 {
 	return l.Seq
 }
 
-// Message is the Inputs datagram for the last n frames.
-func (l *InputLog) Message(n int) *Inputs {
-	msg := &Inputs{Seq: l.Seq}
-	for s := int64(l.Seq) - int64(n) + 1; s <= int64(l.Seq); s++ {
-		if s >= 1 {
-			if e := l.ring[uint32(s)%InputLogSize]; e.seq == uint32(s) {
-				msg.Frames = append(msg.Frames, e.in)
-			}
+// Append writes the Inputs message for the last n frames into buf and
+// returns it: the console sends one every frame, so it must not
+// allocate.
+func (l *InputLog) Append(buf []byte, n int) []byte {
+	first := int64(l.Seq) - int64(n) + 1
+	if first < 1 {
+		first = 1
+	}
+	frames := 0
+	for s := first; s <= int64(l.Seq); s++ {
+		if l.ring[uint32(s)%InputLogSize].seq == uint32(s) {
+			frames++
 		}
 	}
-	return msg
+	w := writer{b: buf[:0]}
+	w.u8(KindInputs)
+	w.u32(l.Seq)
+	w.count(frames)
+	for s := first; s <= int64(l.Seq); s++ {
+		if e := l.ring[uint32(s)%InputLogSize]; e.seq == uint32(s) {
+			w.b = append(w.b, e.in[:]...)
+		}
+	}
+	return w.b
 }
 
 // Replay applies the logged inputs after ack of local player local to

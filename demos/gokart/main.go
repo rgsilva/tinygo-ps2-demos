@@ -4,7 +4,6 @@ package main
 import (
 	"fmt"
 	"math/rand/v2"
-	"time"
 
 	"ps2go/lib/debug"
 	"ps2go/lib/dmakit"
@@ -133,8 +132,9 @@ func main() {
 		if ok {
 			g.held = p
 		}
+		g.perf.endWork()
 		gskit.SyncFlip(gs)
-		start := time.Now()
+		g.perf.frame(g.online, g.net.predict)
 		gskit.SetActive(gs)
 		gskit.Clear(gs, 0, 0, 0, 0x80, 0)
 		switch g.mode {
@@ -146,14 +146,10 @@ func main() {
 			g.drawTitle()
 		}
 		gskit.QueueExec(gs)
-		g.work = time.Since(start)
 		g.frame++
-		if g.mode != modeRace && g.frame%100 == 0 {
-			debug.Serialf("title frame %d: %v\n", g.frame, g.work)
-		}
 		if g.mode == modeRace && g.raceFrame%50 == 0 {
 			k := &g.race.Karts[g.hero]
-			debug.Serialf("race %d: %v seg %d y %.0f\n", g.raceFrame, g.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
+			debug.Serialf("race %d: %v seg %d y %.0f\n", g.raceFrame, g.perf.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
 		}
 	}
 }
@@ -183,6 +179,7 @@ type game struct {
 	heldItem  int // the hero's item last frame
 	coinAt    int // frame of the hero's last coin
 	heldUses  int
+	perf      perf
 	auto      bool
 	online    bool // the race runs on the server
 	netOK     bool // the network modules loaded
@@ -190,7 +187,6 @@ type game struct {
 	pred      gokart.Kart // the player's kart as predicted
 	held      libpad.ReadResult
 	lastLap   int
-	work      time.Duration // CPU time of a frame, without the vsync wait
 
 	msg      banner
 	lampsPos banner // the lamps slide like a banner
@@ -361,6 +357,7 @@ func (g *game) stepOnline(in gokart.Input) bool {
 	}
 	g.race.ClearEvents()
 	if n.fresh {
+		g.perf.snapshot()
 		n.snap.Apply(g.race)
 		g.raceFrame = g.race.Tick - 1
 		if n.predict {
@@ -477,14 +474,7 @@ func (g *game) draw() {
 	r := g.r
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
-	netInfo := ""
-	if g.online {
-		netInfo = "  PREDICTION OFF"
-		if g.net.predict {
-			netInfo = "  PREDICTION ON"
-		}
-	}
-	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work, netInfo)
+	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.perf.text)
 	r.drawItemSlots(k, g.frame)
 	r.drawCoins(k.Coins, g.coinAt, g.frame)
 	r.drawCoinFly(g.frame)
@@ -531,7 +521,49 @@ func lampState(frame int) int {
 
 var ordinals = [...]string{"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH"}
 
-func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, work time.Duration, netInfo string) {
+// The HUD's numbers as text, built once: formatting them every frame
+// allocates, and on the console the collector runs in the middle of a
+// frame once enough has piled up.
+var (
+	speedText  [512]string  // "nnn KM/H"
+	countText  [16]string   // the coin counter
+	usesText   [8]string    // "X2", "X3"
+	playerText [8]string    // the lobby's rows
+	lapText    [8][8]string // "LAP n/m"
+)
+
+func init() {
+	for i := range speedText {
+		speedText[i] = fmt.Sprintf("%3d KM/H", i)
+	}
+	for i := range countText {
+		countText[i] = fmt.Sprintf("%d", i)
+	}
+	for i := range usesText {
+		usesText[i] = fmt.Sprintf("X%d", i)
+	}
+	for i := range playerText {
+		playerText[i] = fmt.Sprintf("PLAYER %d", i+1)
+	}
+	for i := range lapText {
+		for j := range lapText[i] {
+			lapText[i][j] = fmt.Sprintf("LAP %d/%d", i, j)
+		}
+	}
+}
+
+// clamp keeps an index inside a table.
+func clamp(v, max int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > max {
+		return max
+	}
+	return v
+}
+
+func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, perfText string) {
 	lap := k.Lap // line crossings: the first one starts lap 1
 	if lap < 1 {
 		lap = 1
@@ -539,12 +571,11 @@ func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, work time.D
 	if lap > laps {
 		lap = laps
 	}
-	hudText(r, 12, 10*r.sy, 2, fmt.Sprintf("LAP %d/%d", lap, laps))
+	hudText(r, 12, 10*r.sy, 2, lapText[clamp(lap, 7)][clamp(laps, 7)])
 	hudText(r, 12, 30*r.sy, 3, ordinals[(position-1)%len(ordinals)])
-	speed := fmt.Sprintf("%3.0f KM/H", k.Speed/gokart.MaxSpeed*gokart.TopKMH)
+	speed := speedText[clamp(int(k.Speed/gokart.MaxSpeed*gokart.TopKMH+0.5), len(speedText)-1)]
 	hudText(r, r.w-12-r.font.TextWidth(speed, 2), 10*r.sy, 2, speed)
-	ms := float32(work.Microseconds()) / 1000
-	hudText(r, 12, r.h-20*r.sy, 1, fmt.Sprintf("FRAME %d  %.1f MS%s", frame, ms, netInfo))
+	hudText(r, 12, r.h-20*r.sy, 1, perfText)
 }
 
 // hudText prints white text with a drop shadow; scale is whole pixels of

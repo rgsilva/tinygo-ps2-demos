@@ -6,21 +6,38 @@ import (
 	"ps2go/lib/gokart"
 )
 
+// message decodes what Append wrote, as the server sees it.
+func message(t *testing.T, l *InputLog, buf []byte, n int) (Inputs, []byte) {
+	t.Helper()
+	buf = l.Append(buf, n)
+	var in Inputs
+	if err := in.Decode(buf); err != nil {
+		t.Fatal(err)
+	}
+	return in, buf
+}
+
 func TestInputLogMessages(t *testing.T) {
 	var l InputLog
-	if m := l.Message(3); m.Seq != 0 || len(m.Frames) != 0 {
+	m, buf := message(t, &l, nil, 3)
+	if m.Seq != 0 || len(m.Frames) != 0 {
 		t.Fatalf("empty log: %+v", m)
 	}
 	l.Push([MaxLocal]byte{1})
-	if m := l.Message(3); m.Seq != 1 || len(m.Frames) != 1 || m.Frames[0][0] != 1 {
+	m, buf = message(t, &l, buf, 3)
+	if m.Seq != 1 || len(m.Frames) != 1 || m.Frames[0][0] != 1 {
 		t.Fatalf("one input: %+v", m)
 	}
 	for i := 2; i <= 100; i++ {
 		l.Push([MaxLocal]byte{byte(i)})
 	}
-	m := l.Message(3)
+	m, buf = message(t, &l, buf, 3)
 	if m.Seq != 100 || len(m.Frames) != 3 || m.Frames[0][0] != 98 || m.Frames[2][0] != 100 {
 		t.Fatalf("history: %+v", m)
+	}
+	// The buffer is reused: a shorter message must not leave a tail.
+	if n := len(l.Append(buf, 1)); n != 1+4+1+MaxLocal {
+		t.Fatalf("one frame in %d bytes", n)
 	}
 }
 

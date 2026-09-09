@@ -59,6 +59,7 @@ type netClient struct {
 	snap     proto.Snapshot
 	fresh    bool // a snapshot arrived this frame
 	predict  bool
+	sendBuf  []byte
 	ticks    int // snapshots applied
 	buf      []byte
 }
@@ -284,7 +285,8 @@ func (n *netClient) handle(b []byte, frame int) byte {
 // sendInputs sends this frame's input with the last few before it.
 func (n *netClient) sendInputs(in [proto.MaxLocal]byte) {
 	n.log.Push(in)
-	n.send(n.log.Message(inputHistory).Encode())
+	n.sendBuf = n.log.Append(n.sendBuf, inputHistory)
+	n.send(n.sendBuf)
 }
 
 // predicted is the console's kart as it should look now: the server's
