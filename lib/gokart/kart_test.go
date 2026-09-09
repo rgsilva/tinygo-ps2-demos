@@ -833,3 +833,26 @@ func TestRoadCoinTakenOnce(t *testing.T) {
 		t.Fatalf("coins %d %d taken %v", r.Karts[0].Coins, r.Karts[1].Coins, r.RoadCoins[0].Taken)
 	}
 }
+
+func TestLeaderNeverRollsAForwardMissile(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 5, 3, 1)
+	for i := range r.Karts {
+		r.Karts[i].Pos = 10 * SegmentLength
+	}
+	r.Karts[0].Pos = 50 * SegmentLength // well ahead
+	for i := 0; i < 2000; i++ {
+		if item := r.roll(0); item == ItemMissile || item == ItemTripleMissile {
+			t.Fatalf("the leader rolled item %d", item)
+		}
+	}
+	r.Karts[0].Pos = 0 // last now
+	got := false
+	for i := 0; i < 2000 && !got; i++ {
+		got = r.roll(0) == ItemMissile
+	}
+	if !got {
+		t.Fatal("the last kart never rolled a missile")
+	}
+}

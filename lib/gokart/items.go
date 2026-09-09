@@ -193,6 +193,8 @@ var (
 		ItemBomb: 5, ItemInk: 8, ItemSteal: 10, ItemFakeBox: 2, ItemCoin: 0, ItemBullet: 10, ItemTripleBoost: 10, ItemTripleMissile: 6,
 	}
 	lastOnly = [itemKinds]bool{ItemLightning: true, ItemTripleMissile: true, ItemBullet: true}
+	// Never for the leader: a forward missile with nobody ahead.
+	notLeader = [itemKinds]bool{ItemMissile: true, ItemTripleMissile: true}
 )
 
 // roll picks an item for kart i by its position.
@@ -205,7 +207,7 @@ func (r *Race) roll(i int) int {
 	var w [itemKinds]float32
 	total := float32(0)
 	for k := range w {
-		if lastOnly[k] && pos != len(r.Karts) {
+		if lastOnly[k] && pos != len(r.Karts) || notLeader[k] && pos == 1 {
 			continue
 		}
 		w[k] = leaderWeights[k]*(1-f) + lastWeights[k]*f

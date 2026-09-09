@@ -26,14 +26,17 @@ const (
 
 func main() {
 	debug.Init()
+	debug.Printf("GoKart loading")
 	// The network modules go first (Load resets the IOP); the addresses
 	// come when a network mode asks for them.
 	netOK := true
-	if err := ps2net.Load(); err != nil {
-		debug.Printf("network: %v\n", err)
+	dot := func() { debug.Printf(".") }
+	if err := ps2net.LoadWith(dot); err != nil {
+		debug.Serialf("network: %v\n", err)
 		netOK = false
 		must(sifrpc.ResetAndPatchIOP())
 	}
+	dot()
 	debug.Serialf("network modules %v\n", netOK)
 	_, err := sifrpc.LoadModuleBuffer(iop.Freesio2)
 	must(err)
@@ -42,11 +45,13 @@ func main() {
 	must(libpad.Init())
 	pad, err := libpad.PortOpen(libpad.PORT_0, libpad.SLOT_0)
 	must(err)
+	dot()
 
 	dmakit.Init(dmakit.D_CTRL_RELE_OFF, dmakit.D_CTRL_MFD_OFF, dmakit.D_CTRL_STS_UNSPEC,
 		dmakit.D_CTRL_STD_OFF, dmakit.D_CTRL_RCYC_8, 1<<dmakit.DMA_CHANNEL_GIF)
 	dmakit.ChannelInit(dmakit.DMA_CHANNEL_GIF)
 
+	debug.Printf(".\n")
 	gs := gskit.InitGlobal()
 	gs.SetInterlace(gskit.GS_NONINTERLACED)
 	gs.SetField(gskit.GS_FRAME)
@@ -472,7 +477,14 @@ func (g *game) draw() {
 	r := g.r
 	k := &g.race.Karts[g.hero]
 	r.drawFrame(g.race, g.hero, g.frame)
-	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work)
+	netInfo := ""
+	if g.online {
+		netInfo = "  PREDICTION OFF"
+		if g.net.predict {
+			netInfo = "  PREDICTION ON"
+		}
+	}
+	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.work, netInfo)
 	r.drawItemSlots(k, g.frame)
 	r.drawCoins(k.Coins, g.coinAt, g.frame)
 	r.drawCoinFly(g.frame)
@@ -519,7 +531,7 @@ func lampState(frame int) int {
 
 var ordinals = [...]string{"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH"}
 
-func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, work time.Duration) {
+func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, work time.Duration, netInfo string) {
 	lap := k.Lap // line crossings: the first one starts lap 1
 	if lap < 1 {
 		lap = 1
@@ -532,7 +544,7 @@ func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, work time.D
 	speed := fmt.Sprintf("%3.0f KM/H", k.Speed/gokart.MaxSpeed*gokart.TopKMH)
 	hudText(r, r.w-12-r.font.TextWidth(speed, 2), 10*r.sy, 2, speed)
 	ms := float32(work.Microseconds()) / 1000
-	hudText(r, 12, r.h-20*r.sy, 1, fmt.Sprintf("FRAME %d  %.1f MS", frame, ms))
+	hudText(r, 12, r.h-20*r.sy, 1, fmt.Sprintf("FRAME %d  %.1f MS%s", frame, ms, netInfo))
 }
 
 // hudText prints white text with a drop shadow; scale is whole pixels of

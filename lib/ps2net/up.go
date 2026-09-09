@@ -34,10 +34,19 @@ func Up(cfg ps2ip.Config, timeout time.Duration) (ps2ip.Config, error) {
 // Load resets the IOP and loads the network modules onto it, then waits
 // for the link: everything of Up but the addresses, for a program that
 // configures them later (ps2ip.StartDHCP) while it does other things.
-func Load() error {
+func Load() error { return LoadWith(nil) }
+
+// LoadWith is Load calling progress, when given, after each step.
+func LoadWith(progress func()) error {
+	step := func() {
+		if progress != nil {
+			progress()
+		}
+	}
 	if err := sifrpc.ResetAndPatchIOP(); err != nil {
 		return err
 	}
+	step()
 	for _, m := range []struct {
 		name string
 		data []byte
@@ -50,6 +59,7 @@ func Load() error {
 				return err
 			}
 		}
+		step()
 	}
 	if err := ps2ip.Init(); err != nil {
 		return err
