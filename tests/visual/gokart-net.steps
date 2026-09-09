@@ -1,9 +1,11 @@
 # GoKart on the local network (run with --net, the harness hosts the
 # server): the menu's LOCAL NETWORK entry, the lobby once the server
 # welcomed the console, ready, then the race the server runs: the grid
-# under the lights, and the road with the console accelerating for four
-# seconds after the green light (the kart's place then varies by a few
-# segments with the timing, hence the loose tolerance).
+# under the lights once the course banner is gone (the race clock is the
+# server's, the banner runs on the console's, a few frames apart between
+# runs), and the road with the console accelerating for four seconds
+# after the green light (the kart's place then varies by a few segments
+# with the timing, hence the loose tolerance).
 until screen 0 ready
 pad cross
 until screen 1 ready
@@ -15,7 +17,7 @@ sleep 1
 shot gokart-net-lobby
 pad cross
 until net start
-until race 100:
+until race 150:
 shot gokart-net-grid
 until race 200:
 pad cross 4

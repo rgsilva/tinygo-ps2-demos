@@ -151,7 +151,7 @@ func main() {
 		if g.mode != modeRace && g.frame%100 == 0 {
 			debug.Serialf("title frame %d: %v\n", g.frame, g.work)
 		}
-		if g.mode == modeRace && g.raceFrame%100 == 0 {
+		if g.mode == modeRace && g.raceFrame%50 == 0 {
 			k := &g.race.Karts[g.hero]
 			debug.Serialf("race %d: %v seg %d y %.0f\n", g.raceFrame, g.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
 		}
