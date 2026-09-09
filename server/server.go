@@ -1,0 +1,454 @@
+package main
+
+import (
+	"log"
+	"math/rand/v2"
+	"net"
+	"time"
+
+	"ps2go/lib/gokart"
+	"ps2go/lib/gokart/proto"
+)
+
+const (
+	tickEvery    = time.Second / 60
+	lobbyEvery   = 6               // ticks between lobby states
+	startAfter   = 180             // countdown ticks once everyone is ready
+	endAfter     = 600             // ticks after the last player finishes before the lobby
+	raceLimit    = 60 * 60 * 5     // ticks a race may last
+	silence      = 5 * time.Second // without a datagram, a console is gone
+	inputBacklog = 3               // queued inputs beyond which the oldest are dropped
+	endRepeats   = 60              // ticks the End is repeated
+	numColors    = 5               // kart sheets the consoles have
+)
+
+// A packet is a datagram with its sender.
+type packet struct {
+	from *net.UDPAddr
+	data []byte
+}
+
+// A client is a console.
+type client struct {
+	addr    *net.UDPAddr
+	key     string
+	players int
+	slots   [proto.MaxLocal]int // lobby slots, -1 for none
+	seen    time.Time
+	// In a race.
+	karts   [proto.MaxLocal]int
+	lastSeq uint32               // sequence of the last input applied
+	queue   []queued             // inputs not yet applied, oldest first
+	last    [proto.MaxLocal]byte // the last input applied, repeated when none is due
+	spoke   bool                 // it has sent inputs for this race
+}
+
+type queued struct {
+	seq    uint32
+	inputs [proto.MaxLocal]byte
+}
+
+// A slot is a human in the lobby.
+type slot struct {
+	c     *client
+	local int
+	color int
+	ready bool
+}
+
+type server struct {
+	conn     *net.UDPConn
+	packets  chan packet
+	clients  map[string]*client
+	slots    []*slot
+	minKarts int
+	course   int
+	// The countdown to a race, ticks left; 0 when idle.
+	countdown int
+	// The race.
+	race     *gokart.Race
+	tick     int
+	bots     []gokart.Bot
+	botKarts int // karts 0..botKarts-1 are bots
+	rng      *rand.Rand
+	humanEnd int // tick every human finished at; -1 while racing
+	ending   int // ticks the End has been repeated
+	inputs   []gokart.Input
+	races    int
+	startMsg map[string][]byte // the Start for each console, resent until it answers
+}
+
+func newServer(conn *net.UDPConn, minKarts int) *server {
+	s := &server{conn: conn, packets: make(chan packet, 256), clients: map[string]*client{}, minKarts: minKarts,
+		rng: rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 1))}
+	go s.read()
+	return s
+}
+
+// read hands the datagrams to the loop.
+func (s *server) read() {
+	for {
+		buf := make([]byte, 1500)
+		n, from, err := s.conn.ReadFromUDP(buf)
+		if err != nil {
+			log.Print(err)
+			continue
+		}
+		s.packets <- packet{from: from, data: buf[:n]}
+	}
+}
+
+// run is the loop: packets as they come, a tick every 1/60 s.
+func (s *server) run() {
+	ticker := time.NewTicker(tickEvery)
+	for {
+		select {
+		case p := <-s.packets:
+			s.handle(p)
+		case <-ticker.C:
+			s.step()
+		}
+	}
+}
+
+func (s *server) handle(p packet) {
+	if len(p.data) == 0 {
+		return
+	}
+	if len(p.data) >= proto.PingSize && string(p.data[:4]) == proto.PingMagic {
+		s.conn.WriteToUDP(p.data, p.from)
+		return
+	}
+	key := p.from.String()
+	c := s.clients[key]
+	if c != nil {
+		c.seen = time.Now()
+	}
+	switch p.data[0] {
+	case proto.KindHello:
+		var h proto.Hello
+		if err := h.Decode(p.data); err != nil {
+			return
+		}
+		if c == nil {
+			c = s.join(p.from, h.Players)
+			if c == nil {
+				return
+			}
+		}
+		s.send(c, (&proto.Welcome{Slots: c.slots}).Encode())
+	case proto.KindLobby:
+		var l proto.Lobby
+		if c == nil || l.Decode(p.data) != nil {
+			return
+		}
+		for i := 0; i < c.players; i++ {
+			sl := s.slot(c, i)
+			if sl == nil {
+				continue
+			}
+			sl.ready = l.Ready
+			if l.Colors[i] >= 0 && l.Colors[i] < numColors {
+				sl.color = l.Colors[i]
+			}
+		}
+		if l.Course >= 0 && l.Course < len(gokart.Courses) && s.race == nil {
+			s.course = l.Course
+		}
+	case proto.KindInputs:
+		var in proto.Inputs
+		if c == nil || s.race == nil || in.Decode(p.data) != nil {
+			return
+		}
+		c.spoke = true
+		first := in.Seq - uint32(len(in.Frames)) + 1
+		for i, f := range in.Frames {
+			seq := first + uint32(i)
+			if seq > c.lastSeq && (len(c.queue) == 0 || seq > c.queue[len(c.queue)-1].seq) {
+				c.queue = append(c.queue, queued{seq: seq, inputs: f})
+			}
+		}
+	case proto.KindBye:
+		if c != nil {
+			s.leave(c)
+		}
+	}
+}
+
+// join adds a console with players local players, or returns nil when
+// the lobby is full.
+func (s *server) join(from *net.UDPAddr, players int) *client {
+	if players < 1 {
+		players = 1
+	}
+	if players > proto.MaxLocal {
+		players = proto.MaxLocal
+	}
+	if len(s.slots)+players > proto.MaxKarts {
+		return nil
+	}
+	c := &client{addr: from, key: from.String(), players: players, seen: time.Now()}
+	for i := range c.slots {
+		c.slots[i], c.karts[i] = -1, -1
+	}
+	for i := 0; i < players; i++ {
+		c.slots[i] = len(s.slots)
+		s.slots = append(s.slots, &slot{c: c, local: i, color: s.freeColor()})
+	}
+	s.clients[c.key] = c
+	log.Printf("%s joined with %d player(s)", c.key, players)
+	return c
+}
+
+// freeColor picks a color no human has, if any.
+func (s *server) freeColor() int {
+	for col := 0; col < numColors; col++ {
+		taken := false
+		for _, sl := range s.slots {
+			if sl.color == col {
+				taken = true
+			}
+		}
+		if !taken {
+			return col
+		}
+	}
+	return 0
+}
+
+func (s *server) slot(c *client, local int) *slot {
+	if i := c.slots[local]; i >= 0 && i < len(s.slots) {
+		return s.slots[i]
+	}
+	return nil
+}
+
+// leave drops a console; its karts in a race drive on as bots.
+func (s *server) leave(c *client) {
+	delete(s.clients, c.key)
+	kept := s.slots[:0]
+	for _, sl := range s.slots {
+		if sl.c != c {
+			kept = append(kept, sl)
+		}
+	}
+	s.slots = kept
+	for i, sl := range s.slots {
+		sl.c.slots[sl.local] = i
+	}
+	log.Printf("%s left", c.key)
+}
+
+func (s *server) send(c *client, data []byte) {
+	s.conn.WriteToUDP(data, c.addr)
+}
+
+// step is one tick: the lobby's countdown, or the race.
+func (s *server) step() {
+	now := time.Now()
+	for _, c := range s.clients {
+		if now.Sub(c.seen) > silence {
+			s.leave(c)
+		}
+	}
+	if s.race == nil {
+		s.lobbyStep()
+		return
+	}
+	s.raceStep()
+}
+
+func (s *server) lobbyStep() {
+	ready := len(s.slots) > 0
+	for _, sl := range s.slots {
+		if !sl.ready {
+			ready = false
+		}
+	}
+	switch {
+	case !ready:
+		s.countdown = 0
+	case s.countdown == 0:
+		s.countdown = startAfter
+		log.Printf("everyone ready, starting in %d ticks", startAfter)
+	case s.countdown == 1:
+		s.countdown = 0
+		s.start()
+		return
+	default:
+		s.countdown--
+	}
+	if s.tick%lobbyEvery == 0 {
+		s.sendLobby()
+	}
+	s.tick++
+}
+
+func (s *server) lobbyState() *proto.LobbyState {
+	st := &proto.LobbyState{Course: s.course, Laps: gokart.Laps, Countdown: s.countdown, Racing: s.race != nil}
+	for _, sl := range s.slots {
+		st.Slots = append(st.Slots, proto.Slot{Color: sl.color, Ready: sl.ready})
+	}
+	return st
+}
+
+func (s *server) sendLobby() {
+	data := s.lobbyState().Encode()
+	for _, c := range s.clients {
+		if s.race == nil || c.karts[0] < 0 {
+			s.send(c, data)
+		}
+	}
+}
+
+// start puts the humans on the grid behind the bots and begins.
+func (s *server) start() {
+	n := len(s.slots)
+	if n < s.minKarts {
+		n = s.minKarts
+	}
+	if n > proto.MaxKarts {
+		n = proto.MaxKarts
+	}
+	s.botKarts = n - len(s.slots)
+	track := gokart.Courses[s.course].Build()
+	seed := s.rng.Uint64()
+	s.race = gokart.NewRace(track, n, gokart.Laps, seed)
+	s.races++
+	s.tick = 0
+	s.humanEnd = -1
+	s.ending = 0
+	s.inputs = make([]gokart.Input, n)
+	s.bots = s.bots[:0]
+	colors := make([]int, n)
+	used := map[int]bool{}
+	for i, sl := range s.slots {
+		colors[s.botKarts+i] = sl.color
+		used[sl.color] = true
+	}
+	next := 0
+	for i := 0; i < s.botKarts; i++ {
+		for used[next] && next < numColors-1 {
+			next++
+		}
+		colors[i] = next
+		used[next] = true
+		next = (next + 1) % numColors
+		s.bots = append(s.bots, gokart.NewBot(s.rng, i))
+	}
+	for i := range s.race.Karts {
+		s.race.Karts[i].Color = colors[i]
+	}
+	for _, c := range s.clients {
+		for i := range c.karts {
+			c.karts[i] = -1
+		}
+		c.lastSeq, c.queue, c.spoke = 0, nil, false
+		c.last = [proto.MaxLocal]byte{}
+	}
+	for i, sl := range s.slots {
+		sl.c.karts[sl.local] = s.botKarts + i
+		sl.ready = false
+	}
+	s.startMsg = make(map[string][]byte)
+	for _, c := range s.clients {
+		if c.karts[0] >= 0 {
+			s.startMsg[c.key] = (&proto.Start{Course: s.course, Laps: gokart.Laps, Seed: seed, Colors: colors, Karts: c.karts}).Encode()
+		}
+	}
+	log.Printf("race %d on %s: %d karts, %d bots", s.races, gokart.Courses[s.course].Name, n, s.botKarts)
+}
+
+func (s *server) raceStep() {
+	r := s.race
+	for i := range s.bots {
+		s.inputs[i] = s.bots[i].Input(s.rng, r, i, s.tick)
+	}
+	// A kart whose console is gone drives itself.
+	for i := s.botKarts; i < len(r.Karts); i++ {
+		s.inputs[i] = r.Drive(i, 0, 0.95)
+		if s.tick < gokart.Countdown {
+			s.inputs[i].Accel = false
+		}
+	}
+	for _, c := range s.clients {
+		if c.karts[0] < 0 {
+			continue
+		}
+		for len(c.queue) > inputBacklog {
+			c.queue = c.queue[1:]
+		}
+		if len(c.queue) > 0 {
+			q := c.queue[0]
+			c.queue = c.queue[1:]
+			c.lastSeq, c.last = q.seq, q.inputs
+		}
+		for p := 0; p < c.players; p++ {
+			if k := c.karts[p]; k >= 0 {
+				s.inputs[k] = proto.UnpackInput(c.last[p])
+			}
+		}
+	}
+	if s.tick < gokart.Countdown {
+		for i := range s.inputs {
+			s.inputs[i] = gokart.Input{}
+		}
+	}
+	r.Step(s.inputs)
+	s.tick++
+
+	snap := proto.Capture(r, 0).Encode()
+	for _, c := range s.clients {
+		if c.karts[0] < 0 {
+			continue
+		}
+		if !c.spoke {
+			s.send(c, s.startMsg[c.key])
+		}
+		// The acknowledgement is the console's own; the rest is shared.
+		msg := make([]byte, len(snap))
+		copy(msg, snap)
+		msg[5], msg[6], msg[7], msg[8] = byte(c.lastSeq), byte(c.lastSeq>>8), byte(c.lastSeq>>16), byte(c.lastSeq>>24)
+		s.send(c, msg)
+	}
+	if s.tick%lobbyEvery == 0 {
+		s.sendLobby() // for consoles waiting the race out
+	}
+
+	humans := 0
+	done := true
+	for i := s.botKarts; i < len(r.Karts); i++ {
+		humans++
+		if !r.Finished(i) {
+			done = false
+		}
+	}
+	if done && s.humanEnd < 0 {
+		s.humanEnd = s.tick
+		log.Printf("race %d: everyone finished at tick %d", s.races, s.tick)
+	}
+	if (s.humanEnd >= 0 && s.tick-s.humanEnd >= endAfter) || s.tick >= raceLimit || humans == 0 || len(s.clients) == 0 {
+		s.end()
+	}
+}
+
+// end closes the race: End is repeated for a while, then the lobby.
+func (s *server) end() {
+	data := (&proto.End{}).Encode()
+	for _, c := range s.clients {
+		if c.karts[0] >= 0 {
+			s.send(c, data)
+		}
+	}
+	s.ending++
+	if s.ending >= endRepeats {
+		s.race = nil
+		s.countdown = 0
+		for _, c := range s.clients {
+			for i := range c.karts {
+				c.karts[i] = -1
+			}
+		}
+		log.Printf("race %d over, back to the lobby", s.races)
+	}
+}

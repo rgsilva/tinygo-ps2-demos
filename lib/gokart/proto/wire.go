@@ -153,6 +153,7 @@ func (l *LobbyState) Encode() []byte {
 	w.u8(l.Course)
 	w.u8(l.Laps)
 	w.u16(l.Countdown)
+	w.flag(l.Racing)
 	w.count(len(l.Slots))
 	for _, s := range l.Slots {
 		w.u8(s.Color)
@@ -168,6 +169,7 @@ func (l *LobbyState) Decode(b []byte) error {
 	l.Course = r.u8()
 	l.Laps = r.u8()
 	l.Countdown = r.u16()
+	l.Racing = r.flag()
 	l.Slots = make([]Slot, r.count())
 	for i := range l.Slots {
 		l.Slots[i] = Slot{Color: r.u8(), Ready: r.flag(), Bot: r.flag()}

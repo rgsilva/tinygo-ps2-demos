@@ -81,11 +81,13 @@ type Slot struct {
 }
 
 // LobbyState is the lobby as the server sees it; Countdown is the
-// frames left before the race starts, 0 when it is not starting.
+// frames left before the race starts, 0 when it is not starting, and
+// Racing says a race is on that the console will have to wait out.
 type LobbyState struct {
 	Course    int
 	Laps      int
 	Countdown int
+	Racing    bool
 	Slots     []Slot
 }
 
@@ -122,6 +124,11 @@ type Snapshot struct {
 	PropHits   []gokart.PropHit
 	ConeHits   []gokart.ConeHit
 }
+
+// End says the race is over; the console goes back to the lobby.
+type End struct{}
+
+func (e *End) Encode() []byte { return []byte{KindEnd} }
 
 // PackInput packs an Input in a byte.
 func PackInput(in gokart.Input) byte {

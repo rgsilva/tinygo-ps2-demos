@@ -1,6 +1,11 @@
 // The GoKart server: hosts races for consoles on the network. It answers
 // on one UDP port and, every half second, tells the local network where
 // it is with a beacon on the discovery port.
+//
+// Consoles join a lobby; when every player is ready the race starts
+// after a short countdown, bots filling the grid. The server runs the
+// race at 60 Hz from the consoles' inputs and sends each a snapshot
+// every tick. See lib/gokart/proto for the messages.
 package main
 
 import (
@@ -16,6 +21,7 @@ import (
 func main() {
 	port := flag.Int("port", proto.GamePort, "UDP port of the server")
 	beacon := flag.Bool("beacon", true, "announce the server on the local network")
+	minKarts := flag.Int("karts", 5, "karts on the grid at least, bots filling in")
 	flag.Parse()
 
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: *port})
@@ -26,17 +32,8 @@ func main() {
 	if *beacon {
 		go announce(*port)
 	}
-	buf := make([]byte, 1500)
-	for {
-		n, from, err := conn.ReadFromUDP(buf)
-		if err != nil {
-			log.Print(err)
-			continue
-		}
-		if n >= proto.PingSize && string(buf[:4]) == proto.PingMagic {
-			conn.WriteToUDP(buf[:n], from)
-		}
-	}
+	s := newServer(conn, *minKarts)
+	s.run()
 }
 
 // announce broadcasts a beacon naming this host's address on each
