@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"ps2go/lib/debug"
+	"ps2go/lib/gokart"
 	"ps2go/lib/gskit"
 	"ps2go/lib/libpad"
 )
@@ -104,10 +105,10 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 		}
 		if t.cursor == menuCourse {
 			if p.Right && !g.held.Right {
-				g.course = (g.course + 1) % len(courses)
+				g.course = (g.course + 1) % len(gokart.Courses)
 			}
 			if p.Left && !g.held.Left {
-				g.course = (g.course + len(courses) - 1) % len(courses)
+				g.course = (g.course + len(gokart.Courses) - 1) % len(gokart.Courses)
 			}
 		}
 		if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
@@ -178,7 +179,7 @@ func (g *game) drawTitle() {
 			case menuVersus, menuOnline:
 				text += "  (SOON)"
 			case menuCourse:
-				text = "COURSE  < " + courses[g.course].name + " >"
+				text = "COURSE  < " + gokart.Courses[g.course].Name + " >"
 			}
 			x := float32(44)
 			if i == t.cursor {

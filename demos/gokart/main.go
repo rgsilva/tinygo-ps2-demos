@@ -193,8 +193,8 @@ type game struct {
 }
 
 func (g *game) restart() {
-	g.track = courses[g.course].build()
-	g.r.setTheme(courses[g.course].theme)
+	g.track = gokart.Courses[g.course].Build()
+	g.r.setTheme(themes[g.course])
 	g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.course)*7+uint64(g.races))
 	g.races++
 	g.finished, g.autoSince, g.coinAt = 0, 0, -1
@@ -212,13 +212,13 @@ func (g *game) restart() {
 	g.lastLap = 0
 	g.msg.start = -1
 	g.lampsPos = banner{start: 0, hold: countdown + 45 - bannerSlide}
-	g.msg.show(courses[g.course].name, 70, colBannerGold, g.frame)
-	debug.Serialf("course %s\n", courses[g.course].name)
+	g.msg.show(gokart.Courses[g.course].Name, 70, colBannerGold, g.frame)
+	debug.Serialf("course %s\n", gokart.Courses[g.course].Name)
 }
 
 // nextCourse restarts on another course.
 func (g *game) nextCourse(step int) {
-	g.course = (g.course + step + len(courses)) % len(courses)
+	g.course = (g.course + step + len(gokart.Courses)) % len(gokart.Courses)
 	g.restart()
 }
 
@@ -265,7 +265,7 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 			since = g.autoSince
 		}
 		if g.race.Finished(g.hero) && g.raceFrame > since+60*8 {
-			g.course = (g.course + 1) % len(courses)
+			g.course = (g.course + 1) % len(gokart.Courses)
 			g.fade(modeSplash)
 			return
 		}
