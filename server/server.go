@@ -65,6 +65,7 @@ type server struct {
 	slots    []*slot
 	minKarts int
 	course   int
+	skill    int
 	// The countdown to a race, ticks left; 0 when idle.
 	countdown int
 	// The race.
@@ -87,7 +88,8 @@ type server struct {
 }
 
 func newServer(conn *net.UDPConn, minKarts int) *server {
-	s := &server{conn: conn, packets: make(chan packet, 256), clients: map[string]*client{}, minKarts: minKarts,
+	s := &server{conn: conn, packets: make(chan packet, 256), clients: map[string]*client{},
+		minKarts: minKarts, skill: gokart.SkillNormal,
 		rng: rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 1))}
 	go s.read()
 	return s
@@ -168,8 +170,13 @@ func (s *server) handle(p packet) {
 				sl.color = l.Colors[i]
 			}
 		}
-		if l.Course >= 0 && l.Course < len(gokart.Courses) && s.race == nil {
-			s.course = l.Course
+		if s.race == nil {
+			if l.Course >= 0 && l.Course < len(gokart.Courses) {
+				s.course = l.Course
+			}
+			if l.Skill >= 0 && l.Skill < gokart.Skills {
+				s.skill = l.Skill
+			}
 		}
 	case proto.KindInputs:
 		var in proto.Inputs
@@ -334,7 +341,8 @@ func (s *server) lobbyStep() {
 }
 
 func (s *server) lobbyState() *proto.LobbyState {
-	st := &proto.LobbyState{Course: s.course, Laps: gokart.Laps, Countdown: s.countdown, Racing: s.race != nil}
+	st := &proto.LobbyState{Course: s.course, Skill: s.skill, Laps: gokart.Laps,
+		Countdown: s.countdown, Racing: s.race != nil}
 	for _, sl := range s.slots {
 		st.Slots = append(st.Slots, proto.Slot{Color: sl.color, Ready: sl.ready})
 	}
@@ -383,7 +391,7 @@ func (s *server) start() {
 		colors[i] = next
 		used[next] = true
 		next = (next + 1) % numColors
-		s.bots = append(s.bots, gokart.NewBot(s.rng, i))
+		s.bots = append(s.bots, gokart.NewBot(s.rng, i, s.botKarts, s.skill))
 	}
 	for i := range s.race.Karts {
 		s.race.Karts[i].Color = colors[i]
@@ -406,7 +414,8 @@ func (s *server) start() {
 			s.startMsg[c.key] = (&proto.Start{Course: s.course, Laps: gokart.Laps, Seed: seed, Colors: colors, Karts: c.karts}).Encode()
 		}
 	}
-	log.Printf("race %d on %s: %d karts, %d bots, colors %v", s.races, gokart.Courses[s.course].Name, n, s.botKarts, colors)
+	log.Printf("race %d on %s: %d karts, %d %s bots, colors %v",
+		s.races, gokart.Courses[s.course].Name, n, s.botKarts, gokart.SkillNames[s.skill], colors)
 }
 
 func (s *server) raceStep() {

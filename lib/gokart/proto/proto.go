@@ -53,11 +53,13 @@ type Hello struct {
 }
 
 // Lobby is a console's lobby choices: whether its players are ready,
-// their colors, and a course it asks for (-1 for no change).
+// their colors, and a course and a bot skill it asks for (-1 for no
+// change).
 type Lobby struct {
 	Ready  bool
 	Colors [MaxLocal]int
 	Course int
+	Skill  int
 }
 
 // Inputs are a console's inputs for the frames up to Seq, oldest first,
@@ -85,6 +87,7 @@ type Slot struct {
 // Racing says a race is on that the console will have to wait out.
 type LobbyState struct {
 	Course    int
+	Skill     int
 	Laps      int
 	Countdown int
 	Racing    bool

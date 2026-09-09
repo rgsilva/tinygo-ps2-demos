@@ -24,6 +24,7 @@ const (
 	menuLAN
 	menuOnline
 	menuCourse
+	menuBots
 	menuEntries
 )
 
@@ -38,7 +39,7 @@ const (
 	logoSmallH   = 96
 )
 
-var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "LOCAL NETWORK", "ONLINE", "COURSE"}
+var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "LOCAL NETWORK", "ONLINE", "COURSE", "BOTS"}
 
 // title is the splash and the menu: their textures (in the swappable VRAM
 // area, like a course's), the cursor and the fade.
@@ -113,9 +114,17 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 				g.course = (g.course + len(gokart.Courses) - 1) % len(gokart.Courses)
 			}
 		}
+		if t.cursor == menuBots {
+			if p.Right && !g.held.Right {
+				g.skill = (g.skill + 1) % gokart.Skills
+			}
+			if p.Left && !g.held.Left {
+				g.skill = (g.skill + gokart.Skills - 1) % gokart.Skills
+			}
+		}
 		if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
 			switch t.cursor {
-			case menuSingle, menuCourse:
+			case menuSingle, menuCourse, menuBots:
 				g.auto = false
 				g.online = false
 				g.fade(modeRace)
@@ -199,6 +208,8 @@ func (g *game) drawTitle() {
 				text += "  (SOON)"
 			case menuCourse:
 				text = "COURSE  < " + gokart.Courses[g.course].Name + " >"
+			case menuBots:
+				text = "BOTS  < " + gokart.SkillNames[g.skill] + " >"
 			}
 			x := float32(44)
 			if i == t.cursor {

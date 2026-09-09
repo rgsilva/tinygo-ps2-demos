@@ -21,7 +21,7 @@ func TestSmallMessagesRoundTrip(t *testing.T) {
 	if err := h2.Decode(h.Encode()); err != nil || h2 != h {
 		t.Fatalf("hello %v %v", h2, err)
 	}
-	l := Lobby{Ready: true, Colors: [MaxLocal]int{3, 4}, Course: -1}
+	l := Lobby{Ready: true, Colors: [MaxLocal]int{3, 4}, Course: -1, Skill: gokart.SkillHard}
 	var l2 Lobby
 	if err := l2.Decode(l.Encode()); err != nil || l2 != l {
 		t.Fatalf("lobby %v %v", l2, err)
@@ -36,7 +36,8 @@ func TestSmallMessagesRoundTrip(t *testing.T) {
 	if err := w2.Decode(w.Encode()); err != nil || w2 != w {
 		t.Fatalf("welcome %v %v", w2, err)
 	}
-	ls := LobbyState{Course: 1, Laps: 3, Countdown: 180, Slots: []Slot{{Color: 2, Ready: true}, {Color: 5, Bot: true}}}
+	ls := LobbyState{Course: 1, Skill: gokart.SkillCrazy, Laps: 3, Countdown: 180,
+		Slots: []Slot{{Color: 2, Ready: true}, {Color: 5, Bot: true}}}
 	var ls2 LobbyState
 	if err := ls2.Decode(ls.Encode()); err != nil || !reflect.DeepEqual(ls2, ls) {
 		t.Fatalf("lobby state %v %v", ls2, err)

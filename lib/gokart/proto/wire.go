@@ -102,6 +102,7 @@ func (l *Lobby) Encode() []byte {
 		w.u8(c)
 	}
 	w.i8(l.Course)
+	w.i8(l.Skill)
 	return w.b
 }
 
@@ -113,6 +114,7 @@ func (l *Lobby) Decode(b []byte) error {
 		l.Colors[i] = r.u8()
 	}
 	l.Course = r.i8()
+	l.Skill = r.i8()
 	return r.done()
 }
 
@@ -161,6 +163,7 @@ func (l *LobbyState) Encode() []byte {
 	w := &writer{}
 	w.u8(KindLobbyState)
 	w.u8(l.Course)
+	w.u8(l.Skill)
 	w.u8(l.Laps)
 	w.u16(l.Countdown)
 	w.flag(l.Racing)
@@ -177,6 +180,7 @@ func (l *LobbyState) Decode(b []byte) error {
 	r := &reader{b: b}
 	r.u8()
 	l.Course = r.u8()
+	l.Skill = r.u8()
 	l.Laps = r.u8()
 	l.Countdown = r.u16()
 	l.Racing = r.flag()

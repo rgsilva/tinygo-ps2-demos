@@ -1,6 +1,9 @@
 package gokart
 
-import "testing"
+import (
+	"math/rand/v2"
+	"testing"
+)
 
 func testTrack() *Track {
 	t := &Track{}
@@ -916,5 +919,80 @@ func TestRaceCoastLeavesOneKartAlone(t *testing.T) {
 	}
 	if r.Karts[0].Pos <= others || r.Missiles[0].Pos <= missile {
 		t.Fatal("the others did not move on")
+	}
+}
+
+func TestSkillsRankFromEasyToCrazy(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	last := float32(0)
+	for level := SkillEasy; level < Skills; level++ {
+		b := NewBot(rng, 0, 4, level)
+		slowest := NewBot(rng, 3, 4, level)
+		if b.top <= last {
+			t.Fatalf("%s is not faster than the level below: %v", SkillNames[level], b.top)
+		}
+		if slowest.top >= b.top {
+			t.Fatalf("%s: the last bot is not slower than the first", SkillNames[level])
+		}
+		if b.delay > skills[level].delay {
+			t.Fatalf("%s: reaction %d frames", SkillNames[level], b.delay)
+		}
+		last = b.top
+	}
+	crazy := NewBot(rng, 0, 4, SkillCrazy)
+	hard := NewBot(rng, 0, 4, SkillHard)
+	if d := (crazy.top - hard.top) * TopKMH; d < CrazyKMH-0.01 || d > CrazyKMH+0.01 {
+		t.Fatalf("crazy is %v km/h faster than hard", d)
+	}
+	if b := NewBot(rng, 0, 4, 99); b.top != NewBot(rng, 0, 4, SkillNormal).top {
+		t.Fatal("an unknown skill is not normal")
+	}
+}
+
+func TestHarderBotsCoverMoreGround(t *testing.T) {
+	// A plain track, no item boxes: this is about the driving.
+	track := func() *Track {
+		tr := &Track{}
+		tr.Straight(200)
+		tr.Curve(40, 80, 40, 3)
+		tr.Straight(100)
+		tr.Curve(40, 80, 40, -4)
+		tr.Straight(200)
+		return tr
+	}
+	far := func(level int) float32 {
+		tr := track()
+		r := NewRace(tr, 4, 9, 3)
+		rng := rand.New(rand.NewPCG(7, 9))
+		bots := make([]Bot, 4)
+		for i := range bots {
+			bots[i] = NewBot(rng, i, len(bots), level)
+		}
+		in := make([]Input, 4)
+		for f := 0; f < Countdown+60*30; f++ {
+			for i := range bots {
+				in[i] = bots[i].Input(rng, r, i, f)
+			}
+			if f < Countdown {
+				for i := range in {
+					in[i] = Input{}
+				}
+			}
+			r.Step(in)
+		}
+		var total float32
+		for i := range r.Karts {
+			total += float32(r.Karts[i].Lap)*tr.Length() + r.Karts[i].Pos
+		}
+		return total / float32(len(r.Karts))
+	}
+	last := float32(0)
+	for level := SkillEasy; level < Skills; level++ {
+		d := far(level)
+		t.Logf("%s bots covered %.0f segments in half a minute", SkillNames[level], d/SegmentLength)
+		if d <= last {
+			t.Fatalf("%s bots were no faster than the level below", SkillNames[level])
+		}
+		last = d
 	}
 }

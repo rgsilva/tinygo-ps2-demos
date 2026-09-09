@@ -105,7 +105,8 @@ func main() {
 	themeDesert.backdrop.SetData(texBackdropDesert)
 	themeDesert.scenery.SetData(texSceneryDesert)
 
-	g := &game{r: r, pad: pad, hero: bots, heroColor: heroColor, netOK: netOK, net: newNetClient()}
+	g := &game{r: r, pad: pad, hero: bots, heroColor: heroColor, netOK: netOK, net: newNetClient(),
+		skill: gokart.SkillNormal}
 	g.msg.start, g.lampsPos.start = -1, -1
 	g.title = title{fadeAt: -1}
 	g.title.cover = gskit.NewTexture(titleW, titleH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
@@ -167,6 +168,7 @@ type game struct {
 	track     *gokart.Track
 	race      *gokart.Race
 	course    int
+	skill     int // how hard the bots are
 	hero      int // the player's kart: the last grid slot, behind the bots
 	heroColor int
 	inputs    []gokart.Input
@@ -229,7 +231,7 @@ func (g *game) restart() {
 	g.heldItem, g.heldUses = gokart.ItemNone, 0
 	g.rng = rand.New(rand.NewPCG(uint64(g.races), 3))
 	for i := range g.bots {
-		g.bots[i] = gokart.NewBot(g.rng, i)
+		g.bots[i] = gokart.NewBot(g.rng, i, bots, g.skill)
 	}
 	g.raceFrame = 0
 	g.green = false
@@ -238,7 +240,7 @@ func (g *game) restart() {
 	g.msg.start = -1
 	g.lampsPos = banner{start: 0, hold: countdown + 45 - bannerSlide}
 	g.msg.show(gokart.Courses[g.course].Name, 70, colBannerGold, g.frame)
-	debug.Serialf("course %s\n", gokart.Courses[g.course].Name)
+	debug.Serialf("course %s bots %s\n", gokart.Courses[g.course].Name, gokart.SkillNames[g.skill])
 }
 
 // nextCourse restarts on another course.

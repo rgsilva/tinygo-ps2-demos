@@ -57,13 +57,32 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 		if p.Left && !g.held.Left {
 			n.req.Colors[0] = (n.req.Colors[0] + numColors - 1) % numColors
 		}
+		// From what was asked for if the server has not said so yet,
+		// so that two presses in a row count twice.
 		if p.R1 && !g.held.R1 {
-			n.req.Course = (n.lobby.Course + 1) % len(gokart.Courses)
+			n.req.Course = cycle(n.req.Course, n.lobby.Course, 1, len(gokart.Courses))
 		}
 		if p.L1 && !g.held.L1 {
-			n.req.Course = (n.lobby.Course + len(gokart.Courses) - 1) % len(gokart.Courses)
+			n.req.Course = cycle(n.req.Course, n.lobby.Course, -1, len(gokart.Courses))
+		}
+		if p.Down && !g.held.Down {
+			n.req.Skill = cycle(n.req.Skill, n.lobby.Skill, 1, gokart.Skills)
+		}
+		if p.Up && !g.held.Up {
+			n.req.Skill = cycle(n.req.Skill, n.lobby.Skill, -1, gokart.Skills)
 		}
 	}
+}
+
+// cycle steps a lobby choice by step: from asked (what this console has
+// asked for, -1 for nothing) if there is one, else from shown (what the
+// server last said).
+func cycle(asked, shown, step, n int) int {
+	v := shown
+	if asked >= 0 {
+		v = asked
+	}
+	return (v + step + n) % n
 }
 
 // drawLobby draws the local network screen over the menu scene.
@@ -85,7 +104,13 @@ func (g *game) drawLobby() {
 		hudText(r, 44, y, 2, "SERVER "+n.server.Addr().String()+console)
 		y += 30 * r.sy
 		hudText(r, 44, y, 2, "COURSE < "+gokart.Courses[n.lobby.Course].Name+" >")
-		y += 30 * r.sy
+		y += 20 * r.sy
+		skill := n.lobby.Skill
+		if n.req.Skill >= 0 {
+			skill = n.req.Skill
+		}
+		hudText(r, 44, y, 2, "BOTS   < "+gokart.SkillNames[skill%gokart.Skills]+" >")
+		y += 26 * r.sy
 		// In columns: the name, then the color, then READY, so that
 		// nothing has to be formatted on every frame.
 		const colorX, readyX = 190, 300
@@ -120,7 +145,8 @@ func (g *game) drawLobby() {
 		case n.req.Ready:
 			hudText(r, 44, y, 2, "WAITING FOR THE OTHERS")
 		}
-		hudText(r, 44, r.h-48*r.sy, 2, "X READY   < > COLOR   L1 R1 COURSE")
+		hudText(r, 44, r.h-64*r.sy, 2, "X READY    < > COLOR")
+		hudText(r, 44, r.h-44*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS")
 	case netFailed:
 		hudText(r, 44, y, 2, n.status)
 		hudText(r, 44, y+24*r.sy, 2, "PRESS ANY BUTTON")
