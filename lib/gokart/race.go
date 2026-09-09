@@ -32,7 +32,7 @@ type Race struct {
 
 const (
 	GridStart  = 8   // segments before the line where the first kart starts
-	GridGap    = 2   // segments between grid rows
+	GridGap    = 4   // segments between grid rows
 	KartLength = 300 // world units, for collisions
 	KartWidth  = 0.3 // road half-widths, for collisions
 	BumpSlow   = 0.8 // speed kept by a kart that runs into the one ahead

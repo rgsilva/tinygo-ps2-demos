@@ -8,6 +8,7 @@ import (
 	"ps2go/lib/gokart/proto"
 	"ps2go/lib/gskit"
 	"ps2go/lib/libpad"
+	"ps2go/lib/ps2ip"
 )
 
 var colorNames = [...]string{"RED", "GREEN", "YELLOW", "ORANGE", "PINK"}
@@ -79,10 +80,14 @@ func (g *game) drawLobby() {
 	y := 50 * r.sy
 	switch n.state {
 	case netLobby:
-		hudText(r, 44, y, 2, "SERVER "+n.server.Addr().String())
-		y += 20 * r.sy
+		console := ""
+		if cfg, err := ps2ip.GetConfig(); err == nil {
+			console = "   CONSOLE " + cfg.IP.String()
+		}
+		hudText(r, 44, y, 2, "SERVER "+n.server.Addr().String()+console)
+		y += 30 * r.sy
 		hudText(r, 44, y, 2, "COURSE < "+gokart.Courses[n.lobby.Course].Name+" >")
-		y += 24 * r.sy
+		y += 30 * r.sy
 		for i, s := range n.lobby.Slots {
 			text := fmt.Sprintf("PLAYER %d  %-7s", i+1, colorNames[s.Color%numColors])
 			if s.Ready {
@@ -103,7 +108,7 @@ func (g *game) drawLobby() {
 			hudText(r, 44, y, 2, fmt.Sprintf("PLAYER %d  BOT", i+1))
 			y += 20 * r.sy
 		}
-		y += 8 * r.sy
+		y += 10 * r.sy
 		switch {
 		case n.lobby.Racing:
 			hudGold(r, 44, y, 2, "A RACE IS ON, WAIT FOR IT TO END")
@@ -111,9 +116,8 @@ func (g *game) drawLobby() {
 			hudGold(r, 44, y, 2, fmt.Sprintf("STARTING IN %d", (n.lobby.Countdown+59)/60))
 		case n.req.Ready:
 			hudText(r, 44, y, 2, "WAITING FOR THE OTHERS")
-		default:
-			hudText(r, 44, y, 2, "X READY   < > COLOR   L1 R1 COURSE")
 		}
+		hudText(r, 44, r.h-48*r.sy, 2, "X READY   < > COLOR   L1 R1 COURSE")
 	case netFailed:
 		hudText(r, 44, y, 2, n.status)
 		hudText(r, 44, y+24*r.sy, 2, "PRESS ANY BUTTON")

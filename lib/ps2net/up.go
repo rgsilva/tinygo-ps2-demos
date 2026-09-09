@@ -18,6 +18,7 @@ func Up(cfg ps2ip.Config, timeout time.Duration) (ps2ip.Config, error) {
 	if err := Load(); err != nil {
 		return ps2ip.Config{}, err
 	}
+	netman.WaitLink(3 * time.Second)
 	var err error
 	if cfg.DHCP {
 		err = ps2ip.SetDHCP(timeout)
@@ -31,9 +32,10 @@ func Up(cfg ps2ip.Config, timeout time.Duration) (ps2ip.Config, error) {
 	return ps2ip.GetConfig()
 }
 
-// Load resets the IOP and loads the network modules onto it, then waits
-// for the link: everything of Up but the addresses, for a program that
-// configures them later (ps2ip.StartDHCP) while it does other things.
+// Load resets the IOP and loads the network modules onto it: everything
+// of Up but the link wait and the addresses, for a program that does
+// those later (netman.LinkUp, ps2ip.StartDHCP) while it does other
+// things.
 func Load() error { return LoadWith(nil) }
 
 // LoadWith is Load calling progress, when given, after each step.
@@ -67,6 +69,5 @@ func LoadWith(progress func()) error {
 	// The emulated adapter rejects link modes and never reports the link
 	// up; DHCP (or the first connection) is the real test.
 	netman.SetLinkMode(netman.LinkModeAuto)
-	netman.WaitLink(3 * time.Second)
 	return nil
 }

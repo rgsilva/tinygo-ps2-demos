@@ -9,6 +9,7 @@ import (
 	"ps2go/lib/debug"
 	"ps2go/lib/gokart"
 	"ps2go/lib/gokart/proto"
+	"ps2go/lib/netman"
 	"ps2go/lib/ps2ip"
 	"ps2go/lib/ps2net"
 	"tinygo.org/x/drivers/netdev"
@@ -17,6 +18,7 @@ import (
 // The states of the connection to the server.
 const (
 	netIdle   = iota
+	netLink   // waiting for the ethernet link
 	netDHCP   // waiting for an address
 	netSearch // listening for the beacon
 	netHello  // saying hello until welcomed
@@ -26,6 +28,7 @@ const (
 )
 
 const (
+	linkFrames    = 60 * 3  // frames to wait for the link before trying anyway
 	dhcpFrames    = 60 * 20 // frames to wait for a lease
 	searchFrames  = 60 * 3  // frames to listen for the beacon
 	helloEvery    = 30      // frames between hellos
@@ -78,6 +81,11 @@ func (n *netClient) begin(frame int) {
 		n.listen()
 		return
 	}
+	n.enter(netLink, frame, "WAITING FOR THE LINK")
+}
+
+// dhcp asks for an address.
+func (n *netClient) dhcp(frame int) {
 	if err := ps2ip.StartDHCP(); err != nil {
 		n.enter(netFailed, frame, "NO NETWORK")
 		return
@@ -153,6 +161,12 @@ func (n *netClient) send(b []byte) {
 // game's screen: KindStart, KindEnd, or 0.
 func (n *netClient) poll(frame int) byte {
 	switch n.state {
+	case netLink:
+		// The emulated adapter never reports the link: after a while
+		// DHCP is the test.
+		if netman.LinkUp() || frame-n.since > linkFrames {
+			n.dhcp(frame)
+		}
 	case netDHCP:
 		if frame%10 == 0 {
 			if cfg, err := ps2ip.GetConfig(); err == nil && cfg.Bound {
