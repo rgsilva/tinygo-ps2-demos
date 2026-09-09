@@ -34,7 +34,8 @@ type perf struct {
 	skew   int           // the console's clock against the server's, at the first snapshot
 	tick0  int           // the tick applied when the window began
 	ticks  int           // ticks the state advanced in the last window
-	jump   float32       // the largest correction a snapshot made, in kart lengths
+	jump   float32       // the largest correction a snapshot made to another kart
+	pop    float32       // and to the player's own, both in kart lengths
 	slow   float32       // the least a kart advanced in a frame, against its own speed
 	fast   float32       // and the most
 	n      int           // frames of the window so far
@@ -92,8 +93,8 @@ func (p *perf) frame(online bool, predict bool) {
 	}
 	net := ""
 	if online {
-		net = fmt.Sprintf("  GAP %d  JUMP %.1f  FLOW %.1f-%.1f  PRED %s",
-			p.gapAt, p.jump, p.slow, p.fast, onOff(predict))
+		net = fmt.Sprintf("  GAP %d  JUMP %.1f  POP %.2f  FLOW %.1f-%.1f  PRED %s",
+			p.gapAt, p.jump, p.pop, p.slow, p.fast, onOff(predict))
 	}
 	p.text = fmt.Sprintf("%.1f MS  PEAK %.1f  LATE %d%s%s", ms(p.work), ms(p.worst), p.late, mem, net)
 	if online {
@@ -103,7 +104,7 @@ func (p *perf) frame(online bool, predict bool) {
 	}
 	p.ticks = p.tick - p.tick0
 	p.tick0 = p.tick
-	p.worst, p.late, p.gapAt, p.burst, p.jump, p.n = 0, 0, 0, 0, 0, 0
+	p.worst, p.late, p.gapAt, p.burst, p.jump, p.pop, p.n = 0, 0, 0, 0, 0, 0, 0
 	p.slow, p.fast = -1, 0
 }
 
@@ -115,6 +116,17 @@ func (p *perf) correction(d float32) {
 	}
 	if d /= gokart.KartLength; d > p.jump {
 		p.jump = d
+	}
+}
+
+// popped notes how far the server moved the player's own kart from
+// where the console was about to draw it.
+func (p *perf) popped(d float32) {
+	if d < 0 {
+		d = -d
+	}
+	if d /= gokart.KartLength; d > p.pop {
+		p.pop = d
 	}
 }
 

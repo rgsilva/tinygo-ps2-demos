@@ -41,6 +41,8 @@ type client struct {
 	queue   []queued             // inputs not yet applied, oldest first
 	last    [proto.MaxLocal]byte // the last input applied, repeated when none is due
 	spoke   bool                 // it has sent inputs for this race
+	repeats int                  // ticks with no input of its own
+	dropped int                  // inputs thrown away as too old
 }
 
 type queued struct {
@@ -77,7 +79,8 @@ type server struct {
 	races    int
 	jitter   time.Duration // testing: hold datagrams this long at most
 	stall    time.Duration // testing: hold them all this long once a second
-	held     [][]byte      // what the stall is holding
+	inbox    []packet      // what a stall holds on the way in
+	held     [][]byte      // and on the way out
 	heldTo   []*net.UDPAddr
 	loss     float64           // testing: drop this share of them
 	startMsg map[string][]byte // the Start for each console, resent until it answers
@@ -109,6 +112,14 @@ func (s *server) run() {
 	for {
 		select {
 		case p := <-s.packets:
+			if s.stalling() {
+				s.inbox = append(s.inbox, p) // a stall holds both ways
+				continue
+			}
+			for _, q := range s.inbox {
+				s.handle(q)
+			}
+			s.inbox = s.inbox[:0]
 			s.handle(p)
 		case <-ticker.C:
 			s.step()
@@ -248,7 +259,7 @@ func (s *server) send(c *client, data []byte) {
 	if s.loss > 0 && s.rng.Float64()*100 < s.loss {
 		return
 	}
-	if s.stall > 0 && time.Now().UnixNano()%int64(time.Second) < int64(s.stall) {
+	if s.stalling() {
 		// In a stall: kept until it ends, then sent in one clump.
 		s.held = append(s.held, append([]byte(nil), data...))
 		s.heldTo = append(s.heldTo, c.addr)
@@ -266,6 +277,11 @@ func (s *server) send(c *client, data []byte) {
 		return
 	}
 	s.conn.WriteToUDP(data, c.addr)
+}
+
+// stalling reports whether the link is in its stall for now.
+func (s *server) stalling() bool {
+	return s.stall > 0 && time.Now().UnixNano()%int64(time.Second) < int64(s.stall)
 }
 
 // flush lets go of what a stall held.
@@ -377,6 +393,7 @@ func (s *server) start() {
 			c.karts[i] = -1
 		}
 		c.lastSeq, c.queue, c.spoke = 0, nil, false
+		c.repeats, c.dropped = 0, 0
 		c.last = [proto.MaxLocal]byte{}
 	}
 	for i, sl := range s.slots {
@@ -407,6 +424,12 @@ func (s *server) raceStep() {
 	for _, c := range s.clients {
 		if c.karts[0] < 0 {
 			continue
+		}
+		if len(c.queue) == 0 {
+			c.repeats++
+		}
+		if n := len(c.queue) - inputBacklog; n > 0 {
+			c.dropped += n
 		}
 		for len(c.queue) > inputBacklog {
 			c.queue = c.queue[1:]
@@ -459,6 +482,9 @@ func (s *server) raceStep() {
 	if done && s.humanEnd < 0 {
 		s.humanEnd = s.tick
 		log.Printf("race %d: everyone finished at tick %d", s.races, s.tick)
+		for _, c := range s.clients {
+			log.Printf("  %s: %d ticks without an input, %d inputs too old", c.key, c.repeats, c.dropped)
+		}
 	}
 	if (s.humanEnd >= 0 && s.tick-s.humanEnd >= endAfter) || s.tick >= raceLimit || humans == 0 || len(s.clients) == 0 {
 		s.end()

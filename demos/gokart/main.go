@@ -411,6 +411,10 @@ func (g *game) smoothStep(in gokart.Input) {
 			g.was[i] = g.race.Karts[i].Pos
 		}
 	}
+	// Where the player's kart was about to be drawn, for the size of
+	// the correction the server's word makes.
+	cont := g.pred
+	cont.Update(g.track, in)
 	if n.fresh {
 		g.perf.snapshot(int(n.snap.Tick), g.frame, n.clump)
 		n.snap.Apply(g.race)
@@ -428,6 +432,7 @@ func (g *game) smoothStep(in gokart.Input) {
 		} else {
 			g.pred = g.race.Karts[g.hero]
 		}
+		g.perf.popped(signedGap(g.track, g.pred.Pos-cont.Pos))
 		for i := range g.race.Karts {
 			if i != g.hero && i < len(g.was) {
 				moved := signedGap(g.track, g.race.Karts[i].Pos-g.was[i])
