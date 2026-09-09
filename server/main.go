@@ -22,6 +22,9 @@ func main() {
 	port := flag.Int("port", proto.GamePort, "UDP port of the server")
 	beacon := flag.Bool("beacon", true, "announce the server on the local network")
 	minKarts := flag.Int("karts", 5, "karts on the grid at least, bots filling in")
+	jitter := flag.Duration("jitter", 0, "hold each datagram a random time up to this (a poor link)")
+	stall := flag.Duration("stall", 0, "hold every datagram for this long once a second, then let them go at once (wifi)")
+	loss := flag.Float64("loss", 0, "drop this percentage of the datagrams")
 	flag.Parse()
 
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: *port})
@@ -33,6 +36,10 @@ func main() {
 		go announce(*port)
 	}
 	s := newServer(conn, *minKarts)
+	s.jitter, s.stall, s.loss = *jitter, *stall, *loss
+	if s.jitter > 0 || s.stall > 0 || s.loss > 0 {
+		log.Printf("impaired on purpose: jitter %s, stall %s, loss %.0f%%", s.jitter, s.stall, s.loss)
+	}
 	s.run()
 }
 

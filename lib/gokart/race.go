@@ -91,6 +91,20 @@ func (r *Race) Step(inputs []Input) {
 	r.Tick++
 }
 
+// Coast moves everything but kart except that kart on at the speed it
+// has: a console's frame with no snapshot from the server.
+func (r *Race) Coast(except int) {
+	for i := range r.Karts {
+		if i != except {
+			r.Karts[i].Coast(r.Track)
+		}
+	}
+	for i := range r.Missiles {
+		m := &r.Missiles[i]
+		m.Pos = r.Track.Wrap(m.Pos + MissileSpeed*Step*m.Dir)
+	}
+}
+
 // ClearEvents empties the event lists of the last Step.
 func (r *Race) ClearEvents() {
 	r.Bumps, r.Hits, r.Pickups, r.CoinPickups = r.Bumps[:0], r.Hits[:0], r.Pickups[:0], r.CoinPickups[:0]

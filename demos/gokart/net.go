@@ -57,6 +57,7 @@ type netClient struct {
 	log      proto.InputLog
 	lastRecv int // frame of the last datagram from the server
 	snap     proto.Snapshot
+	clump    int  // snapshots read in the last frame
 	fresh    bool // a snapshot arrived this frame
 	predict  bool
 	sendBuf  []byte
@@ -218,7 +219,7 @@ func (n *netClient) poll(frame int) byte {
 		n.enter(netFailed, frame, "CONNECTION LOST")
 		return 0
 	}
-	n.fresh = false
+	n.fresh, n.clump = false, 0
 	var change byte
 	for i := 0; i < pollsPerFrame; i++ {
 		ready, err := ps2net.Ready(n.fd)
@@ -269,6 +270,7 @@ func (n *netClient) handle(b []byte, frame int) byte {
 	case proto.KindSnapshot:
 		if n.state == netRacing && n.snap.Decode(b) == nil {
 			n.fresh = true
+			n.clump++
 			n.ticks++
 		}
 	case proto.KindEnd:

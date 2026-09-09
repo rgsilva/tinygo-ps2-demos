@@ -203,6 +203,31 @@ func (k *Kart) spinStep(t *Track) {
 	k.advance(t)
 }
 
+// Coast moves the kart on at the speed and steering it has, changing
+// nothing else: what a console does with the other karts between two
+// snapshots of a race the server runs, so that they keep going instead
+// of standing still and then jumping.
+func (k *Kart) Coast(t *Track) {
+	if k.Spin > 0 {
+		k.spinStep(t)
+		return
+	}
+	if k.Bullet > 0 {
+		k.bulletStep(t)
+		return
+	}
+	speedPct := k.Speed / MaxSpeed
+	dx := float32(SteerSpeed) * Step * speedPct
+	k.X += dx * k.Steer
+	k.X -= dx * speedPct * t.Segment(k.Pos).Curve * Centrifugal
+	if k.X > RailX {
+		k.X = RailX - RailPush
+	} else if k.X < -RailX {
+		k.X = -RailX + RailPush
+	}
+	k.advance(t)
+}
+
 // advance moves the kart along the track, counting laps.
 func (k *Kart) advance(t *Track) {
 	k.Pos += k.Speed * Step

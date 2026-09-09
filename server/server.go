@@ -75,6 +75,11 @@ type server struct {
 	ending   int // ticks the End has been repeated
 	inputs   []gokart.Input
 	races    int
+	jitter   time.Duration // testing: hold datagrams this long at most
+	stall    time.Duration // testing: hold them all this long once a second
+	held     [][]byte      // what the stall is holding
+	heldTo   []*net.UDPAddr
+	loss     float64           // testing: drop this share of them
 	startMsg map[string][]byte // the Start for each console, resent until it answers
 }
 
@@ -240,7 +245,35 @@ func (s *server) leave(c *client) {
 }
 
 func (s *server) send(c *client, data []byte) {
+	if s.loss > 0 && s.rng.Float64()*100 < s.loss {
+		return
+	}
+	if s.stall > 0 && time.Now().UnixNano()%int64(time.Second) < int64(s.stall) {
+		// In a stall: kept until it ends, then sent in one clump.
+		s.held = append(s.held, append([]byte(nil), data...))
+		s.heldTo = append(s.heldTo, c.addr)
+		return
+	}
+	s.flush()
+	if s.jitter > 0 {
+		// Held for a random time: the datagrams arrive late, out of
+		// order and in clumps, as they do over wifi.
+		held := append([]byte(nil), data...)
+		addr := c.addr
+		time.AfterFunc(time.Duration(s.rng.Int64N(int64(s.jitter))), func() {
+			s.conn.WriteToUDP(held, addr)
+		})
+		return
+	}
 	s.conn.WriteToUDP(data, c.addr)
+}
+
+// flush lets go of what a stall held.
+func (s *server) flush() {
+	for i, b := range s.held {
+		s.conn.WriteToUDP(b, s.heldTo[i])
+	}
+	s.held, s.heldTo = s.held[:0], s.heldTo[:0]
 }
 
 // step is one tick: the lobby's countdown, or the race.

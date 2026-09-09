@@ -147,7 +147,8 @@ func main() {
 		}
 		gskit.QueueExec(gs)
 		g.frame++
-		if g.mode == modeRace && g.raceFrame%50 == 0 {
+		if g.mode == modeRace && g.raceFrame/50 != g.lastMark {
+			g.lastMark = g.raceFrame / 50
 			k := &g.race.Karts[g.hero]
 			debug.Serialf("race %d: %v seg %d y %.0f\n", g.raceFrame, g.perf.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
 		}
@@ -187,6 +188,12 @@ type game struct {
 	pred      gokart.Kart // the player's kart as predicted
 	held      libpad.ReadResult
 	lastLap   int
+	lastMark  int  // the last race marker printed, in fifties of frames
+	netTick   int  // the console's own count of the server's ticks
+	minLead   int  // how far the clock ran ahead of the snapshots this second
+	slack     int  // frames the clock still owes back
+	green     bool // the start lights have gone green
+	was       [proto.MaxKarts]float32
 
 	msg      banner
 	lampsPos banner // the lamps slide like a banner
@@ -205,6 +212,7 @@ func (g *game) restart() {
 		g.hero = st.Karts[0]
 		g.heroColor = st.Colors[g.hero]
 		g.pred = g.race.Karts[g.hero]
+		g.netTick, g.minLead, g.slack = 0, 1<<30, 0
 	} else {
 		g.hero = bots
 		g.track = gokart.Courses[g.course].Build()
@@ -224,6 +232,8 @@ func (g *game) restart() {
 		g.bots[i] = gokart.NewBot(g.rng, i)
 	}
 	g.raceFrame = 0
+	g.green = false
+	g.lastMark = -1
 	g.lastLap = 0
 	g.msg.start = -1
 	g.lampsPos = banner{start: 0, hold: countdown + 45 - bannerSlide}
@@ -294,7 +304,8 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 	g.effects()
 	k := &g.race.Karts[g.hero]
 	switch {
-	case g.raceFrame == countdown:
+	case !g.green && g.raceFrame >= countdown:
+		g.green = true
 		g.msg.show("GO!", 38, colBannerGreen, g.frame)
 	case k.Lap != g.lastLap && k.Lap > g.race.Laps:
 		g.finished = g.raceFrame
@@ -338,6 +349,22 @@ func (g *game) stepLocal(in gokart.Input) bool {
 	return true
 }
 
+// maxCatchUp bounds the frames a late snapshot is carried forward by.
+const maxCatchUp = 120
+
+// clockLead is how far ahead of the newest snapshot the console's clock
+// may sit before it starts giving frames back.
+const clockLead = 3
+
+// signedGap is d along the track, negative when it points backwards.
+func signedGap(t *gokart.Track, d float32) float32 {
+	d = t.Wrap(d)
+	if d > t.Length()/2 {
+		d -= t.Length()
+	}
+	return d
+}
+
 // stepOnline sends the input, takes the server's snapshot and predicts
 // the player's kart from the inputs the server has not answered yet. It
 // returns false when the screen changes.
@@ -355,26 +382,71 @@ func (g *game) stepOnline(in gokart.Input) bool {
 		g.fade(modeLobby)
 		return false
 	}
-	g.race.ClearEvents()
-	if n.fresh {
-		g.perf.snapshot()
-		n.snap.Apply(g.race)
-		g.raceFrame = g.race.Tick - 1
-		if n.predict {
-			g.pred = n.predicted(g.track, g.race.Karts[g.hero], 0)
-		} else {
-			g.pred = g.race.Karts[g.hero]
-		}
-	} else if n.predict {
-		g.pred.Update(g.track, in)
-	}
+	g.smoothStep(in)
 	if n.predict {
 		g.race.Karts[g.hero] = g.pred
+	}
+	// A kart other than the player's: how evenly it is moving.
+	for i := range g.race.Karts {
+		if i != g.hero && i < len(g.was) {
+			g.perf.flow(signedGap(g.track, g.race.Karts[i].Pos-g.was[i]), g.race.Karts[i].Speed)
+			break
+		}
 	}
 	if g.race.Tick%100 == 0 && n.fresh {
 		debug.Serialf("net snapshot %d ack %d seq %d\n", g.race.Tick, n.snap.Ack, n.log.Seq)
 	}
 	return true
+}
+
+// smoothStep keeps the console on the server's clock: a snapshot that arrives late
+// (the network handing over a backlog after a stall) is carried
+// forward to it instead of pulling the race back to its tick.
+func (g *game) smoothStep(in gokart.Input) {
+	n := g.net
+	g.netTick++
+	g.race.ClearEvents()
+	for i := range g.race.Karts {
+		if i < len(g.was) {
+			g.was[i] = g.race.Karts[i].Pos
+		}
+	}
+	if n.fresh {
+		g.perf.snapshot(int(n.snap.Tick), g.frame, n.clump)
+		n.snap.Apply(g.race)
+		if int(n.snap.Tick) > g.netTick {
+			g.netTick = int(n.snap.Tick)
+		}
+		if lead := g.netTick - int(n.snap.Tick); lead < g.minLead {
+			g.minLead = lead
+		}
+		for i := g.netTick - int(n.snap.Tick); i > 0 && i <= maxCatchUp; i-- {
+			g.race.Coast(g.hero)
+		}
+		if n.predict {
+			g.pred = n.predicted(g.track, g.race.Karts[g.hero], 0)
+		} else {
+			g.pred = g.race.Karts[g.hero]
+		}
+		for i := range g.race.Karts {
+			if i != g.hero && i < len(g.was) {
+				moved := signedGap(g.track, g.race.Karts[i].Pos-g.was[i])
+				g.perf.correction(moved - g.race.Karts[i].Speed*gokart.Step)
+			}
+		}
+	} else {
+		g.race.Coast(g.hero)
+		if n.predict {
+			g.pred.Update(g.track, in)
+		}
+	}
+	if g.netTick%60 == 0 {
+		if g.minLead > clockLead {
+			g.slack = g.minLead - clockLead
+		}
+		g.minLead = 1 << 30
+	}
+	g.raceFrame = g.netTick - 1
 }
 
 // The events of the last step become effects.

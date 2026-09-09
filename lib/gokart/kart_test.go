@@ -856,3 +856,65 @@ func TestLeaderNeverRollsAForwardMissile(t *testing.T) {
 		t.Fatal("the last kart never rolled a missile")
 	}
 }
+
+func TestCoastKeepsUpWithTheServer(t *testing.T) {
+	tr := Courses[0].Build()
+	r := NewRace(tr, 2, 3, 1)
+	in := make([]Input, 2)
+	drive := func() {
+		in[0] = r.Drive(0, -0.5, 1)
+		in[1] = r.Drive(1, 0.5, 0.95)
+	}
+	for i := 0; i < 400; i++ {
+		drive()
+		r.Step(in)
+	}
+	frozen := r.Karts[1]
+	coast := r.Karts[1]
+	for i := 0; i < 30; i++ { // half a second without a snapshot
+		coast.Coast(tr)
+		drive()
+		r.Step(in)
+	}
+	truth := r.Karts[1]
+	stale := tr.Wrap(truth.Pos - frozen.Pos)
+	off := tr.Wrap(truth.Pos - coast.Pos)
+	if off > tr.Length()/2 {
+		off = tr.Length() - off
+	}
+	if stale < 4*SegmentLength {
+		t.Fatalf("the kart barely moved in half a second: %v", stale)
+	}
+	if off > stale/20 {
+		t.Fatalf("coasting was off by %v, standing still by %v", off, stale)
+	}
+	dxCoast, dxFrozen := truth.X-coast.X, truth.X-frozen.X
+	if dxCoast < 0 {
+		dxCoast = -dxCoast
+	}
+	if dxFrozen < 0 {
+		dxFrozen = -dxFrozen
+	}
+	if dxCoast > dxFrozen {
+		t.Fatalf("coasting drifted sideways by %v, standing still by %v", dxCoast, dxFrozen)
+	}
+	t.Logf("after half a second: coasting off by %.0f units and %.3f across, frozen by %.0f and %.3f",
+		off, dxCoast, stale, dxFrozen)
+}
+
+func TestRaceCoastLeavesOneKartAlone(t *testing.T) {
+	tr := Courses[0].Build()
+	r := NewRace(tr, 3, 3, 1)
+	for i := range r.Karts {
+		r.Karts[i].Speed = MaxSpeed / 2
+	}
+	r.Missiles = append(r.Missiles, Missile{Pos: 1000, Life: 100, Dir: 1})
+	hero, others, missile := r.Karts[1].Pos, r.Karts[0].Pos, r.Missiles[0].Pos
+	r.Coast(1)
+	if r.Karts[1].Pos != hero {
+		t.Fatal("the kart left out moved")
+	}
+	if r.Karts[0].Pos <= others || r.Missiles[0].Pos <= missile {
+		t.Fatal("the others did not move on")
+	}
+}
