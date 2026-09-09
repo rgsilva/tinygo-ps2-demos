@@ -1,0 +1,23 @@
+# GoKart on the local network (run with --net, the harness hosts the
+# server): the menu's LOCAL NETWORK entry, the lobby once the server
+# welcomed the console, ready, then the race the server runs: the grid
+# under the lights, and the road with the console accelerating for four
+# seconds after the green light (the kart's place then varies by a few
+# segments with the timing, hence the loose tolerance).
+until screen 0 ready
+pad cross
+until screen 1 ready
+pad down
+pad down
+pad cross
+until net lobby
+sleep 1
+shot gokart-net-lobby
+pad cross
+until net start
+until race 100:
+shot gokart-net-grid
+until race 200:
+pad cross 4
+until race 500:
+shot gokart-net-driving 40

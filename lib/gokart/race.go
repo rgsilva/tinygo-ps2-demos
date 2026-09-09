@@ -91,6 +91,12 @@ func (r *Race) Step(inputs []Input) {
 	r.Tick++
 }
 
+// ClearEvents empties the event lists of the last Step.
+func (r *Race) ClearEvents() {
+	r.Bumps, r.Hits, r.Pickups, r.CoinPickups = r.Bumps[:0], r.Hits[:0], r.Pickups[:0], r.CoinPickups[:0]
+	r.Stolen, r.Explosions, r.PropHits, r.ConeHits = r.Stolen[:0], r.Explosions[:0], r.PropHits[:0], r.ConeHits[:0]
+}
+
 // collide resolves overlapping karts: the one behind is slowed to below
 // the one ahead's speed, which gets part of the difference, both are
 // pushed apart sideways, and shields pop.

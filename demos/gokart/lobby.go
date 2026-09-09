@@ -1,0 +1,143 @@
+package main
+
+import (
+	"fmt"
+
+	"ps2go/lib/debug"
+	"ps2go/lib/gokart"
+	"ps2go/lib/gokart/proto"
+	"ps2go/lib/gskit"
+	"ps2go/lib/libpad"
+)
+
+var colorNames = [...]string{"RED", "GREEN", "YELLOW", "ORANGE", "PINK"}
+
+// stepLobby runs the local network screen: the connection, then the
+// player's choices in the lobby.
+func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
+	n := g.net
+	if g.title.fadeAt >= 0 {
+		if g.frame-g.title.fadeAt >= fadeFrames {
+			g.enter(g.title.fadeTo)
+		}
+		return
+	}
+	if g.frame-g.title.shown == fadeFrames {
+		debug.Serialf("screen %d ready\n", g.mode)
+	}
+	switch n.poll(g.frame) {
+	case proto.KindStart:
+		g.online = true
+		g.fade(modeRace)
+		return
+	}
+	if !ok {
+		return
+	}
+	if p.Triangle && !g.held.Triangle {
+		n.close()
+		g.fade(modeMenu)
+		return
+	}
+	if n.state == netFailed && pressedAny(p, g.held) {
+		n.close()
+		g.fade(modeMenu)
+		return
+	}
+	if n.state != netLobby {
+		return
+	}
+	if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
+		n.req.Ready = !n.req.Ready
+		debug.Serialf("net ready %v\n", n.req.Ready)
+	}
+	if !n.req.Ready {
+		if p.Right && !g.held.Right {
+			n.req.Colors[0] = (n.req.Colors[0] + 1) % numColors
+		}
+		if p.Left && !g.held.Left {
+			n.req.Colors[0] = (n.req.Colors[0] + numColors - 1) % numColors
+		}
+		if p.R1 && !g.held.R1 {
+			n.req.Course = (n.lobby.Course + 1) % len(gokart.Courses)
+		}
+		if p.L1 && !g.held.L1 {
+			n.req.Course = (n.lobby.Course + len(gokart.Courses) - 1) % len(gokart.Courses)
+		}
+	}
+}
+
+// drawLobby draws the local network screen over the menu scene.
+func (g *game) drawLobby() {
+	r := g.r
+	n := g.net
+	t := &g.title
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	gskit.PrimSpriteTexture3D(r.gs, t.scene, -16, -8*r.sy, 1, 0.5, 0.5, r.w+16, r.h+8*r.sy, 1, titleW-0.5, titleH-0.5, white)
+	gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 2, gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x50, 0))
+	hudGold(r, 44, 20*r.sy, 2, "LOCAL NETWORK")
+	y := 50 * r.sy
+	switch n.state {
+	case netLobby:
+		hudText(r, 44, y, 2, "SERVER "+n.server.Addr().String())
+		y += 20 * r.sy
+		hudText(r, 44, y, 2, "COURSE < "+gokart.Courses[n.lobby.Course].Name+" >")
+		y += 24 * r.sy
+		for i, s := range n.lobby.Slots {
+			text := fmt.Sprintf("PLAYER %d  %-7s", i+1, colorNames[s.Color%numColors])
+			if s.Ready {
+				text += "  READY"
+			}
+			mine := i == n.slots[0]
+			if mine {
+				hudText(r, 20, y, 2, ">")
+				text = fmt.Sprintf("PLAYER %d  < %s >", i+1, colorNames[n.req.Colors[0]])
+				if n.req.Ready {
+					text += "  READY"
+				}
+			}
+			hudText(r, 44, y, 2, text)
+			y += 20 * r.sy
+		}
+		for i := len(n.lobby.Slots); i < 5; i++ {
+			hudText(r, 44, y, 2, fmt.Sprintf("PLAYER %d  BOT", i+1))
+			y += 20 * r.sy
+		}
+		y += 8 * r.sy
+		switch {
+		case n.lobby.Racing:
+			hudGold(r, 44, y, 2, "A RACE IS ON, WAIT FOR IT TO END")
+		case n.lobby.Countdown > 0:
+			hudGold(r, 44, y, 2, fmt.Sprintf("STARTING IN %d", (n.lobby.Countdown+59)/60))
+		case n.req.Ready:
+			hudText(r, 44, y, 2, "WAITING FOR THE OTHERS")
+		default:
+			hudText(r, 44, y, 2, "X READY   < > COLOR   L1 R1 COURSE")
+		}
+	case netFailed:
+		hudText(r, 44, y, 2, n.status)
+		hudText(r, 44, y+24*r.sy, 2, "PRESS ANY BUTTON")
+	default:
+		dots := (g.frame / 20) % 4
+		hudText(r, 44, y, 2, n.status+"...."[:dots])
+	}
+	hudText(r, 44, r.h-30*r.sy, 1, "TRIANGLE  BACK")
+	drawFade(g)
+}
+
+// drawFade draws the fade in of a screen and its fade out.
+func drawFade(g *game) {
+	r := g.r
+	t := &g.title
+	age := g.frame - t.shown
+	alpha := float32(0)
+	if age < fadeFrames {
+		alpha = 1 - float32(age)/fadeFrames
+	}
+	if t.fadeAt >= 0 {
+		alpha = float32(g.frame-t.fadeAt) / fadeFrames
+	}
+	if alpha > 0 {
+		gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 6, gskit.GS_SETREG_RGBAQ(0, 0, 0, uint8(0x80*alpha), 0))
+	}
+}

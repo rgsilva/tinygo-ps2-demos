@@ -155,12 +155,13 @@ check-iso: $(BUILD)/flappygopher.iso $(BUILD)/cube.iso
 # machine as host.ps2go). The demos are booted until they are on the
 # network; the HTTP client then needs the internet, so only its lease is
 # checked.
-check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BUILD)/imagestream.elf $(BUILD)/netping.elf $(BUILD)/gokart-server
+check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BUILD)/imagestream.elf $(BUILD)/netping.elf $(BUILD)/gokart.elf $(BUILD)/gokart-server
 	$(PS2TEST) --net $(BUILD)/net.elf
 	$(PS2TEST) --net --until 'Network up' --timeout 60 $(BUILD)/httpclient.elf
 	$(PS2TEST) --net --until 'Listening on' --timeout 60 $(BUILD)/httpserver.elf
 	$(PS2TEST) --net --until 'image 3' --timeout 90 $(BUILD)/imagestream.elf
 	$(PS2TEST) --net --until 'ping 3:' --timeout 90 $(BUILD)/netping.elf
+	$(PS2TEST) --net --visual tests/visual/gokart-net.steps --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 
 # The GoKart server, a normal Go program for the host.
 $(BUILD)/gokart-server: server/*.go lib/gokart/proto/*.go
@@ -187,8 +188,9 @@ check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUI
 VISUAL = flappygopher blend cube gokart
 check-visual: $(patsubst %,$(BUILD)/%.elf,$(VISUAL))
 	$(foreach d,$(VISUAL),$(PS2TEST) --visual tests/visual/$d.steps --shots-dir $(BUILD)/visual $(BUILD)/$d.elf &&) true
-visual-refs: $(patsubst %,$(BUILD)/%.elf,$(VISUAL))
+visual-refs: $(patsubst %,$(BUILD)/%.elf,$(VISUAL)) $(BUILD)/gokart-server
 	$(foreach d,$(VISUAL),$(PS2TEST) --visual tests/visual/$d.steps --update --shots-dir $(BUILD)/visual $(BUILD)/$d.elf &&) true
+	$(PS2TEST) --net --visual tests/visual/gokart-net.steps --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 
 # One screenshot of any ELF, in build/visual, taken when the guest prints AT
 # (or after 3 seconds).

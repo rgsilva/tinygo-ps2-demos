@@ -13,6 +13,7 @@ import (
 const (
 	modeSplash = iota
 	modeMenu
+	modeLobby
 	modeRace
 )
 
@@ -20,6 +21,7 @@ const (
 const (
 	menuSingle = iota
 	menuVersus
+	menuLAN
 	menuOnline
 	menuCourse
 	menuEntries
@@ -36,7 +38,7 @@ const (
 	logoSmallH   = 96
 )
 
-var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "ONLINE", "COURSE"}
+var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "LOCAL NETWORK", "ONLINE", "COURSE"}
 
 // title is the splash and the menu: their textures (in the swappable VRAM
 // area, like a course's), the cursor and the fade.
@@ -56,7 +58,7 @@ func (r *renderer) loadTitle(t *title, mode int) {
 	gskit.VRAMRelease(r.gs, r.baseMark)
 	r.theme = nil // the next race uploads its set again
 	set := []*gskit.GSTexture{t.cover, t.logo}
-	if mode == modeMenu {
+	if mode == modeMenu || mode == modeLobby {
 		set = []*gskit.GSTexture{t.scene, t.logoSmall}
 	}
 	for _, tex := range set {
@@ -115,7 +117,12 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 			switch t.cursor {
 			case menuSingle, menuCourse:
 				g.auto = false
+				g.online = false
 				g.fade(modeRace)
+			case menuLAN:
+				if g.netOK {
+					g.fade(modeLobby)
+				}
 			}
 		}
 		if p.Triangle && !g.held.Triangle {
@@ -137,12 +144,21 @@ func (g *game) enter(mode int) {
 	from := g.mode
 	g.mode = mode
 	switch mode {
-	case modeSplash, modeMenu:
-		if from != mode {
+	case modeSplash, modeMenu, modeLobby:
+		if from != mode && !(from == modeMenu && mode == modeLobby) && !(from == modeLobby && mode == modeMenu) {
 			g.r.loadTitle(&g.title, mode)
+		}
+		if mode == modeLobby && from != modeRace {
+			g.net.begin(g.frame)
 		}
 		debug.Serialf("screen %d\n", mode)
 	case modeRace:
+		// The player's sheet in the color the race gives them.
+		color := g.heroColor
+		if g.online {
+			color = g.net.start.Colors[g.net.start.Karts[0]]
+		}
+		g.r.hero.SetData(heroSheets[color])
 		g.r.loadRace()
 		g.restart()
 	}
@@ -153,7 +169,6 @@ func (g *game) drawTitle() {
 	r := g.r
 	t := &g.title
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
-	age := g.frame - t.shown
 	switch g.mode {
 	case modeSplash:
 		gskit.PrimSpriteTexture3D(r.gs, t.cover, 0, 0, 1, 0.5, 0.5, r.w, r.h, 1, titleW-0.5, titleH-0.5, white)
@@ -184,7 +199,7 @@ func (g *game) drawTitle() {
 			x := float32(44)
 			if i == t.cursor {
 				hudText(r, x-24, y, 2, ">")
-				if i != menuVersus && i != menuOnline {
+				if i != menuVersus && i != menuOnline && (i != menuLAN || g.netOK) {
 					hudGold(r, x, y, 2, text)
 				} else {
 					hudText(r, x, y, 2, text)
@@ -195,17 +210,7 @@ func (g *game) drawTitle() {
 			y += 26 * r.sy
 		}
 	}
-	// The fade: in for the first frames of a screen, out toward the next.
-	alpha := float32(0)
-	if age < fadeFrames {
-		alpha = 1 - float32(age)/fadeFrames
-	}
-	if t.fadeAt >= 0 {
-		alpha = float32(g.frame-t.fadeAt) / fadeFrames
-	}
-	if alpha > 0 {
-		gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 6, gskit.GS_SETREG_RGBAQ(0, 0, 0, uint8(0x80*alpha), 0))
-	}
+	drawFade(g)
 }
 
 // hudGold prints gold text with a drop shadow.

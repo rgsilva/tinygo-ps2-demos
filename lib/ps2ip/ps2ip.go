@@ -88,12 +88,20 @@ func SetStatic(c Config) error {
 	return nil
 }
 
-// SetDHCP enables DHCP and waits up to timeout for a lease. The DNS
-// server comes from the lease.
-func SetDHCP(timeout time.Duration) error {
+// StartDHCP enables DHCP; GetConfig's Bound says when the lease is there.
+func StartDHCP() error {
 	cc := C.struct_ps2go_ipconfig{dhcp: 1}
 	if ret := C.ps2go_ip_setconfig(&cc); ret != 0 {
 		return fmt.Errorf("ps2ip: setconfig returned %d", int(ret))
+	}
+	return nil
+}
+
+// SetDHCP enables DHCP and waits up to timeout for a lease. The DNS
+// server comes from the lease.
+func SetDHCP(timeout time.Duration) error {
+	if err := StartDHCP(); err != nil {
+		return err
 	}
 	deadline := time.Now().Add(timeout)
 	for {

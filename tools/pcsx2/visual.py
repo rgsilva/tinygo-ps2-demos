@@ -312,6 +312,7 @@ class Keyboard:
         time.sleep(hold)
         self.xtst.XTestFakeKeyEvent(self.dpy, code, 0, 0)
         self.x11.XFlush(self.dpy)
+        time.sleep(0.05)  # released for a few frames before the next press
 
 
 # --- PNG ---------------------------------------------------------------------
