@@ -88,7 +88,7 @@ func (b *banner) draw(r *renderer, frame int) {
 		b.drawArt(r, age, cell)
 		return
 	}
-	sx, sy := float32(bannerScale), float32(bannerScale)*r.sy
+	sx, sy := float32(bannerScale)*r.zoom, float32(bannerScale)*r.zoom*r.sy
 	tw := r.font.TextWidth(b.text, sx)
 	cx, ok := b.position(age, r.w, tw)
 	if !ok {
@@ -129,8 +129,8 @@ func (b *banner) draw(r *renderer, frame int) {
 
 // drawArt draws cell of the banners sheet at the banner's position.
 func (b *banner) drawArt(r *renderer, age, cell int) {
-	tw := float32(bannerW) * bannerZoom
-	th := float32(bannerH) * bannerZoom * r.sy
+	tw := float32(bannerW) * bannerZoom * r.zoom
+	th := float32(bannerH) * bannerZoom * r.zoom * r.sy
 	cx, ok := b.position(age, r.w, tw)
 	if !ok {
 		b.start = -1

@@ -262,6 +262,9 @@ func (g *game) setScreen(split bool) {
 	g.split = split
 	initScreen(g.r.gs, split)
 	g.r.loadBase()
+	for i := range g.p {
+		g.p[i].r.split(split)
+	}
 	debug.Serialf("video %d lines\n", g.r.gs.Height())
 }
 
@@ -699,7 +702,7 @@ func (g *game) drawView(pl *player, i int) {
 	r.drawInk(k.Inked, g.frame)
 	r.drawFlash(g.frame)
 
-	if y, ok := g.lampsPos.drop(g.raceFrame, lampScreenW*lampH/lampW*r.sy); ok {
+	if y, ok := g.lampsPos.drop(g.raceFrame, r.lampsHeight()); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
 	pl.msg.draw(r, g.frame)

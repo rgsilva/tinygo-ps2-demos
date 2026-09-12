@@ -56,6 +56,7 @@ type renderer struct {
 	gs      gskit.GSGlobal
 	w, h    float32
 	sy      float32 // vertical pixel scale: 1 at 448 lines, 0.5 at 224
+	zoom    float32 // the scene's size: 1 on a screen of its own, 0.5 in a view of half of it
 	depth   float32 // camera depth, 1/tan(fov/2)
 	playerZ float32 // distance from the camera to the player's kart
 
@@ -227,7 +228,7 @@ type sprite struct {
 }
 
 func newRenderer(gs gskit.GSGlobal) *renderer {
-	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height()), flashAt: -1, launchAt: -1, ghostAt: -1, coinFlyAt: -1}
+	r := &renderer{gs: gs, w: float32(gs.Width()), h: float32(gs.Height()), zoom: 1, flashAt: -1, launchAt: -1, ghostAt: -1, coinFlyAt: -1}
 	r.makePuff()
 	r.makeRing()
 	r.sy = r.h / 448
@@ -356,11 +357,24 @@ func rgb(c [3]uint8) uint64 { return gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x8
 // pixels there.
 func (r *renderer) project(x, y, z, camX float32) (sx, sy, hw float32) {
 	scale := r.depth / z
-	sx = r.w/2 + scale*(x-camX)*r.w/2
+	sx = r.w/2 + scale*(x-camX)*r.w/2*r.zoom
 	sy = r.h/2 - scale*(y-r.camY)*r.h/2
-	hw = scale * roadWidth * r.w / 2
+	hw = scale * roadWidth * r.w / 2 * r.zoom
 	return
 }
+
+// split sets the pixel scales for a view of half a 448-line screen:
+// square pixels, the scene at half size; or back for a screen of its own.
+func (r *renderer) split(on bool) {
+	if on {
+		r.sy, r.zoom = 1, 0.5
+	} else {
+		r.sy, r.zoom = 0.5, 1
+	}
+}
+
+// lampsHeight is the start lights' height on screen.
+func (r *renderer) lampsHeight() float32 { return lampScreenW * r.zoom * lampH / lampW * r.sy }
 
 // drawFrame renders the race as seen from kart hero.
 func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
@@ -986,15 +1000,21 @@ func (r *renderer) drawSky(curve, speedPct float32) {
 		r.skyX -= backdropW
 	}
 	horizon := r.h / 2
-	bh := r.w / backdropW * backdropH * r.sy
-	scale := r.w / backdropW
+	scale := r.w / backdropW * r.zoom
+	bh := scale * backdropH * r.sy
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
-	first := (backdropW - r.skyX) * scale
-	gskit.PrimSpriteTexture3D(r.gs, r.backdrop, 0, 0, 1, r.skyX, 0.5, first, horizon-bh, 1, backdropW, 0.5, white)
-	gskit.PrimSpriteTexture3D(r.gs, r.backdrop, 0, horizon-bh, 1, r.skyX, 0, first, horizon, 1, backdropW, backdropH, white)
-	if r.skyX > 0 {
-		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, first, 0, 1, 0, 0.5, r.w, horizon-bh, 1, r.skyX, 0.5, white)
-		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, first, horizon-bh, 1, 0, 0, r.w, horizon, 1, r.skyX, backdropH, white)
+	// Tiles from the scroll position to the right edge.
+	x, u := float32(0), r.skyX
+	for x < r.w {
+		x2 := x + (backdropW-u)*scale
+		u2 := float32(backdropW)
+		if x2 > r.w {
+			u2 = u + (r.w-x)/scale
+			x2 = r.w
+		}
+		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, x, 0, 1, u, 0.5, x2, horizon-bh, 1, u2, 0.5, white)
+		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, x, horizon-bh, 1, u, 0, x2, horizon, 1, u2, backdropH, white)
+		x, u = x2, 0
 	}
 }
 
@@ -1008,7 +1028,7 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	if k.OnGrass() && frame%2 == 0 {
 		bob += 2
 	}
-	sw := float32(heroScreenW)
+	sw := float32(heroScreenW) * r.zoom
 	if k.Slow > 0 {
 		sw *= 0.75
 	}
@@ -1077,8 +1097,8 @@ func (r *renderer) drawBoost(frame int) {
 // drawLamps shows the start lights at the top center, their top edge at
 // y: frame 0 off, 1 red, 2 yellow, 3 green.
 func (r *renderer) drawLamps(state int, y float32) {
-	w := float32(lampScreenW)
-	h := w * lampH / lampW * r.sy
+	w := float32(lampScreenW) * r.zoom
+	h := r.lampsHeight()
 	x := r.w/2 - w/2
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(state * lampW)
@@ -1272,7 +1292,7 @@ func (r *renderer) drawInk(inked, frame int) {
 		if inked < 40 {
 			alpha = float32(inked) / 40
 		}
-		size := r.w * sp[2] * 0.27 * grow
+		size := r.w * sp[2] * 0.27 * grow * r.zoom
 		x := r.w * sp[0]
 		y := r.h*sp[1] + float32(age)*0.15*r.sy*float32(i%3+1)
 		c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, uint8(0x80*alpha), 0)
