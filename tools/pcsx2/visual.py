@@ -26,6 +26,14 @@ INI_OVERRIDES = {
     ("EmuCore/GS", "OsdShowVideoCapture"): "false",
     ("EmuCore/GS", "OsdShowInputRec"): "false",
     ("SPU2/Output", "Backend"): "Null",
+    # A second pad on keys the first and the hotkeys do not use (PAD2_KEYS).
+    ("Pad2", "Type"): "DualShock2",
+    ("Pad2", "Up"): "Keyboard/Y", ("Pad2", "Down"): "Keyboard/N",
+    ("Pad2", "Left"): "Keyboard/B", ("Pad2", "Right"): "Keyboard/M",
+    ("Pad2", "Cross"): "Keyboard/Z", ("Pad2", "Circle"): "Keyboard/X",
+    ("Pad2", "Triangle"): "Keyboard/C", ("Pad2", "Square"): "Keyboard/V",
+    ("Pad2", "Start"): "Keyboard/P", ("Pad2", "Select"): "Keyboard/O",
+    ("Pad2", "L1"): "Keyboard/R", ("Pad2", "R1"): "Keyboard/U",
 }
 
 # Controller buttons as the keyboard keys PCSX2 binds them to by default
@@ -35,6 +43,13 @@ PAD_KEYS = {
     "cross": "k", "circle": "l", "triangle": "i", "square": "j",
     "up": "Up", "down": "Down", "left": "Left", "right": "Right",
     "l1": "q", "l2": "1", "r1": "e", "r2": "3",
+}
+# The second pad's buttons (the [Pad2] overrides above).
+PAD2_KEYS = {
+    "start": "p", "select": "o",
+    "cross": "z", "circle": "x", "triangle": "c", "square": "v",
+    "up": "y", "down": "n", "left": "b", "right": "m",
+    "l1": "r", "r1": "u",
 }
 SCREENSHOT_KEY = "F8"  # [Hotkeys] Screenshot
 
@@ -454,12 +469,14 @@ def parse_steps(path):
             if not line:
                 continue
             op, *args = line.split()
-            if op not in ("until", "sleep", "pad", "key", "shot"):
+            if op not in ("until", "sleep", "pad", "pad2", "key", "shot"):
                 raise ValueError(f"{path}:{n}: unknown step {op!r}")
             if op == "until":
                 args = [" ".join(args)]
             if op == "pad" and args and args[0] not in PAD_KEYS:
                 raise ValueError(f"{path}:{n}: unknown button {args[0]!r} (one of {', '.join(PAD_KEYS)})")
+            if op == "pad2" and args and args[0] not in PAD2_KEYS:
+                raise ValueError(f"{path}:{n}: unknown button {args[0]!r} (one of {', '.join(PAD2_KEYS)})")
             if not args:
                 raise ValueError(f"{path}:{n}: {op} needs an argument")
             steps.append((op, args))

@@ -193,8 +193,9 @@ class Steps:
                 if time.time() < self.deadline:
                     return
                 self.deadline = None
-            elif op in ("pad", "key"):
-                self.press(self.v.PAD_KEYS[args[0]] if op == "pad" else args[0], float(args[1]) if len(args) > 1 else 0.1)
+            elif op in ("pad", "pad2", "key"):
+                keys = {"pad": self.v.PAD_KEYS, "pad2": self.v.PAD2_KEYS}.get(op)
+                self.press(keys[args[0]] if keys else args[0], float(args[1]) if len(args) > 1 else 0.1)
                 self.say(f"  {op} {args[0]}")
             elif op == "shot":
                 self.shot(args[0], float(args[1]) if len(args) > 1 else self.v.DEFAULT_TOLERANCE)

@@ -1,0 +1,20 @@
+# GoKart versus: the menu's VERSUS entry (the harness binds a second pad),
+# the two views stacked on the grid, then both players accelerating on
+# the road (loose tolerance: they move a little between runs).
+until screen 0 ready
+pad cross
+until screen 1 ready
+pad down
+pad cross
+until players 2
+until race 100:
+shot gokart-versus-grid
+until race 200:
+pad cross 3
+pad2 cross 3
+until race 450:
+shot gokart-versus-driving 40
+# Back to the menu: the screen returns to its one-view mode.
+pad triangle
+until screen 1 ready
+shot gokart-versus-back

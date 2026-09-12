@@ -94,6 +94,13 @@ func FontUpload(g GSGlobal, font *GSFont) error {
 	return font.tex.Upload(g, font.pixels)
 }
 
+// Reupload sends the atlas into newly allocated VRAM, after a
+// VRAMRelease or a new InitScreen.
+func (f *GSFont) Reupload(g GSGlobal) error {
+	f.tex.SetData(f.pixels)
+	return f.tex.Reupload(g)
+}
+
 // SetFilter sets the atlas sampling (GS_FILTER_*): nearest for pixel fonts.
 func (f *GSFont) SetFilter(filter int) { f.tex.SetFilter(filter) }
 

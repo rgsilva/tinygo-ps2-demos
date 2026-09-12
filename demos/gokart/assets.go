@@ -41,6 +41,21 @@ var (
 	//go:embed assets/hero_pink.raw
 	texHeroPink []byte
 	//go:align 16
+	//go:embed assets/hero_red.16.raw
+	texHeroRed16 []byte
+	//go:align 16
+	//go:embed assets/hero_green.16.raw
+	texHeroGreen16 []byte
+	//go:align 16
+	//go:embed assets/hero_yellow.16.raw
+	texHeroYellow16 []byte
+	//go:align 16
+	//go:embed assets/hero_orange.16.raw
+	texHeroOrange16 []byte
+	//go:align 16
+	//go:embed assets/hero_pink.16.raw
+	texHeroPink16 []byte
+	//go:align 16
 	//go:embed assets/scenery.16.raw
 	texScenery []byte
 	//go:align 16
@@ -99,10 +114,13 @@ const (
 	heroCell   = 160 // pixels per frame in the hero sheets (the player's kart)
 )
 
-// The kart sheets by color, opponent and hero size.
+// The kart sheets by color, opponent and hero size; the hero sheets
+// again in CT16 (hard alpha), for a versus race, where two of them share
+// the VRAM of the one.
 var (
-	kartSheets = [...][]byte{texKartRed, texKartGreen, texKartYellow, texKartOrange, texKartPink}
-	heroSheets = [...][]byte{texHeroRed, texHeroGreen, texHeroYellow, texHeroOrange, texHeroPink}
+	kartSheets   = [...][]byte{texKartRed, texKartGreen, texKartYellow, texKartOrange, texKartPink}
+	heroSheets   = [...][]byte{texHeroRed, texHeroGreen, texHeroYellow, texHeroOrange, texHeroPink}
+	heroSheets16 = [...][]byte{texHeroRed16, texHeroGreen16, texHeroYellow16, texHeroOrange16, texHeroPink16}
 )
 
 // Sheet sizes in pixels.

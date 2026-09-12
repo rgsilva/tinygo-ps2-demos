@@ -33,3 +33,23 @@ func (g GSGlobal) SetZBuffering(b bool)      { g.native.ZBuffering = boolToCucha
 func (g GSGlobal) SetPrimAlphaEnable(b bool) { g.native.PrimAlphaEnable = boolToCint(b) }
 func (g GSGlobal) SetInterlace(v int)        { g.native.Interlace = C.short(v) }
 func (g GSGlobal) SetField(v int)            { g.native.Field = C.short(v) }
+
+// SetOffset moves the window offset the primitives are placed with
+// (2048*16, 2048*16 puts 0,0 at the buffer's top left): a view drawn
+// lower in the buffer keeps its own 0,0.
+func (g GSGlobal) SetOffset(x, y int) {
+	g.native.OffsetX = C.int(x)
+	g.native.OffsetY = C.int(y)
+}
+
+// Offset is the window offset in 1/16 pixels (see SetOffset).
+func (g GSGlobal) Offset() (x, y int) { return int(g.native.OffsetX), int(g.native.OffsetY) }
+
+// SetDithering turns dithering on for 16-bit frame buffers, with the
+// matrix, at the next InitScreen.
+func (g GSGlobal) SetDithering(on bool, matrix [16]int8) {
+	g.native.Dithering = boolToCuchar(on)
+	for i, v := range matrix {
+		g.native.DitherMatrix[i] = C.schar(v)
+	}
+}

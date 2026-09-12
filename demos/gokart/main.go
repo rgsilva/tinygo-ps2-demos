@@ -21,7 +21,32 @@ const (
 	laps      = gokart.Laps
 	countdown = gokart.Countdown
 	bots      = 4
+	viewH     = 224 // lines of a view: the screen, or half of it
 )
+
+// The screen modes: one view, 224 lines progressive in 24-bit color; two
+// views stacked, 448 lines interlaced in 16-bit color, dithered, so that
+// the two frame buffers take what the one took.
+func initScreen(gs gskit.GSGlobal, split bool) {
+	if split {
+		gs.SetInterlace(gskit.GS_INTERLACED)
+		gs.SetField(gskit.GS_FIELD)
+		gs.SetHeight(2 * viewH)
+		gs.SetPSM(gskit.GS_PSM_CT16)
+	} else {
+		gs.SetInterlace(gskit.GS_NONINTERLACED)
+		gs.SetField(gskit.GS_FRAME)
+		gs.SetHeight(viewH)
+		gs.SetPSM(gskit.GS_PSM_CT24)
+	}
+	gs.SetPSMZ(gskit.GS_PSMZ_16S)
+	gs.SetDoubleBuffering(true)
+	gs.SetZBuffering(false)
+	gs.SetDithering(true, [16]int8{-4, 2, -3, 3, 0, -2, 1, -1, -3, 3, -4, 2, 1, -1, 0, -2})
+	gskit.InitScreen(gs)
+	gs.SetPrimAlphaEnable(true)
+	gskit.SetPrimAlpha(gs, gskit.GS_BLEND_SOURCE_ALPHA, false)
+}
 
 func main() {
 	debug.Init()
@@ -44,6 +69,11 @@ func main() {
 	must(libpad.Init())
 	pad, err := libpad.PortOpen(libpad.PORT_0, libpad.SLOT_0)
 	must(err)
+	// The second pad may come later, or never.
+	pad2, err := libpad.Open(libpad.PORT_1, libpad.SLOT_0)
+	if err != nil {
+		debug.Serialf("pad 2: %v\n", err)
+	}
 	dot()
 
 	dmakit.Init(dmakit.D_CTRL_RELE_OFF, dmakit.D_CTRL_MFD_OFF, dmakit.D_CTRL_STS_UNSPEC,
@@ -52,27 +82,15 @@ func main() {
 
 	debug.Printf(".\n")
 	gs := gskit.InitGlobal()
-	gs.SetInterlace(gskit.GS_NONINTERLACED)
-	gs.SetField(gskit.GS_FRAME)
-	gs.SetHeight(224)
-	gs.SetPSM(gskit.GS_PSM_CT24)
-	gs.SetPSMZ(gskit.GS_PSMZ_16S)
-	gs.SetDoubleBuffering(true)
-	gs.SetZBuffering(false)
-	gskit.InitScreen(gs)
-	gs.SetPrimAlphaEnable(true)
-	gskit.SetPrimAlpha(gs, gskit.GS_BLEND_SOURCE_ALPHA, false)
+	initScreen(gs, false)
 
 	r := newRenderer(gs)
 	// The base set stays in VRAM: the effect discs and the font. The race
 	// set (karts, items, ...) is uploaded when a race starts, the title
 	// screens use its space meanwhile (see loadRace and loadTitle).
-	must(r.puffTex.Upload(gs, r.puffData))
-	must(r.ringTex.Upload(gs, r.ringData))
 	r.font = gskit.InitFontFromMemory(fonts.Pixel)
 	r.font.SetFilter(gskit.GS_FILTER_NEAREST)
-	must(gskit.FontUpload(gs, r.font))
-	r.baseMark = gskit.VRAMMark(gs)
+	r.loadBase()
 	load := func(w, h, psm int, data []byte) *gskit.GSTexture {
 		t := gskit.NewTexture(w, h, psm, gskit.GS_FILTER_LINEAR)
 		t.SetData(data)
@@ -84,7 +102,12 @@ func main() {
 	for i, sheet := range kartSheets {
 		r.karts[i] = load(kartFrames*kartCell, kartCell, ct16, sheet)
 	}
-	r.hero = load(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, heroSheets[heroColor])
+	// The players' sheets come after the set, in the colors of the race
+	// (see enter).
+	r.heroTex = gskit.NewTexture(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	for i := range r.hero16 {
+		r.hero16[i] = gskit.NewTexture(kartFrames*heroCell, heroCell, ct16, gskit.GS_FILTER_LINEAR)
+	}
 	r.dirtTex = load(inkSize, inkSize, ct16, texDirt)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	// The courses' own textures go after the shared ones and are swapped
@@ -105,9 +128,14 @@ func main() {
 	themeDesert.backdrop.SetData(texBackdropDesert)
 	themeDesert.scenery.SetData(texSceneryDesert)
 
-	g := &game{r: r, pad: pad, hero: bots, heroColor: heroColor, netOK: netOK, net: newNetClient(),
+	g := &game{r: r, pad: pad, pad2: pad2, players: 1, heroColor: heroColor, netOK: netOK, net: newNetClient(),
 		skill: gokart.SkillNormal}
-	g.msg.start, g.lampsPos.start = -1, -1
+	g.p[0].r = r
+	g.p[1].r = r.forView()
+	g.lampsPos.start = -1
+	for i := range g.p {
+		g.p[i].msg.start = -1
+	}
 	g.title = title{fadeAt: -1}
 	g.title.cover = gskit.NewTexture(titleW, titleH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
 	g.title.scene = gskit.NewTexture(titleW, titleH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
@@ -122,6 +150,10 @@ func main() {
 	debug.Printf("Game start\n")
 	for {
 		p, ok := g.pad.Read()
+		g.in2, g.ok2 = libpad.ReadResult{}, false
+		if g.pad2Ready() {
+			g.in2, g.ok2 = g.pad2.Read()
+		}
 		switch g.mode {
 		case modeRace:
 			g.step(p, ok)
@@ -132,6 +164,9 @@ func main() {
 		}
 		if ok {
 			g.held = p
+		}
+		if g.ok2 {
+			g.held2 = g.in2
 		}
 		g.perf.endWork()
 		gskit.SyncFlip(gs)
@@ -150,10 +185,24 @@ func main() {
 		g.frame++
 		if g.mode == modeRace && g.raceFrame/50 != g.lastMark {
 			g.lastMark = g.raceFrame / 50
-			k := &g.race.Karts[g.hero]
+			k := &g.race.Karts[g.p[0].hero]
 			debug.Serialf("race %d: %v seg %d y %.0f\n", g.raceFrame, g.perf.work, g.track.Index(k.Pos), g.track.Height(k.Pos))
 		}
 	}
+}
+
+// player is one of the console's drivers: the kart, the view it is drawn
+// in, and what its HUD is telling.
+type player struct {
+	hero     int // the kart
+	color    int
+	r        *renderer
+	msg      banner
+	finished int // raceFrame the kart finished at
+	heldItem int // the item last frame
+	heldUses int
+	coinAt   int // frame of the last coin
+	lastLap  int
 }
 
 // game is one race and its presentation. The autopilot drives until a
@@ -162,6 +211,7 @@ func main() {
 type game struct {
 	r         *renderer
 	pad       *libpad.Pad
+	pad2      *libpad.Pad // the second port, with or without a pad
 	mode      int
 	title     title
 	races     int // races started, seeding each
@@ -169,19 +219,17 @@ type game struct {
 	race      *gokart.Race
 	course    int
 	skill     int // how hard the bots are
-	hero      int // the player's kart: the last grid slot, behind the bots
-	heroColor int
+	players   int // drivers on this console: 1, or 2 on a split screen
+	p         [2]player
+	heroColor int  // the first player's
+	split     bool // the screen is in its two-view mode
 	inputs    []gokart.Input
 	bots      [bots]gokart.Bot
 	rng       *rand.Rand
 
 	frame     int // since boot, drives the serial markers
 	raceFrame int // since the race started, drives the countdown
-	finished  int // raceFrame the hero finished at
 	autoSince int // raceFrame the autopilot last took over at
-	heldItem  int // the hero's item last frame
-	coinAt    int // frame of the hero's last coin
-	heldUses  int
 	perf      perf
 	auto      bool
 	online    bool // the race runs on the server
@@ -189,7 +237,9 @@ type game struct {
 	net       *netClient
 	pred      gokart.Kart // the player's kart as predicted
 	held      libpad.ReadResult
-	lastLap   int
+	in2       libpad.ReadResult // the second pad this frame
+	ok2       bool
+	held2     libpad.ReadResult
 	lastMark  int  // the last race marker printed, in fifties of frames
 	netTick   int  // the console's own count of the server's ticks
 	minLead   int  // how far the clock ran ahead of the snapshots this second
@@ -197,8 +247,22 @@ type game struct {
 	green     bool // the start lights have gone green
 	was       [proto.MaxKarts]float32
 
-	msg      banner
 	lampsPos banner // the lamps slide like a banner
+}
+
+// pad2Ready reports whether a second pad is plugged in and answering.
+func (g *game) pad2Ready() bool { return g.pad2 != nil && g.pad2.Stable() }
+
+// setScreen puts the screen in the mode a screen needs (see initScreen)
+// and the base set back in VRAM; the caller reloads what it draws.
+func (g *game) setScreen(split bool) {
+	if g.split == split {
+		return
+	}
+	g.split = split
+	initScreen(g.r.gs, split)
+	g.r.loadBase()
+	debug.Serialf("video %d lines\n", g.r.gs.Height())
 }
 
 func (g *game) restart() {
@@ -211,24 +275,35 @@ func (g *game) restart() {
 		for i := range g.race.Karts {
 			g.race.Karts[i].Color = st.Colors[i]
 		}
-		g.hero = st.Karts[0]
-		g.heroColor = st.Colors[g.hero]
-		g.pred = g.race.Karts[g.hero]
+		g.p[0].hero = st.Karts[0]
+		g.heroColor = st.Colors[g.p[0].hero]
+		g.pred = g.race.Karts[g.p[0].hero]
 		g.netTick, g.minLead, g.slack = 0, 1<<30, 0
 	} else {
-		g.hero = bots
 		g.track = gokart.Courses[g.course].Build()
 		g.r.setTheme(themes[g.course])
-		g.race = gokart.NewRace(g.track, bots+1, laps, uint64(g.course)*7+uint64(g.races))
-		for i := range g.race.Karts {
-			g.race.Karts[i].Color = i + 1 // the bots take the colors after the player's
+		g.race = gokart.NewRace(g.track, bots+g.players, laps, uint64(g.course)*7+uint64(g.races))
+		// The players behind the bots, which take the colors the players
+		// do not.
+		for i := 0; i < g.players; i++ {
+			g.p[i].hero = bots + i
+			g.race.Karts[bots+i].Color = g.p[i].color
 		}
-		g.race.Karts[g.hero].Color = g.heroColor
+		c := 0
+		for i := 0; i < bots; i++ {
+			for c == g.p[0].color || (g.players > 1 && c == g.p[1].color) {
+				c = (c + 1) % numColors
+			}
+			g.race.Karts[i].Color = c
+			c = (c + 1) % numColors
+		}
+	}
+	if g.players > 1 {
+		g.p[1].r.shareTheme(g.r)
 	}
 	g.races++
-	g.finished, g.autoSince, g.coinAt = 0, 0, -1
+	g.autoSince = 0
 	g.inputs = make([]gokart.Input, len(g.race.Karts))
-	g.heldItem, g.heldUses = gokart.ItemNone, 0
 	g.rng = rand.New(rand.NewPCG(uint64(g.races), 3))
 	for i := range g.bots {
 		g.bots[i] = gokart.NewBot(g.rng, i, bots, g.skill)
@@ -236,11 +311,20 @@ func (g *game) restart() {
 	g.raceFrame = 0
 	g.green = false
 	g.lastMark = -1
-	g.lastLap = 0
-	g.msg.start = -1
 	g.lampsPos = banner{start: 0, hold: countdown + 45 - bannerSlide}
-	g.msg.show(gokart.Courses[g.course].Name, 70, colBannerGold, g.frame)
+	for i := range g.p {
+		p := &g.p[i]
+		p.finished, p.coinAt, p.lastLap = 0, -1, 0
+		p.heldItem, p.heldUses = gokart.ItemNone, 0
+		p.msg.start = -1
+		if i < g.players {
+			p.msg.show(gokart.Courses[g.course].Name, 70, colBannerGold, g.frame)
+		}
+	}
 	debug.Serialf("course %s bots %s\n", gokart.Courses[g.course].Name, gokart.SkillNames[g.skill])
+	if g.players > 1 {
+		debug.Serialf("players %d\n", g.players)
+	}
 }
 
 // nextCourse restarts on another course.
@@ -252,22 +336,24 @@ func (g *game) nextCourse(step int) {
 // The race's own frame markers replace the boot frame in the checks.
 
 func (g *game) step(p libpad.ReadResult, ok bool) {
-	var in gokart.Input
+	var in [2]gokart.Input
+	ok2 := g.ok2 && g.players > 1
 	if g.title.fadeAt >= 0 {
 		// Fading out to the menu: the race runs on underneath.
 		if g.frame-g.title.fadeAt >= fadeFrames {
 			g.enter(g.title.fadeTo)
 			return
 		}
-		ok = false
+		ok, ok2 = false, false
 	}
+	hero := g.p[0].hero
 	if ok && g.online {
-		in = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right, Use: p.Circle && !g.held.Circle}
+		in[0] = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right, Use: p.Circle && !g.held.Circle}
 		if p.Select && !g.held.Select {
 			g.net.predict = !g.net.predict
 			debug.Serialf("net predict %v\n", g.net.predict)
 		}
-		if p.Start && !g.held.Start && g.race.Finished(g.hero) {
+		if p.Start && !g.held.Start && g.race.Finished(hero) {
 			g.net.close()
 			g.fade(modeMenu)
 		}
@@ -276,17 +362,20 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 			g.fade(modeMenu)
 		}
 	} else if ok {
-		in = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right, Use: p.Circle && !g.held.Circle}
-		if g.auto && (in.Accel || in.Brake || in.Left || in.Right) {
+		in[0] = gokart.Input{Accel: p.Cross, Brake: p.Square, Left: p.Left, Right: p.Right, Use: p.Circle && !g.held.Circle}
+		if g.auto && (in[0].Accel || in[0].Brake || in[0].Left || in[0].Right) {
 			g.auto = false
 			debug.Serialf("player driving\n")
 		}
-		if p.Select && !g.held.Select && !g.auto {
+		if p.Select && !g.held.Select && !g.auto && g.players == 1 {
 			g.auto = true
 			g.autoSince = g.raceFrame
 			debug.Serialf("autopilot\n")
 		}
-		if p.Start && !g.held.Start && (g.race.Finished(g.hero) || g.auto) {
+		if p.Start && !g.held.Start && (g.race.Finished(hero) || g.auto) {
+			g.fade(modeMenu)
+		}
+		if p.Triangle && !g.held.Triangle {
 			g.fade(modeMenu)
 		}
 		if p.R1 && !g.held.R1 {
@@ -296,43 +385,57 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 			g.nextCourse(-1)
 		}
 	}
+	if ok2 {
+		q := g.in2
+		in[1] = gokart.Input{Accel: q.Cross, Brake: q.Square, Left: q.Left, Right: q.Right, Use: q.Circle && !g.held2.Circle}
+		if q.Start && !g.held2.Start && g.race.Finished(g.p[1].hero) {
+			g.fade(modeMenu)
+		}
+	}
 	if g.online {
-		if !g.stepOnline(in) {
+		if !g.stepOnline(in[0]) {
 			return
 		}
 	} else if !g.stepLocal(in) {
 		return
 	}
 	g.effects()
-	k := &g.race.Karts[g.hero]
-	switch {
-	case !g.green && g.raceFrame >= countdown:
+	if !g.green && g.raceFrame >= countdown {
 		g.green = true
-		g.msg.show("GO!", 38, colBannerGreen, g.frame)
-	case k.Lap != g.lastLap && k.Lap > g.race.Laps:
-		g.finished = g.raceFrame
-		g.msg.show("FINISH", -1, colBannerWhite, g.frame)
-	case k.Lap != g.lastLap && k.Lap == g.race.Laps:
-		g.msg.show("FINAL LAP", 62, colBannerRed, g.frame)
-	case k.Lap != g.lastLap && k.Lap > 1:
-		g.msg.show(fmt.Sprintf("LAP %d", k.Lap), 62, colBannerGold, g.frame)
+		for i := 0; i < g.players; i++ {
+			g.p[i].msg.show("GO!", 38, colBannerGreen, g.frame)
+		}
 	}
-	g.lastLap = k.Lap
+	for i := 0; i < g.players; i++ {
+		pl := &g.p[i]
+		k := &g.race.Karts[pl.hero]
+		switch {
+		case k.Lap != pl.lastLap && k.Lap > g.race.Laps:
+			pl.finished = g.raceFrame
+			pl.msg.show("FINISH", -1, colBannerWhite, g.frame)
+		case k.Lap != pl.lastLap && k.Lap == g.race.Laps:
+			pl.msg.show("FINAL LAP", 62, colBannerRed, g.frame)
+		case k.Lap != pl.lastLap && k.Lap > 1:
+			pl.msg.show(fmt.Sprintf("LAP %d", k.Lap), 62, colBannerGold, g.frame)
+		}
+		pl.lastLap = k.Lap
+	}
 	g.raceFrame++
 }
 
 // stepLocal runs the race here: the autopilot, the bots, the sim. It
 // returns false when the screen changes.
-func (g *game) stepLocal(in gokart.Input) bool {
+func (g *game) stepLocal(in [2]gokart.Input) bool {
+	hero := g.p[0].hero
 	if g.auto {
-		in = g.race.Drive(g.hero, 0, 1)
+		in[0] = g.race.Drive(hero, 0, 1)
 		// A new race eight seconds after the finish, or after the
 		// handover if that came later.
-		since := g.finished
+		since := g.p[0].finished
 		if g.autoSince > since {
 			since = g.autoSince
 		}
-		if g.race.Finished(g.hero) && g.raceFrame > since+60*8 {
+		if g.race.Finished(hero) && g.raceFrame > since+60*8 {
 			g.course = (g.course + 1) % len(gokart.Courses)
 			g.fade(modeSplash)
 			return false
@@ -341,7 +444,9 @@ func (g *game) stepLocal(in gokart.Input) bool {
 	for i := 0; i < bots; i++ {
 		g.inputs[i] = g.bots[i].Input(g.rng, g.race, i, g.raceFrame)
 	}
-	g.inputs[g.hero] = in
+	for i := 0; i < g.players; i++ {
+		g.inputs[g.p[i].hero] = in[i]
+	}
 	if g.raceFrame < countdown {
 		for i := range g.inputs {
 			g.inputs[i] = gokart.Input{}
@@ -372,6 +477,7 @@ func signedGap(t *gokart.Track, d float32) float32 {
 // returns false when the screen changes.
 func (g *game) stepOnline(in gokart.Input) bool {
 	n := g.net
+	hero := g.p[0].hero
 	n.sendInputs([proto.MaxLocal]byte{proto.PackInput(in)})
 	switch n.poll(g.frame) {
 	case proto.KindEnd:
@@ -386,11 +492,11 @@ func (g *game) stepOnline(in gokart.Input) bool {
 	}
 	g.smoothStep(in)
 	if n.predict {
-		g.race.Karts[g.hero] = g.pred
+		g.race.Karts[hero] = g.pred
 	}
 	// A kart other than the player's: how evenly it is moving.
 	for i := range g.race.Karts {
-		if i != g.hero && i < len(g.was) {
+		if i != hero && i < len(g.was) {
 			g.perf.flow(signedGap(g.track, g.race.Karts[i].Pos-g.was[i]), g.race.Karts[i].Speed)
 			break
 		}
@@ -406,6 +512,7 @@ func (g *game) stepOnline(in gokart.Input) bool {
 // forward to it instead of pulling the race back to its tick.
 func (g *game) smoothStep(in gokart.Input) {
 	n := g.net
+	hero := g.p[0].hero
 	g.netTick++
 	g.race.ClearEvents()
 	for i := range g.race.Karts {
@@ -427,22 +534,22 @@ func (g *game) smoothStep(in gokart.Input) {
 			g.minLead = lead
 		}
 		for i := g.netTick - int(n.snap.Tick); i > 0 && i <= maxCatchUp; i-- {
-			g.race.Coast(g.hero)
+			g.race.Coast(hero)
 		}
 		if n.predict {
-			g.pred = n.predicted(g.track, g.race.Karts[g.hero], 0)
+			g.pred = n.predicted(g.track, g.race.Karts[hero], 0)
 		} else {
-			g.pred = g.race.Karts[g.hero]
+			g.pred = g.race.Karts[hero]
 		}
 		g.perf.popped(signedGap(g.track, g.pred.Pos-cont.Pos))
 		for i := range g.race.Karts {
-			if i != g.hero && i < len(g.was) {
+			if i != hero && i < len(g.was) {
 				moved := signedGap(g.track, g.race.Karts[i].Pos-g.was[i])
 				g.perf.correction(moved - g.race.Karts[i].Speed*gokart.Step)
 			}
 		}
 	} else {
-		g.race.Coast(g.hero)
+		g.race.Coast(hero)
 		if n.predict {
 			g.pred.Update(g.track, in)
 		}
@@ -456,12 +563,22 @@ func (g *game) smoothStep(in gokart.Input) {
 	g.raceFrame = g.netTick - 1
 }
 
-// The events of the last step become effects.
+// The events of the last step become effects, in every view.
 func (g *game) effects() {
-	k := &g.race.Karts[g.hero]
+	for i := 0; i < g.players; i++ {
+		g.effectsFor(&g.p[i], i == 0)
+	}
+}
+
+// effectsFor turns the events into effects in a player's view; log says
+// whether to print the ones about the player's kart.
+func (g *game) effectsFor(pl *player, log bool) {
+	r := pl.r
+	hero := pl.hero
+	k := &g.race.Karts[hero]
 	for _, b := range g.race.Bumps {
-		g.r.spark(b.Front, g.frame)
-		if b.Rear == g.hero || b.Front == g.hero {
+		r.spark(b.Front, g.frame)
+		if log && (b.Rear == hero || b.Front == hero) {
 			debug.Serialf("bump %d %d\n", b.Rear, b.Front)
 		}
 	}
@@ -469,50 +586,51 @@ func (g *game) effects() {
 		switch h.Item {
 		case gokart.ItemInk:
 		case gokart.ItemSteal:
-			if h.Kart == g.hero {
-				g.r.ghost(false, g.frame)
+			if h.Kart == hero {
+				r.ghost(false, g.frame)
 			}
 		case gokart.ItemLightning:
-			g.r.spark(h.Kart, g.frame)
-			g.r.flash(h.Kart == g.hero, g.frame)
+			r.spark(h.Kart, g.frame)
+			r.flash(h.Kart == hero, g.frame)
 		case gokart.ItemMissile:
-			g.r.spark(h.Kart, g.frame)
-			g.r.explodeOn(h.Kart, g.frame)
+			r.spark(h.Kart, g.frame)
+			r.explodeOn(h.Kart, g.frame)
 		default:
-			g.r.spark(h.Kart, g.frame)
+			r.spark(h.Kart, g.frame)
 		}
-		if h.Kart == g.hero {
+		if log && h.Kart == hero {
 			debug.Serialf("hit by %d\n", h.Item)
 		}
 	}
 	for _, i := range g.race.Stolen {
-		if i == g.hero {
-			g.r.ghost(true, g.frame)
+		if i == hero {
+			r.ghost(true, g.frame)
 		}
 	}
 	for _, e := range g.race.Explosions {
-		g.r.explode(e.Pos, e.X, g.frame)
+		r.explode(e.Pos, e.X, g.frame)
 	}
 	for _, h := range g.race.ConeHits {
-		k := &g.race.Karts[g.hero]
-		g.r.dust(g.race, h.Cone, g.track.Wrap(k.Pos-g.r.playerZ), k.X*roadWidth, g.frame)
+		r.dust(g.race, h.Cone, g.track.Wrap(k.Pos-r.playerZ), k.X*roadWidth, g.frame)
 	}
 	for _, h := range g.race.PropHits {
-		g.r.spark(h.Kart, g.frame)
-		if h.Kart == g.hero {
+		r.spark(h.Kart, g.frame)
+		if log && h.Kart == hero {
 			debug.Serialf("hit prop\n")
 		}
 	}
 	for _, i := range g.race.Pickups {
-		if i == g.hero {
+		if log && i == hero {
 			debug.Serialf("item %d\n", k.Item)
 		}
 	}
 	for _, i := range g.race.CoinPickups {
-		if i == g.hero {
-			g.coinAt = g.frame + 24
-			g.r.coinFly(g.frame)
-			debug.Serialf("coin %d\n", k.Coins)
+		if i == hero {
+			pl.coinAt = g.frame + 24
+			r.coinFly(g.frame)
+			if log {
+				debug.Serialf("coin %d\n", k.Coins)
+			}
 		}
 	}
 	for b := range g.race.Boxes {
@@ -528,34 +646,55 @@ func (g *game) effects() {
 				taker, best = i, d
 			}
 		}
-		g.r.burst(b, taker == g.hero, g.frame)
+		r.burst(b, taker == hero, g.frame)
 	}
 	if g.frame%3 == 0 {
 		for i := range g.race.Karts {
 			if g.race.Karts[i].Boost > 0 {
-				g.r.smoke(i, g.frame)
+				r.smoke(i, g.frame)
 			}
 		}
 	}
 	if k.Bullet > 0 && g.frame%2 == 0 {
-		g.r.trail(k.Pos-200, k.X, g.frame)
+		r.trail(k.Pos-200, k.X, g.frame)
 	}
-	if g.heldItem != gokart.ItemNone && (k.Item != g.heldItem || k.Uses < g.heldUses) && k.Rolling == 0 {
-		debug.Serialf("used %d\n", g.heldItem)
-		if g.heldItem == gokart.ItemRearMissile {
-			g.r.rearLaunch(g.frame)
+	if pl.heldItem != gokart.ItemNone && (k.Item != pl.heldItem || k.Uses < pl.heldUses) && k.Rolling == 0 {
+		if log {
+			debug.Serialf("used %d\n", pl.heldItem)
+		}
+		if pl.heldItem == gokart.ItemRearMissile {
+			r.rearLaunch(g.frame)
 		}
 	}
-	g.heldItem, g.heldUses = k.Item, k.Uses
+	pl.heldItem, pl.heldUses = k.Item, k.Uses
 }
 
+// draw draws the race: one view, or one per player, stacked.
 func (g *game) draw() {
-	r := g.r
-	k := &g.race.Karts[g.hero]
-	r.drawFrame(g.race, g.hero, g.frame)
-	drawHUD(r, k, g.race.Laps, g.race.Position(g.hero), g.frame, g.perf.text)
+	for i := 0; i < g.players; i++ {
+		if g.split {
+			g.r.viewport(i)
+		}
+		g.drawView(&g.p[i], i)
+	}
+	if g.split {
+		g.r.viewport(0)
+	}
+}
+
+// drawView draws a player's view: the road from the kart, the HUD, the
+// banners, the fades.
+func (g *game) drawView(pl *player, i int) {
+	r := pl.r
+	k := &g.race.Karts[pl.hero]
+	r.drawFrame(g.race, pl.hero, g.frame)
+	perfText := ""
+	if i == 0 {
+		perfText = g.perf.text
+	}
+	drawHUD(r, k, g.race.Laps, g.race.Position(pl.hero), g.frame, perfText)
 	r.drawItemSlots(k, g.frame)
-	r.drawCoins(k.Coins, g.coinAt, g.frame)
+	r.drawCoins(k.Coins, pl.coinAt, g.frame)
 	r.drawCoinFly(g.frame)
 	r.drawInk(k.Inked, g.frame)
 	r.drawFlash(g.frame)
@@ -563,7 +702,11 @@ func (g *game) draw() {
 	if y, ok := g.lampsPos.drop(g.raceFrame, lampScreenW*lampH/lampW*r.sy); ok {
 		r.drawLamps(lampState(g.raceFrame), y)
 	}
-	g.msg.draw(r, g.frame)
+	pl.msg.draw(r, g.frame)
+	if i > 0 {
+		// The line between the views.
+		gskit.PrimSprite(r.gs, 0, 0, r.w, 2, 6, gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0))
+	}
 	if age := g.frame - g.title.shown; age < fadeFrames {
 		gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 6, gskit.GS_SETREG_RGBAQ(0, 0, 0, uint8(0x80*(1-float32(age)/fadeFrames)), 0))
 	}
@@ -573,7 +716,7 @@ func (g *game) draw() {
 	if g.frame%60 < 40 {
 		text := ""
 		switch {
-		case !g.auto && g.race.Finished(g.hero):
+		case !g.auto && g.race.Finished(pl.hero):
 			text = "PRESS START FOR THE MENU"
 		case g.auto && g.raceFrame > countdown:
 			text = "PRESS X TO DRIVE"

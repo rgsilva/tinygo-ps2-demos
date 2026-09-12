@@ -99,3 +99,9 @@ func PrimQuadGouraud(g GSGlobal, x1, y1, x2, y2, x3, y3, x4, y4 float32, z int, 
 		C.float(x4), C.float(y4), C.int(z),
 		C.ulonglong(c1), C.ulonglong(c2), C.ulonglong(c3), C.ulonglong(c4))
 }
+
+// SetScissor limits drawing to the pixels x1..x2, y1..y2 (inclusive) of
+// the frame buffer until the next flip.
+func SetScissor(g GSGlobal, x1, y1, x2, y2 int) {
+	C.gsKit_set_scissor(g.toNative(), C.ulonglong(uint64(x1)|uint64(x2)<<16|uint64(y1)<<32|uint64(y2)<<48))
+}

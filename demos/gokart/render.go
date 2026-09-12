@@ -64,7 +64,9 @@ type renderer struct {
 	vramMark  uint32             // VRAM after the race set; a course's come after
 	raceSet   []*gskit.GSTexture // the textures every race needs, uploaded by loadRace
 	karts     [5]*gskit.GSTexture
-	hero      *gskit.GSTexture // the player's color at heroCell
+	hero      *gskit.GSTexture    // the view's player, at heroCell: heroTex, or one of hero16
+	heroTex   *gskit.GSTexture    // CT32, for one view
+	hero16    [2]*gskit.GSTexture // CT16, for the two views of a versus race
 	scenery   *gskit.GSTexture
 	finish    *gskit.GSTexture
 	backdrop  *gskit.GSTexture
@@ -259,17 +261,60 @@ func sortByDepth(s []sprite) {
 	}
 }
 
+// loadBase puts the base set in VRAM after an InitScreen: the effect
+// discs and the font.
+func (r *renderer) loadBase() {
+	for _, tex := range []*gskit.GSTexture{r.puffTex, r.ringTex} {
+		if err := tex.Reupload(r.gs); err != nil {
+			panic(err)
+		}
+	}
+	if err := r.font.Reupload(r.gs); err != nil {
+		panic(err)
+	}
+	r.baseMark = gskit.VRAMMark(r.gs)
+}
+
 // loadRace puts the race set in VRAM after the base set (over whatever
-// the title screens had there); the course's textures follow.
-func (r *renderer) loadRace() {
+// the title screens had there), then the players' sheets: the one, or
+// the two of a split screen; the course's textures follow.
+func (r *renderer) loadRace(split bool) {
 	gskit.VRAMRelease(r.gs, r.baseMark)
-	for _, tex := range r.raceSet {
+	heroes := []*gskit.GSTexture{r.heroTex}
+	if split {
+		heroes = r.hero16[:]
+	}
+	for _, tex := range append(r.raceSet, heroes...) {
 		if err := tex.Reupload(r.gs); err != nil {
 			panic(err)
 		}
 	}
 	r.vramMark = gskit.VRAMMark(r.gs)
 	r.theme = nil
+}
+
+// forView returns a renderer for a second view: the same textures, its
+// own effects.
+func (r *renderer) forView() *renderer {
+	v := *r
+	v.sprites = make([]sprite, 0, cap(r.sprites))
+	v.sparks, v.bursts, v.puffs, v.booms, v.trails = nil, nil, nil, nil, nil
+	v.shields = [8]shieldFX{}
+	return &v
+}
+
+// shareTheme takes the theme from the renderer that uploaded it.
+func (r *renderer) shareTheme(from *renderer) {
+	r.theme, r.backdrop, r.scenery, r.colors = from.theme, from.backdrop, from.scenery, from.colors
+}
+
+// viewport aims the drawing at view i of a split screen: the window
+// offset puts the view's 0,0 at its top, the scissor keeps what it draws
+// off the other view.
+func (r *renderer) viewport(i int) {
+	y := i * int(r.h)
+	r.gs.SetOffset(2048*16, (2048+y)*16)
+	gskit.SetScissor(r.gs, 0, y, int(r.w)-1, y+int(r.h)-1)
 }
 
 // setTheme switches the look: the course's textures replace the previous
@@ -660,6 +705,7 @@ func (r *renderer) makePuff() {
 		}
 	}
 	r.puffTex = gskit.NewTexture(puffSize, puffSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	r.puffTex.SetData(r.puffData)
 }
 
 // makeRing builds the item slot texture: a light translucent disc with a
@@ -685,6 +731,7 @@ func (r *renderer) makeRing() {
 		}
 	}
 	r.ringTex = gskit.NewTexture(puffSize, puffSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	r.ringTex.SetData(r.ringData)
 }
 
 // burst starts the break-up of box b, on the player's kart if it took it.

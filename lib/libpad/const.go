@@ -2,6 +2,7 @@ package libpad
 
 const (
 	PORT_0             = 0x00 // Port 0
+	PORT_1             = 0x01 // Port 1
 	SLOT_0             = 0x00 // Slot 0
 	PAD_LEFT           = 0x0080
 	PAD_DOWN           = 0x0040

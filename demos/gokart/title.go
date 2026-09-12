@@ -93,6 +93,7 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 		if ok && pressedAny(p, g.held) {
 			g.fade(modeMenu)
 		} else if t.idle > attractAfter {
+			g.players = 1
 			g.auto = true
 			g.fade(modeRace)
 		}
@@ -125,11 +126,20 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 		if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
 			switch t.cursor {
 			case menuSingle, menuCourse, menuBots:
+				g.players = 1
 				g.auto = false
 				g.online = false
 				g.fade(modeRace)
+			case menuVersus:
+				if g.pad2Ready() {
+					g.players = 2
+					g.auto = false
+					g.online = false
+					g.fade(modeRace)
+				}
 			case menuLAN:
 				if g.netOK {
+					g.players = 1
 					g.fade(modeLobby)
 				}
 			}
@@ -157,6 +167,7 @@ func (g *game) enter(mode int) {
 	g.mode = mode
 	switch mode {
 	case modeSplash, modeMenu, modeLobby:
+		g.setScreen(false)
 		if from != mode && !(from == modeMenu && mode == modeLobby) && !(from == modeLobby && mode == modeMenu) {
 			g.r.loadTitle(&g.title, mode)
 		}
@@ -165,13 +176,24 @@ func (g *game) enter(mode int) {
 		}
 		debug.Serialf("screen %d\n", mode)
 	case modeRace:
-		// The player's sheet in the color the race gives them.
-		color := g.heroColor
+		split := g.players > 1
+		g.setScreen(split)
+		// The players' sheets in the colors the race gives them.
+		g.p[0].color = g.heroColor
 		if g.online {
-			color = g.net.start.Colors[g.net.start.Karts[0]]
+			g.p[0].color = g.net.start.Colors[g.net.start.Karts[0]]
 		}
-		g.r.hero.SetData(heroSheets[color])
-		g.r.loadRace()
+		g.p[1].color = (g.p[0].color + 1) % numColors
+		if split {
+			for i := range g.r.hero16 {
+				g.r.hero16[i].SetData(heroSheets16[g.p[i].color])
+				g.p[i].r.hero = g.r.hero16[i]
+			}
+		} else {
+			g.r.heroTex.SetData(heroSheets[g.p[0].color])
+			g.p[0].r.hero = g.r.heroTex
+		}
+		g.r.loadRace(split)
 		g.restart()
 		g.perf.race(true, g.frame)
 	}
@@ -204,7 +226,11 @@ func (g *game) drawTitle() {
 		for i := 0; i < menuEntries; i++ {
 			text := menuNames[i]
 			switch i {
-			case menuVersus, menuOnline:
+			case menuVersus:
+				if !g.pad2Ready() {
+					text += "  (NO 2ND PAD)"
+				}
+			case menuOnline:
 				text += "  (SOON)"
 			case menuCourse:
 				text = "COURSE  < " + gokart.Courses[g.course].Name + " >"
@@ -214,7 +240,7 @@ func (g *game) drawTitle() {
 			x := float32(44)
 			if i == t.cursor {
 				hudText(r, x-24, y, 2, ">")
-				if i != menuVersus && i != menuOnline && (i != menuLAN || g.netOK) {
+				if i != menuOnline && (i != menuLAN || g.netOK) && (i != menuVersus || g.pad2Ready()) {
 					hudGold(r, x, y, 2, text)
 				} else {
 					hudText(r, x, y, 2, text)

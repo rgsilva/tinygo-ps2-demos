@@ -44,6 +44,25 @@ func Init() error {
 
 // PortOpen opens a controller port and waits for the pad to become stable.
 func PortOpen(port int, slot int) (*Pad, error) {
+	p, err := Open(port, slot)
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !p.Stable() {
+		if time.Now().After(deadline) {
+			state := p.State()
+			p.Close()
+			return nil, fmt.Errorf("libpad: pad %d/%d did not become stable (state %d)", port, slot, state)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return p, nil
+}
+
+// Open opens a controller port without waiting for a pad: one may be
+// plugged in later (see Stable).
+func Open(port int, slot int) (*Pad, error) {
 	// libpad requires the pad buffer to be 64-byte aligned (it is written by
 	// the IOP through DMA); with a misaligned buffer padPortOpen fails and
 	// the pad never becomes stable.
@@ -54,20 +73,6 @@ func PortOpen(port int, slot int) (*Pad, error) {
 		C.free(buf)
 		return nil, fmt.Errorf("libpad: padPortOpen(%d, %d) failed", port, slot)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		state := int(C.padGetState(C.int(port), C.int(slot)))
-		if state == PAD_STATE_STABLE {
-			break
-		}
-		if time.Now().After(deadline) {
-			C.padPortClose(C.int(port), C.int(slot))
-			C.free(buf)
-			return nil, fmt.Errorf("libpad: pad %d/%d did not become stable (state %d)", port, slot, state)
-		}
-		time.Sleep(time.Millisecond)
-	}
-
 	return &Pad{
 		buf:    buf,
 		status: (*C.struct_padButtonStatus)(C.calloc(1, C.size_t(unsafe.Sizeof(C.struct_padButtonStatus{})))),
@@ -75,6 +80,12 @@ func PortOpen(port int, slot int) (*Pad, error) {
 		slot:   slot,
 	}, nil
 }
+
+// State is the pad's state (PAD_STATE_*).
+func (p *Pad) State() int { return int(C.padGetState(C.int(p.port), C.int(p.slot))) }
+
+// Stable reports whether a pad is connected and answering.
+func (p *Pad) Stable() bool { return p.State() == PAD_STATE_STABLE }
 
 // Read returns the buttons held down. ok is false when the pad had no data
 // this frame (the result is then all released).
