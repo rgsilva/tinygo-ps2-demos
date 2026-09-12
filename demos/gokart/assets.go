@@ -95,6 +95,9 @@ var (
 	//go:embed assets/bullet.raw
 	texBullet []byte
 	//go:align 16
+	//go:embed assets/trophy.16.raw
+	texTrophy []byte
+	//go:align 16
 	//go:embed assets/cover.raw
 	texCover []byte
 	//go:align 16
@@ -145,7 +148,9 @@ const (
 	explCell    = 128 // explosion sheet: flash, fireball, smoke
 	explCells   = 3
 	inkSize     = 256
+	dirtSize    = 128
 	bulletCell  = 192 // the gopher rocket, seen from behind
+	trophyCell  = 160 // the gopher on the podium
 )
 
 // Cells of the items sheet.

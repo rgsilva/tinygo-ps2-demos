@@ -7,6 +7,10 @@ shot gokart-splash
 pad cross
 until screen 1 ready
 shot gokart-menu
+pad down
+pad cross
+until screen 4 ready
+shot gokart-setup
 pad cross
 until race 100:
 shot gokart-grid

@@ -5,6 +5,9 @@ until screen 0 ready
 pad cross
 until screen 1 ready
 pad down
+pad down
+pad cross
+until screen 4 ready
 pad cross
 until players 2
 until race 100:

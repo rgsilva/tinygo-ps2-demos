@@ -1,0 +1,28 @@
+# GoKart campaign: the setup screen, then the courses in order with the
+# autopilot driving (Select): the results after the first, the standings
+# with the trophy after the last. The race runs on under the results, so
+# those shots have a loose tolerance.
+until screen 0 ready
+pad cross
+until screen 1 ready
+pad cross
+until screen 4 ready
+shot gokart-campaign-setup
+pad cross
+until race 200:
+pad select
+until score:
+until screen 5 ready
+shot gokart-campaign-score 40
+pad cross
+until campaign round 2
+until race 200:
+pad select
+until score:
+until screen 5 ready
+pad cross
+until campaign final
+sleep 1
+shot gokart-campaign-final 40
+pad cross
+until screen 1 ready

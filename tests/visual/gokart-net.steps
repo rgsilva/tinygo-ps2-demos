@@ -11,6 +11,7 @@ pad cross
 until screen 1 ready
 pad down
 pad down
+pad down
 pad cross
 until net lobby
 sleep 1

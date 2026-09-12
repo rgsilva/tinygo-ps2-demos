@@ -4,6 +4,7 @@ import (
 	"math"
 	"unsafe"
 
+	"ps2go/lib/debug"
 	"ps2go/lib/gokart"
 	"ps2go/lib/gskit"
 )
@@ -77,6 +78,7 @@ type renderer struct {
 	road      *gskit.GSTexture // box, missile, oil, bomb on the road
 	explosion *gskit.GSTexture
 	bullet    *gskit.GSTexture
+	trophy    *gskit.GSTexture // the gopher on the podium, for the campaign's standings
 	ink       *gskit.GSTexture
 	dirtTex   *gskit.GSTexture
 	font      *gskit.GSFont
@@ -274,6 +276,7 @@ func (r *renderer) loadBase() {
 		panic(err)
 	}
 	r.baseMark = gskit.VRAMMark(r.gs)
+	debug.Serialf("vram base %d KB\n", r.baseMark/1024)
 }
 
 // loadRace puts the race set in VRAM after the base set (over whatever
@@ -292,6 +295,7 @@ func (r *renderer) loadRace(split bool) {
 	}
 	r.vramMark = gskit.VRAMMark(r.gs)
 	r.theme = nil
+	debug.Serialf("vram race set %d KB\n", r.vramMark/1024)
 }
 
 // forView returns a renderer for a second view: the same textures, its
@@ -332,6 +336,7 @@ func (r *renderer) setTheme(t *theme) {
 	r.theme = t
 	r.backdrop = t.backdrop
 	r.scenery = t.scenery
+	debug.Serialf("vram %d KB free\n", (4096*1024-int(gskit.VRAMMark(r.gs)))/1024)
 	for n := 0; n < drawDistance; n++ {
 		for i := 0; i < 2; i++ {
 			r.colors[n][i][0] = r.fogged(t.ground[i], n)
@@ -568,12 +573,12 @@ func (r *renderer) dirt(t *gokart.Track, idx int, sv *segView, n int) {
 		if idx < z.From || idx >= z.To {
 			continue
 		}
-		v1 := inkSize * float32(idx-z.From) / float32(z.To-z.From)
-		v2 := inkSize * float32(idx+1-z.From) / float32(z.To-z.From)
+		v1 := dirtSize * float32(idx-z.From) / float32(z.To-z.From)
+		v2 := dirtSize * float32(idx+1-z.From) / float32(z.To-z.From)
 		c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, uint8(0x80*r.fog[n]), 0)
 		gskit.PrimQuadTexture(r.gs, r.dirtTex,
-			sv.x1+sv.w1*z.X0, sv.y1, 0, v1, sv.x1+sv.w1*z.X1, sv.y1, inkSize, v1,
-			sv.x2+sv.w2*z.X0, sv.y2, 0, v2, sv.x2+sv.w2*z.X1, sv.y2, inkSize, v2, 1, c)
+			sv.x1+sv.w1*z.X0, sv.y1, 0, v1, sv.x1+sv.w1*z.X1, sv.y1, dirtSize, v1,
+			sv.x2+sv.w2*z.X0, sv.y2, 0, v2, sv.x2+sv.w2*z.X1, sv.y2, dirtSize, v2, 1, c)
 	}
 }
 

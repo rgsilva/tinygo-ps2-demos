@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 
 	"ps2go/lib/debug"
@@ -15,22 +16,32 @@ const (
 	modeMenu
 	modeLobby
 	modeRace
+	modeSetup // the choices before a local race
+	modeScore // the results over the race still running
 )
 
 // Menu entries.
 const (
-	menuSingle = iota
+	menuCampaign = iota
+	menuSingle
 	menuVersus
 	menuLAN
 	menuOnline
-	menuCourse
-	menuBots
 	menuEntries
+)
+
+// Setup lines.
+const (
+	setupCourse = iota
+	setupBots
+	setupPlayers
+	setupLines
 )
 
 const (
 	fadeFrames   = 20  // frames of the black fade between screens
 	attractAfter = 900 // idle frames on the splash before a demo race
+	scoreAfter   = 150 // frames after the last player's finish before the results
 	titleW       = 640 // the cover and menu scene sheets, 1:1 on screen
 	titleH       = 448
 	logoW        = 1024
@@ -39,7 +50,10 @@ const (
 	logoSmallH   = 96
 )
 
-var menuNames = [...]string{"SINGLE PLAYER", "VERSUS", "LOCAL NETWORK", "ONLINE", "COURSE", "BOTS"}
+var menuNames = [...]string{"CAMPAIGN", "SINGLE RACE", "VERSUS", "LOCAL NETWORK", "ONLINE"}
+
+// racePoints are the points for each finishing place.
+var racePoints = [...]int{10, 8, 6, 5, 4, 3, 2, 1}
 
 // title is the splash and the menu: their textures (in the swappable VRAM
 // area, like a course's), the cursor and the fade.
@@ -53,13 +67,47 @@ type title struct {
 	shown              int // frame the screen was entered
 }
 
+// setup is the screen of choices before a local race: for which menu
+// entry, and which line the cursor is on.
+type setup struct {
+	kind    int
+	cursor  int
+	players int // for the campaign
+}
+
+// lines are the choices a setup screen offers.
+func (s *setup) lines() []int {
+	if s.kind == menuCampaign {
+		return []int{setupBots, setupPlayers}
+	}
+	return []int{setupCourse, setupBots}
+}
+
+// A scoreRow is one kart's line of the results.
+type scoreRow struct {
+	kart  int
+	place string
+	name  string
+	pts   string // this race's points
+	total string // the campaign's, empty for a single race
+	gold  bool   // a player's
+}
+
+// score is the results screen: the rows of the race, then of the
+// campaign on its last one.
+type score struct {
+	rows  []scoreRow
+	final bool // the campaign's standings are on
+	title string
+}
+
 // loadTitle puts a title screen's textures in VRAM in place of the race
 // set (or the other screen's).
 func (r *renderer) loadTitle(t *title, mode int) {
 	gskit.VRAMRelease(r.gs, r.baseMark)
 	r.theme = nil // the next race uploads its set again
 	set := []*gskit.GSTexture{t.cover, t.logo}
-	if mode == modeMenu || mode == modeLobby {
+	if mode != modeSplash {
 		set = []*gskit.GSTexture{t.scene, t.logoSmall}
 	}
 	for _, tex := range set {
@@ -75,7 +123,7 @@ func pressedAny(p, held libpad.ReadResult) bool {
 		(p.Triangle && !held.Triangle) || (p.Square && !held.Square)
 }
 
-// stepTitle runs the splash and the menu for a frame.
+// stepTitle runs the splash, the menu and the setup screen for a frame.
 func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 	t := &g.title
 	if t.fadeAt >= 0 {
@@ -94,7 +142,8 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 			g.fade(modeMenu)
 		} else if t.idle > attractAfter {
 			g.players = 1
-			g.auto = true
+			g.auto, g.attract = true, true
+			g.campaign = false
 			g.fade(modeRace)
 		}
 	case modeMenu:
@@ -107,35 +156,15 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 		if p.Up && !g.held.Up {
 			t.cursor = (t.cursor + menuEntries - 1) % menuEntries
 		}
-		if t.cursor == menuCourse {
-			if p.Right && !g.held.Right {
-				g.course = (g.course + 1) % len(gokart.Courses)
-			}
-			if p.Left && !g.held.Left {
-				g.course = (g.course + len(gokart.Courses) - 1) % len(gokart.Courses)
-			}
-		}
-		if t.cursor == menuBots {
-			if p.Right && !g.held.Right {
-				g.skill = (g.skill + 1) % gokart.Skills
-			}
-			if p.Left && !g.held.Left {
-				g.skill = (g.skill + gokart.Skills - 1) % gokart.Skills
-			}
-		}
 		if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
 			switch t.cursor {
-			case menuSingle, menuCourse, menuBots:
-				g.players = 1
-				g.auto = false
-				g.online = false
-				g.fade(modeRace)
+			case menuCampaign, menuSingle:
+				g.setup = setup{kind: t.cursor, players: 1}
+				g.fade(modeSetup)
 			case menuVersus:
 				if g.pad2Ready() {
-					g.players = 2
-					g.auto = false
-					g.online = false
-					g.fade(modeRace)
+					g.setup = setup{kind: t.cursor, players: 2}
+					g.fade(modeSetup)
 				}
 			case menuLAN:
 				if g.netOK {
@@ -146,6 +175,53 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 		}
 		if p.Triangle && !g.held.Triangle {
 			g.fade(modeSplash)
+		}
+	case modeSetup:
+		if !ok {
+			return
+		}
+		s := &g.setup
+		lines := s.lines()
+		if p.Down && !g.held.Down {
+			s.cursor = (s.cursor + 1) % len(lines)
+		}
+		if p.Up && !g.held.Up {
+			s.cursor = (s.cursor + len(lines) - 1) % len(lines)
+		}
+		step := 0
+		if p.Right && !g.held.Right {
+			step = 1
+		}
+		if p.Left && !g.held.Left {
+			step = -1
+		}
+		if step != 0 {
+			switch lines[s.cursor] {
+			case setupCourse:
+				g.course = (g.course + step + len(gokart.Courses)) % len(gokart.Courses)
+			case setupBots:
+				g.skill = (g.skill + step + gokart.Skills) % gokart.Skills
+			case setupPlayers:
+				if g.pad2Ready() {
+					s.players = 3 - s.players
+				}
+			}
+		}
+		if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
+			g.players = s.players
+			if g.players > 1 && !g.pad2Ready() {
+				g.players = 1
+			}
+			g.campaign = s.kind == menuCampaign
+			if g.campaign {
+				g.course, g.round = 0, 0
+				g.totals = [8]int{}
+			}
+			g.auto, g.attract, g.online = false, false, false
+			g.fade(modeRace)
+		}
+		if p.Triangle && !g.held.Triangle {
+			g.fade(modeMenu)
 		}
 	}
 }
@@ -161,14 +237,15 @@ func (g *game) enter(mode int) {
 	g.title.shown = g.frame
 	g.title.idle = 0
 	from := g.mode
-	if from == modeRace && mode != modeRace {
+	racing := func(m int) bool { return m == modeRace || m == modeScore }
+	if racing(from) && !racing(mode) {
 		g.perf.race(false, g.frame)
 	}
 	g.mode = mode
 	switch mode {
-	case modeSplash, modeMenu, modeLobby:
+	case modeSplash, modeMenu, modeLobby, modeSetup:
 		g.setScreen(false)
-		if from != mode && !(from == modeMenu && mode == modeLobby) && !(from == modeLobby && mode == modeMenu) {
+		if racing(from) || from == modeSplash || mode == modeSplash {
 			g.r.loadTitle(&g.title, mode)
 		}
 		if mode == modeLobby && from != modeRace {
@@ -193,13 +270,161 @@ func (g *game) enter(mode int) {
 			g.r.heroTex.SetData(heroSheets[g.p[0].color])
 			g.p[0].r.hero = g.r.heroTex
 		}
-		g.r.loadRace(split)
+		if from != modeScore {
+			g.r.loadRace(split)
+		}
 		g.restart()
-		g.perf.race(true, g.frame)
+		if from != modeScore {
+			g.perf.race(true, g.frame)
+		}
+	case modeScore:
+		g.tally()
 	}
 }
 
-// drawTitle draws the splash or the menu, and the fade over either.
+// tally works out the race's results: the places, the points, the
+// campaign's totals.
+func (g *game) tally() {
+	s := &g.score
+	s.final = false
+	s.title = "RESULTS: " + gokart.Courses[g.course].Name
+	s.rows = s.rows[:0]
+	n := len(g.race.Karts)
+	for place := 1; place <= n; place++ {
+		for i := 0; i < n; i++ {
+			if g.race.Position(i) != place {
+				continue
+			}
+			pts := racePoints[clamp(place-1, len(racePoints)-1)]
+			g.totals[i] += pts
+			row := scoreRow{kart: i, place: ordinals[place-1], name: g.kartName(i), pts: fmt.Sprintf("%d PTS", pts), gold: i >= bots}
+			if g.campaign {
+				row.total = fmt.Sprintf("TOTAL %d", g.totals[i])
+			}
+			s.rows = append(s.rows, row)
+			debug.Serialf("score: %s %s %d\n", row.place, row.name, pts)
+		}
+	}
+}
+
+// standings turns the results into the campaign's final standings, by
+// the totals.
+func (g *game) standings() {
+	s := &g.score
+	s.final = true
+	s.title = "CAMPAIGN STANDINGS"
+	// By total, the higher first; a shell sort, as in the renderer.
+	rows := s.rows
+	for gap := len(rows) / 2; gap > 0; gap /= 2 {
+		for i := gap; i < len(rows); i++ {
+			v := rows[i]
+			j := i
+			for ; j >= gap && g.totals[rows[j-gap].kart] < g.totals[v.kart]; j -= gap {
+				rows[j] = rows[j-gap]
+			}
+			rows[j] = v
+		}
+	}
+	for i := range rows {
+		rows[i].place = ordinals[i]
+		rows[i].pts = ""
+		debug.Serialf("campaign final: %s %s %d\n", rows[i].place, rows[i].name, g.totals[rows[i].kart])
+	}
+}
+
+// kartName is a kart's name on the results: the player, or the bot.
+func (g *game) kartName(i int) string {
+	if i >= bots {
+		return playerText[clamp(i-bots, len(playerText)-1)]
+	}
+	return botText[clamp(i, len(botText)-1)]
+}
+
+// stepScore keeps the race going under the results and moves on when a
+// player presses X: the next course of the campaign, its standings, or
+// the menu.
+func (g *game) stepScore(p libpad.ReadResult, ok bool) {
+	t := &g.title
+	if t.fadeAt >= 0 {
+		if g.frame-t.fadeAt >= fadeFrames {
+			g.enter(t.fadeTo)
+		}
+		return
+	}
+	if g.frame-t.shown == fadeFrames {
+		debug.Serialf("screen %d ready\n", g.mode)
+	}
+	g.stepLocal([2]gokart.Input{})
+	g.effects()
+	g.raceFrame++
+	next := ok && ((p.Cross && !g.held.Cross) || (p.Start && !g.held.Start))
+	next = next || (g.ok2 && g.players > 1 && g.in2.Cross && !g.held2.Cross)
+	if !next || g.frame-t.shown < fadeFrames {
+		return
+	}
+	switch {
+	case !g.campaign:
+		g.fade(modeMenu)
+	case g.score.final:
+		g.fade(modeMenu)
+	case g.round+1 < len(gokart.Courses):
+		g.round++
+		g.course = g.round
+		g.fade(modeRace)
+	default:
+		g.standings()
+		t.shown = g.frame
+	}
+}
+
+// drawScore draws the results over the race, across the whole screen.
+func (g *game) drawScore() {
+	r := g.r
+	s := &g.score
+	if g.split {
+		r.gs.SetOffset(2048*16, 2048*16)
+		gskit.SetScissor(r.gs, 0, 0, int(r.w)-1, r.gs.Height()-1)
+	}
+	h := float32(r.gs.Height())
+	gskit.PrimSprite(r.gs, 0, 0, r.w, h, 5, gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x58, 0))
+	hudGold(r, 44, 20*r.sy, 2, s.title)
+	const placeX, nameX, ptsX, totalX = 44, 110, 300, 420
+	y := 60 * r.sy
+	for _, row := range s.rows {
+		print := hudText
+		if row.gold {
+			print = hudGold
+		}
+		print(r, placeX, y, 2, row.place)
+		print(r, nameX, y, 2, row.name)
+		print(r, ptsX, y, 2, row.pts)
+		print(r, totalX, y, 2, row.total)
+		y += 20 * r.sy
+	}
+	if s.final {
+		// The trophy by the winner's name.
+		w := float32(150)
+		th := w * r.sy
+		x := r.w - w - 30
+		ty := h/2 - th/2
+		white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+		gskit.PrimSpriteTexture3D(r.gs, r.trophy, x, ty, 6, 0.5, 0.5, x+w, ty+th, 6, trophyCell-0.5, trophyCell-0.5, white)
+		if len(s.rows) > 0 {
+			text := s.rows[0].name + " WINS"
+			hudGold(r, x+w/2-r.font.TextWidth(text, 2)/2, ty+th+8*r.sy, 2, text)
+		}
+	}
+	if g.frame%60 < 40 {
+		text := "PRESS X TO CONTINUE"
+		hudText(r, r.w/2-r.font.TextWidth(text, 2)/2, h-30*r.sy, 2, text)
+	}
+	if g.title.fadeAt >= 0 {
+		gskit.PrimSprite(r.gs, 0, 0, r.w, h, 6, gskit.GS_SETREG_RGBAQ(0, 0, 0, uint8(0x80*float32(g.frame-g.title.fadeAt)/fadeFrames), 0))
+	}
+}
+
+// drawTitle draws the splash, the menu or the setup screen, and the
+// fade over any.
 func (g *game) drawTitle() {
 	r := g.r
 	t := &g.title
@@ -216,42 +441,83 @@ func (g *game) drawTitle() {
 			hudText(r, r.w/2-r.font.TextWidth(text, 2)/2, r.h-40*r.sy, 2, text)
 		}
 	case modeMenu:
-		// The scene drifts slowly: drawn a little larger and panned.
-		pan := 12 * float32(math.Sin(float64(g.frame)*0.004))
-		gskit.PrimSpriteTexture3D(r.gs, t.scene, -16+pan, -8*r.sy, 1, 0.5, 0.5, r.w+16+pan, r.h+8*r.sy, 1, titleW-0.5, titleH-0.5, white)
-		lw := float32(logoSmallW)
-		lh := lw * logoSmallH / logoSmallW * r.sy
-		gskit.PrimSpriteTexture3D(r.gs, t.logoSmall, 24, 12*r.sy, 2, 0.5, 0.5, 24+lw, 12*r.sy+lh, 2, logoSmallW-0.5, logoSmallH-0.5, white)
+		g.drawScene()
 		y := 110 * r.sy
 		for i := 0; i < menuEntries; i++ {
 			text := menuNames[i]
+			open := true
 			switch i {
 			case menuVersus:
 				if !g.pad2Ready() {
 					text += "  (NO 2ND PAD)"
+					open = false
 				}
 			case menuOnline:
 				text += "  (SOON)"
-			case menuCourse:
-				text = "COURSE  < " + gokart.Courses[g.course].Name + " >"
-			case menuBots:
-				text = "BOTS  < " + gokart.SkillNames[g.skill] + " >"
+				open = false
+			case menuLAN:
+				open = g.netOK
 			}
 			x := float32(44)
 			if i == t.cursor {
 				hudText(r, x-24, y, 2, ">")
-				if i != menuOnline && (i != menuLAN || g.netOK) && (i != menuVersus || g.pad2Ready()) {
-					hudGold(r, x, y, 2, text)
-				} else {
-					hudText(r, x, y, 2, text)
-				}
+			}
+			if i == t.cursor && open {
+				hudGold(r, x, y, 2, text)
 			} else {
 				hudText(r, x, y, 2, text)
 			}
 			y += 26 * r.sy
 		}
+	case modeSetup:
+		g.drawScene()
+		s := &g.setup
+		hudGold(r, 44, 110*r.sy, 2, menuNames[s.kind])
+		y := 150 * r.sy
+		for i, line := range s.lines() {
+			text := ""
+			switch line {
+			case setupCourse:
+				text = "COURSE   < " + gokart.Courses[g.course].Name + " >"
+			case setupBots:
+				text = "BOTS     < " + gokart.SkillNames[g.skill] + " >"
+			case setupPlayers:
+				text = "PLAYERS  < " + countText[s.players] + " >"
+			}
+			if i == s.cursor {
+				hudText(r, 20, y, 2, ">")
+				hudGold(r, 44, y, 2, text)
+			} else {
+				hudText(r, 44, y, 2, text)
+			}
+			y += 26 * r.sy
+		}
+		if s.kind == menuCampaign {
+			text := "COURSES  "
+			for i, c := range gokart.Courses {
+				if i > 0 {
+					text += ", "
+				}
+				text += c.Name
+			}
+			hudText(r, 44, y, 2, text)
+		}
+		hudText(r, 44, r.h-44*r.sy, 2, "X START    TRIANGLE BACK")
 	}
 	drawFade(g)
+}
+
+// drawScene draws the menu's background: the scene drifting slowly
+// (drawn a little larger and panned), the logo in the corner.
+func (g *game) drawScene() {
+	r := g.r
+	t := &g.title
+	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
+	pan := 12 * float32(math.Sin(float64(g.frame)*0.004))
+	gskit.PrimSpriteTexture3D(r.gs, t.scene, -16+pan, -8*r.sy, 1, 0.5, 0.5, r.w+16+pan, r.h+8*r.sy, 1, titleW-0.5, titleH-0.5, white)
+	lw := float32(logoSmallW)
+	lh := lw * logoSmallH / logoSmallW * r.sy
+	gskit.PrimSpriteTexture3D(r.gs, t.logoSmall, 24, 12*r.sy, 2, 0.5, 0.5, 24+lw, 12*r.sy+lh, 2, logoSmallW-0.5, logoSmallH-0.5, white)
 }
 
 // hudGold prints gold text with a drop shadow.

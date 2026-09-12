@@ -108,7 +108,7 @@ func main() {
 	for i := range r.hero16 {
 		r.hero16[i] = gskit.NewTexture(kartFrames*heroCell, heroCell, ct16, gskit.GS_FILTER_LINEAR)
 	}
-	r.dirtTex = load(inkSize, inkSize, ct16, texDirt)
+	r.dirtTex = load(dirtSize, dirtSize, ct16, texDirt)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	// The courses' own textures go after the shared ones and are swapped
 	// on a course change (see setTheme).
@@ -123,6 +123,7 @@ func main() {
 	r.explosion = load(explCells*explCell, explCell, ct16, texExplosion)
 	r.ink = load(inkSize, inkSize, ct16, texInk)
 	r.bullet = load(bulletCell, bulletCell, gskit.GS_PSM_CT32, texBullet)
+	r.trophy = load(trophyCell, trophyCell, ct16, texTrophy)
 	themeForest.backdrop.SetData(texBackdrop)
 	themeForest.scenery.SetData(texScenery)
 	themeDesert.backdrop.SetData(texBackdropDesert)
@@ -157,6 +158,8 @@ func main() {
 		switch g.mode {
 		case modeRace:
 			g.step(p, ok)
+		case modeScore:
+			g.stepScore(p, ok)
 		case modeLobby:
 			g.stepLobby(p, ok)
 		default:
@@ -176,6 +179,9 @@ func main() {
 		switch g.mode {
 		case modeRace:
 			g.draw()
+		case modeScore:
+			g.draw()
+			g.drawScore()
 		case modeLobby:
 			g.drawLobby()
 		default:
@@ -219,6 +225,11 @@ type game struct {
 	race      *gokart.Race
 	course    int
 	skill     int // how hard the bots are
+	setup     setup
+	campaign  bool   // the courses in order, with the points added up
+	round     int    // the campaign's course
+	totals    [8]int // the campaign's points by kart
+	score     score
 	players   int // drivers on this console: 1, or 2 on a split screen
 	p         [2]player
 	heroColor int  // the first player's
@@ -231,7 +242,8 @@ type game struct {
 	raceFrame int // since the race started, drives the countdown
 	autoSince int // raceFrame the autopilot last took over at
 	perf      perf
-	auto      bool
+	auto      bool // the autopilot drives the first player's kart
+	attract   bool // the demo race from the splash: it restarts on its own
 	online    bool // the race runs on the server
 	netOK     bool // the network modules loaded
 	net       *netClient
@@ -306,6 +318,9 @@ func (g *game) restart() {
 	}
 	g.races++
 	g.autoSince = 0
+	if g.campaign {
+		debug.Serialf("campaign round %d\n", g.round+1)
+	}
 	g.inputs = make([]gokart.Input, len(g.race.Karts))
 	g.rng = rand.New(rand.NewPCG(uint64(g.races), 3))
 	for i := range g.bots {
@@ -375,7 +390,7 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 			g.autoSince = g.raceFrame
 			debug.Serialf("autopilot\n")
 		}
-		if p.Start && !g.held.Start && (g.race.Finished(hero) || g.auto) {
+		if p.Start && !g.held.Start && g.attract {
 			g.fade(modeMenu)
 		}
 		if p.Triangle && !g.held.Triangle {
@@ -391,7 +406,7 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 	if ok2 {
 		q := g.in2
 		in[1] = gokart.Input{Accel: q.Cross, Brake: q.Square, Left: q.Left, Right: q.Right, Use: q.Circle && !g.held2.Circle}
-		if q.Start && !g.held2.Start && g.race.Finished(g.p[1].hero) {
+		if q.Triangle && !g.held2.Triangle {
 			g.fade(modeMenu)
 		}
 	}
@@ -424,6 +439,20 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 		pl.lastLap = k.Lap
 	}
 	g.raceFrame++
+	// The results once every player is in.
+	if !g.online && !g.attract && g.title.fadeAt < 0 {
+		last := -1
+		for i := 0; i < g.players; i++ {
+			if pl := &g.p[i]; !g.race.Finished(pl.hero) {
+				return
+			} else if pl.finished > last {
+				last = pl.finished
+			}
+		}
+		if g.raceFrame > last+scoreAfter {
+			g.fade(modeScore)
+		}
+	}
 }
 
 // stepLocal runs the race here: the autopilot, the bots, the sim. It
@@ -438,7 +467,7 @@ func (g *game) stepLocal(in [2]gokart.Input) bool {
 		if g.autoSince > since {
 			since = g.autoSince
 		}
-		if g.race.Finished(hero) && g.raceFrame > since+60*8 {
+		if g.attract && g.race.Finished(hero) && g.raceFrame > since+60*8 {
 			g.course = (g.course + 1) % len(gokart.Courses)
 			g.fade(modeSplash)
 			return false
@@ -718,10 +747,7 @@ func (g *game) drawView(pl *player, i int) {
 	}
 	if g.frame%60 < 40 {
 		text := ""
-		switch {
-		case !g.auto && g.race.Finished(pl.hero):
-			text = "PRESS START FOR THE MENU"
-		case g.auto && g.raceFrame > countdown:
+		if g.attract && g.auto && g.raceFrame > countdown {
 			text = "PRESS X TO DRIVE"
 		}
 		if text != "" {
@@ -750,10 +776,11 @@ var ordinals = [...]string{"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH
 // allocates, and on the console the collector runs in the middle of a
 // frame once enough has piled up.
 var (
-	speedText  [512]string  // "nnn KM/H"
-	countText  [16]string   // the coin counter
-	usesText   [8]string    // "X2", "X3"
-	playerText [8]string    // the lobby's rows
+	speedText  [512]string // "nnn KM/H"
+	countText  [16]string  // the coin counter
+	usesText   [8]string   // "X2", "X3"
+	playerText [8]string   // the lobby's and the results' rows
+	botText    [8]string
 	lapText    [8][8]string // "LAP n/m"
 )
 
@@ -769,6 +796,9 @@ func init() {
 	}
 	for i := range playerText {
 		playerText[i] = fmt.Sprintf("PLAYER %d", i+1)
+	}
+	for i := range botText {
+		botText[i] = fmt.Sprintf("BOT %d", i+1)
 	}
 	for i := range lapText {
 		for j := range lapText[i] {
