@@ -1373,7 +1373,8 @@ func (r *renderer) drawCoinFly(frame int) {
 	x0, y0 := at.x, at.y-at.w*0.5*r.sy
 	x1, y1 := float32(20), 64*r.sy
 	x, y := x0+(x1-x0)*p, y0+(y1-y0)*p
-	size := 22 - 10*p
+	// From a quarter of the kart to the counter's size.
+	size := 22*r.zoom + (12-22*r.zoom)*p
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	u := float32(cellCoin*itemCell) + 0.5
 	gskit.PrimSpriteTexture3D(r.gs, r.items, x-size, y-size*r.sy, 5, u, 0.5, x+size, y+size*r.sy, 5, u+itemCell-1, itemCell-0.5, white)
