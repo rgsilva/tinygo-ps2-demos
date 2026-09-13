@@ -402,11 +402,11 @@ func (g *game) drawScore() {
 		y += 20 * r.sy
 	}
 	if s.final {
-		// The trophy by the winner's name.
+		// The trophy under the table, the winner's name under it.
 		w := float32(150)
 		th := w * r.sy
-		x := r.w - w - 30
-		ty := h/2 - th/2
+		x := r.w/2 - w/2
+		ty := y + 6*r.sy
 		white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 		gskit.PrimSpriteTexture3D(r.gs, r.trophy, x, ty, 6, 0.5, 0.5, x+w, ty+th, 6, trophyCell-0.5, trophyCell-0.5, white)
 		if len(s.rows) > 0 {
