@@ -179,3 +179,44 @@ func easeIn(a, b, p float32) float32 { return a + (b-a)*p*p }
 func easeInOut(a, b, p float32) float32 {
 	return a + (b-a)*float32(0.5-0.5*math.Cos(float64(p)*math.Pi))
 }
+
+// Point is a place on the track seen from above, in segment lengths.
+type Point struct{ X, Y float32 }
+
+// Shape is the track seen from above: one point per segment, starting
+// at the line heading up (Y falls), turning by each segment's curve over
+// its length, so a right bend (positive curve) turns clockwise. The
+// road is one-dimensional, so this is the map of it, not what it drives
+// on; a course whose shape does not come back to its start is drawn
+// open (see Closure).
+func (t *Track) Shape() []Point {
+	shape := make([]Point, len(t.Segments))
+	var x, y, heading float64
+	for i, s := range t.Segments {
+		heading += float64(s.Curve) / SegmentLength
+		x += math.Sin(heading)
+		y -= math.Cos(heading)
+		shape[i] = Point{float32(x), float32(y)}
+	}
+	return shape
+}
+
+// Closure is how far the shape's end misses its start, in segment
+// lengths, and how far its final heading misses the initial one, in
+// radians, positive clockwise: 0 and 0 for a course that is a loop.
+func (t *Track) Closure() (gap float32, heading float32) {
+	var h float64
+	for _, s := range t.Segments {
+		h += float64(s.Curve) / SegmentLength
+	}
+	shape := t.Shape()
+	end := shape[len(shape)-1]
+	gap = float32(math.Hypot(float64(end.X), float64(end.Y)))
+	h = math.Mod(h, 2*math.Pi)
+	if h > math.Pi {
+		h -= 2 * math.Pi
+	} else if h < -math.Pi {
+		h += 2 * math.Pi
+	}
+	return gap, float32(h)
+}

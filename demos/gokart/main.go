@@ -313,6 +313,7 @@ func (g *game) restart() {
 			c = (c + 1) % numColors
 		}
 	}
+	g.r.setMap(g.track)
 	if g.players > 1 {
 		g.p[1].r.shareTheme(g.r)
 	}

@@ -96,55 +96,64 @@ func closeRoad(t *Track, from, to int, x0, x1 float32) {
 	}
 }
 
-// buildSunnyLoop is the first circuit: about 1500 segments, trees along the
-// way, a few rocks and billboards, the finish gantry over segment 0.
+// A bend turns by curve times its effective length over SegmentLength
+// radians, the effective length being the hold plus about a third of
+// the ease in and half of the ease out; a circuit turns a net 360
+// degrees clockwise and its shape comes back to the line (see
+// Track.Closure and the test that holds every course to it).
+
+// buildSunnyLoop is the first circuit: a clockwise loop of about 1760
+// segments, a kink on the way out, a long sweeper into the back
+// straight with the hill, a chicane; trees along the way, a few rocks
+// and billboards, the finish gantry over segment 0.
 func buildSunnyLoop() *Track {
 	t := &Track{}
 	t.Straight(120)
-	t.Curve(40, 60, 40, 3)
-	t.Straight(60)
-	t.Curve(30, 40, 30, -2)
+	t.Curve(40, 60, 40, 3.4) // right, to the east
+	t.Straight(30)
+	t.Curve(30, 40, 30, -2) // a kink to the left
 	t.Straight(150)
-	t.Curve(50, 100, 50, 4)
+	t.Curve(50, 100, 50, 3.1) // the sweeper, to the south
 	t.Straight(40)
-	t.Curve(30, 30, 30, -4)
+	t.Curve(30, 30, 30, -4) // the chicane
 	t.Straight(30)
 	t.Curve(30, 30, 30, 4)
-	t.Straight(60)
+	t.Straight(20)
 	t.Hill(50, 900)
 	t.Hill(40, -900)
-	t.Straight(50)
-	t.Curve(60, 120, 60, -3)
-	t.Straight(100)
-	t.Curve(40, 40, 40, 2)
-	t.Straight(80)
+	t.Straight(20)
+	t.Curve(60, 120, 60, 1.85) // to the west
+	t.Straight(360)
+	t.Curve(40, 40, 40, 4.3) // to the north, home
+	t.Straight(144)
 
 	scatter(t, rand.New(rand.NewPCG(7, 11)), []int{60, 330, 640, 900, 1210}, floraForest)
 	return t
 }
 
-// buildHillClimb is the second circuit: hills, sharper curves, and a closed
-// lane on the first straight.
+// buildHillClimb is the second circuit: a clockwise loop of about 1340
+// segments with hills, a hairpin at the top of the big climb, sharper
+// curves, and a closed lane on the first straight.
 func buildHillClimb() *Track {
 	t := &Track{}
 	t.Straight(80)
-	t.Section(30, 40, 30, 4, 700)
-	t.Section(20, 30, 20, -5, 0)
+	t.Section(30, 40, 30, 4.8, 700) // right, climbing
+	t.Section(20, 30, 20, -3, 0)    // a kink to the left
 	t.Hill(60, -1100)
-	t.Straight(40)
-	t.Section(25, 25, 25, 5, 400)
+	t.Section(25, 25, 25, 5, 400) // the chicane
 	t.Section(25, 25, 25, -5, -400)
-	t.Straight(60)
 	t.Hill(90, 2600) // the big one
 	t.Hill(70, -2200)
-	t.Section(40, 60, 40, -4, 1300) // a long left, climbing
+	t.Section(40, 70, 40, 6, 1300) // the hairpin, climbing
 	t.Hill(50, -1300)
-	t.Section(30, 30, 30, 6, 0)
-	t.Straight(100)
+	t.Section(30, 30, 30, -3, 0) // left, to the south
+	t.Straight(139)
 	t.Hill(40, 600)
 	t.Hill(40, -600)
-	t.Section(30, 40, 30, -4, 0)
-	t.Straight(60)
+	t.Section(30, 40, 30, 4.8, 0) // right, to the west
+	t.Straight(288)
+	t.Section(30, 40, 30, 4.95, 0) // right, to the north, home
+	t.Straight(63)
 	closeRoad(t, 30, 50, 0.05, 1.05)
 	scatter(t, rand.New(rand.NewPCG(19, 23)), []int{100, 400, 700, 950, 1150}, floraDesert)
 	return t

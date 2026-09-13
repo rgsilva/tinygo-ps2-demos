@@ -83,6 +83,7 @@ type renderer struct {
 	dirtTex   *gskit.GSTexture
 	font      *gskit.GSFont
 
+	mapRing [mapPoints][2]float32 // the course's shape on the minimap (setMap)
 	fog     [drawDistance]float32 // 1 near .. 0 far
 	fade    [drawDistance]float32 // sprite alpha: 1 until the far third, then 0
 	colors  [drawDistance][2][5]uint64
@@ -310,7 +311,7 @@ func (r *renderer) forView() *renderer {
 
 // shareTheme takes the theme from the renderer that uploaded it.
 func (r *renderer) shareTheme(from *renderer) {
-	r.theme, r.backdrop, r.scenery, r.colors = from.theme, from.backdrop, from.scenery, from.colors
+	r.theme, r.backdrop, r.scenery, r.colors, r.mapRing = from.theme, from.backdrop, from.scenery, from.colors, from.mapRing
 }
 
 // viewport aims the drawing at view i of a split screen: the window

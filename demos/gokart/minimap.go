@@ -7,14 +7,14 @@ import (
 	"ps2go/lib/gskit"
 )
 
-// The minimap: the course as a stadium-shaped loop at the top right
-// (the track is one-dimensional, so the loop is a symbol of it), the
-// karts as dots along it by their distance around the track, nudged
-// across it by their lane.
+// The minimap: the course seen from above (Track.Shape) at the top
+// right, fitted into a small box with the line at the bottom heading
+// up, the karts as dots along it by their distance around the track,
+// nudged across it by their lane.
 const (
-	mapW      = 64 // the loop's width, pixels
-	mapH      = 36 // and height
-	mapPoints = 48 // the loop's line segments
+	mapW      = 64 // the box's width, pixels
+	mapH      = 40 // and height
+	mapPoints = 64 // the shape's line segments
 	mapRight  = 12 // from the right edge
 	mapTop    = 10 // from the top
 	mapLane   = 2  // pixels across the loop per road half-width
@@ -23,52 +23,45 @@ const (
 // The kart colors on the map, in the order of the sheets.
 var kartRGB = [numColors][3]uint8{{0xf0, 0x30, 0x30}, {0x30, 0xd8, 0x40}, {0xf8, 0xe0, 0x30}, {0xf8, 0x90, 0x20}, {0xf8, 0x60, 0xc8}}
 
-// mapRing is the loop in pixels around its center (y as on a 448-line
-// screen), one point per segment, starting at the bottom middle and
-// going right: the way around is clockwise as seen on screen.
-var mapRing = func() (ring [mapPoints][2]float32) {
-	const r = mapH / 2.0
-	const l = mapW/2.0 - r
-	const p = 4*l + 2*math.Pi*r
-	for i := range ring {
-		d := p * float64(i) / mapPoints
-		var x, y float64
-		switch {
-		case d < l:
-			x, y = d, r
-		case d < l+math.Pi*r:
-			a := (d - l) / r
-			x, y = l+r*math.Sin(a), r*math.Cos(a)
-		case d < 3*l+math.Pi*r:
-			x, y = l-(d-l-math.Pi*r), -r
-		case d < 3*l+2*math.Pi*r:
-			a := (d - 3*l - math.Pi*r) / r
-			x, y = -l-r*math.Sin(a), -r*math.Cos(a)
-		default:
-			x, y = -l+(d-3*l-2*math.Pi*r), r
-		}
-		ring[i] = [2]float32{float32(x), float32(y)}
+// setMap takes the course's shape: mapPoints points of it, evenly
+// spaced along the track, scaled to fit the box and centered in it (y
+// as on a 448-line screen).
+func (r *renderer) setMap(t *gokart.Track) {
+	shape := t.Shape()
+	n := len(shape)
+	minX, maxX, minY, maxY := shape[0].X, shape[0].X, shape[0].Y, shape[0].Y
+	for _, p := range shape {
+		minX, maxX = min(minX, p.X), max(maxX, p.X)
+		minY, maxY = min(minY, p.Y), max(maxY, p.Y)
 	}
-	return
-}()
+	// Room for the line's width and the dots inside the box.
+	const inset = 5
+	scale := min((mapW-2*inset)/max(maxX-minX, 1), (mapH-2*inset)/max(maxY-minY, 1))
+	cx, cy := (minX+maxX)/2, (minY+maxY)/2
+	for i := range r.mapRing {
+		p := shape[i*n/mapPoints]
+		r.mapRing[i] = [2]float32{(p.X - cx) * scale, (p.Y - cy) * scale}
+	}
+}
 
 // mapPoint is the point of the loop at t (0..1 of the way around) and
-// the unit normal there, pointing outward.
-func mapPoint(t float32) (x, y, nx, ny float32) {
+// the unit vector to the right of the way there, as the road's X.
+func (r *renderer) mapPoint(t float32) (x, y, rx, ry float32) {
 	f := t * mapPoints
 	i := int(f)
 	if i < 0 {
 		i = 0
 	}
 	i %= mapPoints
-	a, b := mapRing[i], mapRing[(i+1)%mapPoints]
+	a, b := r.mapRing[i], r.mapRing[(i+1)%mapPoints]
 	p := f - float32(i)
 	x, y = a[0]+(b[0]-a[0])*p, a[1]+(b[1]-a[1])*p
 	dx, dy := b[0]-a[0], b[1]-a[1]
 	l := float32(math.Sqrt(float64(dx*dx + dy*dy)))
-	// Clockwise on screen (y down): the outward normal is on the left of
-	// the direction of travel.
-	nx, ny = dy/l, -dx/l
+	if l == 0 {
+		return x, y, 0, 0
+	}
+	rx, ry = -dy/l, dx/l
 	return
 }
 
@@ -85,12 +78,12 @@ func (r *renderer) drawMinimap(race *gokart.Race, hero int) {
 			c = light
 		}
 		for i := 0; i < mapPoints; i++ {
-			a, b := mapRing[i], mapRing[(i+1)%mapPoints]
+			a, b := r.mapRing[i], r.mapRing[(i+1)%mapPoints]
 			r.mapLine(cx+a[0], cy+a[1], cx+b[0], cy+b[1], w, c)
 		}
 	}
 	// The start line across the loop.
-	x, y, nx, ny := mapPoint(0)
+	x, y, nx, ny := r.mapPoint(0)
 	r.mapLine(cx+x+nx*4, cy+y+ny*4, cx+x-nx*4, cy+y-ny*4, 2, light)
 	for i := range race.Karts {
 		if i != hero {
@@ -104,7 +97,7 @@ func (r *renderer) drawMinimap(race *gokart.Race, hero int) {
 // color with a dark rim, a white one for the view's own kart.
 func (r *renderer) mapDot(race *gokart.Race, i int, cx, cy, s float32, own bool) {
 	k := &race.Karts[i]
-	x, y, nx, ny := mapPoint(race.Track.Wrap(k.Pos) / race.Track.Length())
+	x, y, nx, ny := r.mapPoint(race.Track.Wrap(k.Pos) / race.Track.Length())
 	x, y = cx+x+nx*k.X*mapLane, cy+y+ny*k.X*mapLane
 	rim := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x80, 0)
 	if own {
