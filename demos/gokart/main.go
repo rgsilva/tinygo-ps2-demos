@@ -725,6 +725,7 @@ func (g *game) drawView(pl *player, i int) {
 		perfText = g.perf.text
 	}
 	drawHUD(r, k, g.race.Laps, g.race.Position(pl.hero), g.frame, perfText)
+	r.drawMinimap(g.race, pl.hero)
 	r.drawItemSlots(k, g.frame)
 	r.drawCoins(k.Coins, pl.coinAt, g.frame)
 	r.drawCoinFly(g.frame)
@@ -776,18 +777,14 @@ var ordinals = [...]string{"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH
 // allocates, and on the console the collector runs in the middle of a
 // frame once enough has piled up.
 var (
-	speedText  [512]string // "nnn KM/H"
-	countText  [16]string  // the coin counter
-	usesText   [8]string   // "X2", "X3"
-	playerText [8]string   // the lobby's and the results' rows
+	countText  [16]string // the coin counter
+	usesText   [8]string  // "X2", "X3"
+	playerText [8]string  // the lobby's and the results' rows
 	botText    [8]string
 	lapText    [8][8]string // "LAP n/m"
 )
 
 func init() {
-	for i := range speedText {
-		speedText[i] = fmt.Sprintf("%3d KM/H", i)
-	}
 	for i := range countText {
 		countText[i] = fmt.Sprintf("%d", i)
 	}
@@ -828,8 +825,6 @@ func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, perfText st
 	}
 	hudText(r, 12, 10*r.sy, 2, lapText[clamp(lap, 7)][clamp(laps, 7)])
 	hudText(r, 12, 30*r.sy, 3, ordinals[(position-1)%len(ordinals)])
-	speed := speedText[clamp(int(k.Speed/gokart.MaxSpeed*gokart.TopKMH+0.5), len(speedText)-1)]
-	hudText(r, r.w-12-r.font.TextWidth(speed, 2), 10*r.sy, 2, speed)
 	hudText(r, 12, r.h-20*r.sy, 1, perfText)
 }
 
