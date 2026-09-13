@@ -12,8 +12,8 @@ import (
 // up, the karts as dots along it by their distance around the track,
 // nudged across it by their lane.
 const (
-	mapW      = 64 // the box's width, pixels
-	mapH      = 40 // and height
+	mapW      = 96 // the box's width, pixels
+	mapH      = 60 // and height
 	mapPoints = 64 // the shape's line segments
 	mapRight  = 12 // from the right edge
 	mapTop    = 10 // from the top
@@ -70,9 +70,11 @@ func (r *renderer) mapPoint(t float32) (x, y, rx, ry float32) {
 func (r *renderer) drawMinimap(race *gokart.Race, hero int) {
 	cx := r.w - mapRight - mapW/2
 	cy := float32(mapTop + mapH/2)
-	dark := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x70, 0)
-	light := gskit.GS_SETREG_RGBAQ(0xe8, 0xe8, 0xf0, 0x80, 0)
-	for pass, w := range [2]float32{3.5, 1.5} {
+	// A faint backing, so the loop reads over clouds and rocks.
+	gskit.PrimSprite(r.gs, cx-mapW/2, (cy-mapH/2)*r.sy, cx+mapW/2, (cy+mapH/2)*r.sy, 4, gskit.GS_SETREG_RGBAQ(0, 0, 0x10, 0x38, 0))
+	dark := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x80, 0)
+	light := gskit.GS_SETREG_RGBAQ(0xd8, 0xd8, 0xe0, 0x80, 0)
+	for pass, w := range [2]float32{5, 2.5} {
 		c := dark
 		if pass == 1 {
 			c = light
