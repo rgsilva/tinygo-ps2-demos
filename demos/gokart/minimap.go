@@ -2,26 +2,38 @@ package main
 
 import (
 	"math"
+	"unsafe"
 
 	"ps2go/lib/gokart"
 	"ps2go/lib/gskit"
 )
 
 // The minimap: the course seen from above (Track.Shape) at the top
-// right, fitted into a small box with the line at the bottom heading
-// up, the karts as dots along it by their distance around the track,
-// nudged across it by their lane.
+// right, fitted into a box with the line at the bottom heading up; the
+// karts that matter as discs along it by their distance around the
+// track, nudged across it by their lane: the view's own kart, the other
+// players, and the leader when that is a bot.
 const (
-	mapW      = 96 // the box's width, pixels
-	mapH      = 60 // and height
-	mapPoints = 64 // the shape's line segments
-	mapRight  = 12 // from the right edge
-	mapTop    = 10 // from the top
-	mapLane   = 2  // pixels across the loop per road half-width
+	mapW      = 130 // the box's width, pixels
+	mapH      = 80  // and height
+	mapPoints = 64  // the shape's line segments
+	mapRight  = 12  // from the right edge
+	mapTop    = 10  // from the top
+	mapLane   = 2   // pixels across the loop per road half-width
+	mapSplit  = 0.7 // the box's scale in a split screen's view
+	dotSize   = 16  // the disc texture
 )
 
 // The kart colors on the map, in the order of the sheets.
 var kartRGB = [numColors][3]uint8{{0xf0, 0x30, 0x30}, {0x30, 0xd8, 0x40}, {0xf8, 0xe0, 0x30}, {0xf8, 0x90, 0x20}, {0xf8, 0x60, 0xc8}}
+
+// mapScale is the box's scale in this view.
+func (r *renderer) mapScale() float32 {
+	if r.zoom < 1 {
+		return mapSplit
+	}
+	return 1
+}
 
 // setMap takes the course's shape: mapPoints points of it, evenly
 // spaced along the track, scaled to fit the box and centered in it (y
@@ -34,14 +46,41 @@ func (r *renderer) setMap(t *gokart.Track) {
 		minX, maxX = min(minX, p.X), max(maxX, p.X)
 		minY, maxY = min(minY, p.Y), max(maxY, p.Y)
 	}
-	// Room for the line's width and the dots inside the box.
-	const inset = 5
-	scale := min((mapW-2*inset)/max(maxX-minX, 1), (mapH-2*inset)/max(maxY-minY, 1))
+	// Room for the line's width and the discs inside the box.
+	w, h := mapW*r.mapScale(), mapH*r.mapScale()
+	const inset = 8
+	scale := min((w-2*inset)/max(maxX-minX, 1), (h-2*inset)/max(maxY-minY, 1))
 	cx, cy := (minX+maxX)/2, (minY+maxY)/2
 	for i := range r.mapRing {
 		p := shape[i*n/mapPoints]
 		r.mapRing[i] = [2]float32{(p.X - cx) * scale, (p.Y - cy) * scale}
 	}
+}
+
+// makeDot builds the disc for the map's karts: white with a dark rim,
+// tinted when drawn.
+func (r *renderer) makeDot() {
+	buf := make([]byte, dotSize*dotSize*4+16)
+	off := (16 - int(uintptr(unsafe.Pointer(&buf[0]))%16)) % 16
+	r.dotData = buf[off : off+dotSize*dotSize*4]
+	const c = dotSize - 1
+	for y := 0; y < dotSize; y++ {
+		for x := 0; x < dotSize; x++ {
+			dx, dy := 2*x-c, 2*y-c
+			d2 := dx*dx + dy*dy
+			i := (y*dotSize + x) * 4
+			switch {
+			case d2 > c*c:
+				continue
+			case d2 > (c-5)*(c-5):
+				r.dotData[i], r.dotData[i+1], r.dotData[i+2], r.dotData[i+3] = 0x10, 0x10, 0x18, 0x80
+			default:
+				r.dotData[i], r.dotData[i+1], r.dotData[i+2], r.dotData[i+3] = 0xff, 0xff, 0xff, 0x80
+			}
+		}
+	}
+	r.dotTex = gskit.NewTexture(dotSize, dotSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	r.dotTex.SetData(r.dotData)
 }
 
 // mapPoint is the point of the loop at t (0..1 of the way around) and
@@ -66,48 +105,52 @@ func (r *renderer) mapPoint(t float32) (x, y, rx, ry float32) {
 }
 
 // drawMinimap draws the loop and the karts on it, the view's own kart
-// on top.
-func (r *renderer) drawMinimap(race *gokart.Race, hero int) {
-	cx := r.w - mapRight - mapW/2
-	cy := float32(mapTop + mapH/2)
-	// A faint backing, so the loop reads over clouds and rocks.
-	gskit.PrimSprite(r.gs, cx-mapW/2, (cy-mapH/2)*r.sy, cx+mapW/2, (cy+mapH/2)*r.sy, 4, gskit.GS_SETREG_RGBAQ(0, 0, 0x10, 0x38, 0))
+// on top. shown says which karts are players; the leader is shown too.
+func (r *renderer) drawMinimap(race *gokart.Race, hero int, shown func(i int) bool) {
+	s := r.mapScale()
+	cx := r.w - mapRight - mapW*s/2
+	cy := float32(mapTop + mapH*s/2)
 	dark := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x80, 0)
 	light := gskit.GS_SETREG_RGBAQ(0xd8, 0xd8, 0xe0, 0x80, 0)
-	for pass, w := range [2]float32{5, 2.5} {
+	for pass, w := range [2]float32{7, 3.5} {
 		c := dark
 		if pass == 1 {
 			c = light
 		}
 		for i := 0; i < mapPoints; i++ {
 			a, b := r.mapRing[i], r.mapRing[(i+1)%mapPoints]
-			r.mapLine(cx+a[0], cy+a[1], cx+b[0], cy+b[1], w, c)
+			r.mapLine(cx+a[0], cy+a[1], cx+b[0], cy+b[1], w*s, c)
 		}
 	}
 	// The start line across the loop.
 	x, y, nx, ny := r.mapPoint(0)
-	r.mapLine(cx+x+nx*4, cy+y+ny*4, cx+x-nx*4, cy+y-ny*4, 2, light)
+	r.mapLine(cx+x+nx*6*s, cy+y+ny*6*s, cx+x-nx*6*s, cy+y-ny*6*s, 3*s, light)
 	for i := range race.Karts {
-		if i != hero {
-			r.mapDot(race, i, cx, cy, 3, false)
+		if i != hero && (shown(i) || race.Position(i) == 1) {
+			r.mapDot(race, i, cx, cy, 5*s, false)
 		}
 	}
-	r.mapDot(race, hero, cx, cy, 4, true)
+	r.mapDot(race, hero, cx, cy, 6*s, true)
 }
 
-// mapDot draws kart i on the loop: a square of half-size s in its
-// color with a dark rim, a white one for the view's own kart.
+// mapDot draws kart i on the loop: a disc of radius s in its color,
+// translucent; the view's own kart gets a white rim.
 func (r *renderer) mapDot(race *gokart.Race, i int, cx, cy, s float32, own bool) {
 	k := &race.Karts[i]
 	x, y, nx, ny := r.mapPoint(race.Track.Wrap(k.Pos) / race.Track.Length())
 	x, y = cx+x+nx*k.X*mapLane, cy+y+ny*k.X*mapLane
-	rim := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x80, 0)
 	if own {
-		rim = gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, 0x80, 0)
+		white := gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, 0x80, 0)
+		r.disc(x, y, s+2, white)
 	}
 	c := kartRGB[k.Color%numColors]
-	gskit.PrimSprite(r.gs, x-s-1, (y-s-1)*r.sy, x+s+1, (y+s+1)*r.sy, 4, rim)
-	gskit.PrimSprite(r.gs, x-s, (y-s)*r.sy, x+s, (y+s)*r.sy, 4, gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x80, 0))
+	r.disc(x, y, s, gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x5a, 0))
+}
+
+// disc draws the dot texture centered on (x, y as on a 448-line
+// screen) with radius s, tinted.
+func (r *renderer) disc(x, y, s float32, c uint64) {
+	gskit.PrimSpriteTexture3D(r.gs, r.dotTex, x-s, (y-s)*r.sy, 4, 0.5, 0.5, x+s, (y+s)*r.sy, 4, dotSize-0.5, dotSize-0.5, c)
 }
 
 // mapLine draws a line of width w between two points given as on a
