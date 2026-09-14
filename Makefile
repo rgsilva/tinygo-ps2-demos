@@ -199,11 +199,11 @@ VISUAL = flappygopher blend cube gokart
 check-visual: $(patsubst %,$(BUILD)/%.elf,$(VISUAL))
 	$(foreach d,$(VISUAL),$(PS2TEST) --visual tests/visual/$d.steps --shots-dir $(BUILD)/visual $(BUILD)/$d.elf &&) true
 	$(PS2TEST) --visual tests/visual/gokart-versus.steps --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-	$(PS2TEST) --visual tests/visual/gokart-campaign.steps --timeout 420 --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
+	$(PS2TEST) --visual tests/visual/gokart-campaign.steps --timeout 600 --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 visual-refs: $(patsubst %,$(BUILD)/%.elf,$(VISUAL)) $(BUILD)/gokart-server
 	$(foreach d,$(VISUAL),$(PS2TEST) --visual tests/visual/$d.steps --update --shots-dir $(BUILD)/visual $(BUILD)/$d.elf &&) true
 	$(PS2TEST) --visual tests/visual/gokart-versus.steps --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-	$(PS2TEST) --visual tests/visual/gokart-campaign.steps --timeout 420 --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
+	$(PS2TEST) --visual tests/visual/gokart-campaign.steps --timeout 600 --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 	$(PS2TEST) --net --visual tests/visual/gokart-net.steps --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 
 # One screenshot of any ELF, in build/visual, taken when the guest prints AT

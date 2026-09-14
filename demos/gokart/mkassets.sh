@@ -27,6 +27,10 @@ done
 $mk --cell 128x128 --crop 0,0,1180,0 "$src/construction.png" "$tmp/cone.png"
 $mk --cell 128x128 --crop 600,0,0,0 "$src/construction.png" "$tmp/barrier.png"
 $mk --pack "$out/scenery.16.png" "$tmp/pine.png" "$tmp/tree.png" "$tmp/rocks.png" "$tmp/board.png" "$tmp/cone.png" "$tmp/barrier.png"
+for s in streetlamp trafficlight roadblock billboard; do
+	$mk --cell 128x128 "$src/city-$s.png" "$tmp/$s.png"
+done
+$mk --pack "$out/scenery_city.16.png" "$tmp/streetlamp.png" "$tmp/trafficlight.png" "$tmp/roadblock.png" "$tmp/billboard.png" "$tmp/cone.png" "$tmp/barrier.png"
 $mk --cell 128x128 "$src/cactus.png" "$tmp/cactus.png"
 $mk --cell 128x128 "$src/boulder.png" "$tmp/boulder.png"
 $mk --pack "$out/scenery_desert.16.png" "$tmp/cactus.png" "$tmp/cactus.png" "$tmp/boulder.png" "$tmp/board.png" "$tmp/cone.png" "$tmp/barrier.png"
@@ -34,6 +38,7 @@ $mk --cell 256x256 --align center "$src/dirt.png" "$out/dirt.16.png"
 $mk --cell 512x256 "$src/roadside-finish.png" "$out/finish.16.png"
 $mk --opaque --crop 0,0,0,66 --cell 512x160 "$src/backdrop.png" "$out/backdrop.16.png"
 $mk --opaque --crop 0,0,0,76 --cell 512x160 "$src/backdrop-desert.png" "$out/backdrop_desert.16.png"
+$mk --opaque --crop 0,0,0,58 --cell 512x160 "$src/backdrop-city.png" "$out/backdrop_city.16.png"
 $mk --frames 4 --cell 96x192 --composite "$src/lamps.png" "$out/lamps.16.png"
 $mk --cell 128x128 "$src/gopher-trophy.png" "$out/trophy.png"
 $mk --cell 192x192 "$src/bullet.png" "$out/bullet.png"

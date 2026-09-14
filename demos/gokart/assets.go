@@ -71,6 +71,12 @@ var (
 	//go:embed assets/backdrop_desert.16.raw
 	texBackdropDesert []byte
 	//go:align 16
+	//go:embed assets/backdrop_city.16.raw
+	texBackdropCity []byte
+	//go:align 16
+	//go:embed assets/scenery_city.16.raw
+	texSceneryCity []byte
+	//go:align 16
 	//go:embed assets/lamps.16.raw
 	texLamps []byte
 	//go:align 16

@@ -21,6 +21,12 @@ pad select
 until score:
 until screen 5 ready
 pad cross
+until campaign round 3
+until race 200:
+pad select
+until score:
+until screen 5 ready
+pad cross
 until campaign final
 sleep 1
 shot gokart-campaign-final 40

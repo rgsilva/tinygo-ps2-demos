@@ -20,7 +20,7 @@ type Course struct {
 	Build func() *Track
 }
 
-var Courses = [...]Course{{"SUNNY LOOP", buildSunnyLoop}, {"HILL CLIMB", buildHillClimb}}
+var Courses = [...]Course{{"SUNNY LOOP", buildSunnyLoop}, {"HILL CLIMB", buildHillClimb}, {"NEON CITY", buildNeonCity}}
 
 // flora is how the trees of a course are scattered: the gap between them
 // in segments, and their size range relative to the sprite.
@@ -33,6 +33,8 @@ type flora struct {
 var (
 	floraForest = flora{6, 6, 1, 1}
 	floraDesert = flora{14, 20, 0.4, 0.75}
+	// Street furniture stands in a line, all of a size.
+	floraCity = flora{11, 3, 0.95, 1.05}
 )
 
 // scatter puts trees, rocks and billboards along t (no trees in front of
@@ -162,5 +164,42 @@ func buildHillClimb() *Track {
 	t.AddPad(800, 836, -0.85, -0.19, true) // sand off the hairpin
 	t.AddPad(1290, 1326, 0.19, 0.85, true) // and on the long straight
 	scatter(t, rand.New(rand.NewPCG(19, 23)), []int{100, 400, 700, 950, 1150}, floraDesert)
+	return t
+}
+
+// buildNeonCity is the third circuit: four right-angle turns around the
+// city blocks, a chicane, a flyover, and the pads and patches thick on
+// the ground.
+func buildNeonCity() *Track {
+	t := &Track{}
+	t.Straight(140)
+	t.Curve(40, 60, 40, 3.36) // the first block
+	t.Straight(206)
+	t.Curve(25, 25, 25, -4) // the chicane
+	t.Curve(25, 25, 25, 4)
+	t.Straight(60)
+	t.Curve(40, 60, 40, 3.36) // the second block
+	t.Hill(60, 900)           // the flyover
+	t.Straight(80)
+	t.Hill(60, -900)
+	t.Straight(120)
+	t.Curve(40, 60, 40, 3.36) // the third block
+	t.Straight(100)
+	t.Curve(30, 30, 30, -2.2) // a kink around a square
+	t.Straight(80)
+	t.Curve(30, 30, 30, 2.2)
+	t.Straight(60)
+	t.Curve(40, 60, 40, 3.36) // the last block, home
+	t.Straight(218)
+
+	// The night course gets the lot: pads on every straight, wet patches
+	// at the chicane and on the far side, and a lane closed for works.
+	t.AddPad(330, 370, 0.1, 0.76, false)
+	t.AddPad(1060, 1100, -0.76, -0.1, false)
+	t.AddPad(1900, 1940, 0.1, 0.76, false)
+	t.AddPad(640, 676, -0.85, -0.19, true)
+	t.AddPad(1310, 1346, 0.19, 0.85, true)
+	closeRoad(t, 1500, 1520, 0.05, 1.05)
+	scatter(t, rand.New(rand.NewPCG(31, 37)), []int{120, 380, 700, 1000, 1300}, floraCity)
 	return t
 }

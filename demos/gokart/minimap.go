@@ -1,7 +1,6 @@
 package main
 
 import (
-	"math"
 	"unsafe"
 
 	"ps2go/lib/gokart"
@@ -96,7 +95,7 @@ func (r *renderer) mapPoint(t float32) (x, y, rx, ry float32) {
 	p := f - float32(i)
 	x, y = a[0]+(b[0]-a[0])*p, a[1]+(b[1]-a[1])*p
 	dx, dy := b[0]-a[0], b[1]-a[1]
-	l := float32(math.Sqrt(float64(dx*dx + dy*dy)))
+	l := hypot32(dx, dy)
 	if l == 0 {
 		return x, y, 0, 0
 	}
@@ -157,7 +156,7 @@ func (r *renderer) disc(x, y, s float32, c uint64) {
 // 448-line screen, scaled to the view's rows.
 func (r *renderer) mapLine(x1, y1, x2, y2, w float32, c uint64) {
 	dx, dy := x2-x1, y2-y1
-	l := float32(math.Sqrt(float64(dx*dx + dy*dy)))
+	l := hypot32(dx, dy)
 	if l == 0 {
 		return
 	}

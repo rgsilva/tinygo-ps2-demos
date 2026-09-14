@@ -50,6 +50,13 @@ var (
 		ground: [2][3]uint8{{0xe0, 0xa8, 0x60}, {0xd0, 0x98, 0x54}},
 		road:   [2][3]uint8{{0x78, 0x6c, 0x68}, {0x70, 0x64, 0x60}},
 	}
+	// Night in the city: the ground is the river bank the skyline stands
+	// on, the road asphalt under street lights.
+	themeCity = theme{
+		fog:    [3]uint8{0x0a, 0x1a, 0x3c},
+		ground: [2][3]uint8{{0x12, 0x20, 0x44}, {0x0e, 0x1c, 0x3c}},
+		road:   [2][3]uint8{{0x3a, 0x3c, 0x4c}, {0x34, 0x36, 0x46}},
+	}
 )
 
 // renderer holds the screen geometry and the per-frame scratch.
@@ -921,6 +928,23 @@ func (r *renderer) drawSparks(frame int) {
 	r.sparks = live
 }
 
+// sqrt32 is a square root in single precision, which is what the EE
+// does in hardware: a guess from the exponent, then two Newton steps.
+// math.Sqrt goes through float64, which the EE has to emulate, and at
+// least one call site of it came back with the wrong answer.
+func sqrt32(v float32) float32 {
+	if v <= 0 {
+		return 0
+	}
+	g := math.Float32frombits(math.Float32bits(v)>>1 + 0x1fc0_0000)
+	g = 0.5 * (g + v/g)
+	g = 0.5 * (g + v/g)
+	return g
+}
+
+// hypot32 is the length of (x, y).
+func hypot32(x, y float32) float32 { return sqrt32(x*x + y*y) }
+
 // cosF and sinF are float32 conveniences.
 func cosF(a float32) float32 { return float32(math.Cos(float64(a))) }
 func sinF(a float32) float32 { return float32(math.Sin(float64(a))) }
@@ -1438,11 +1462,18 @@ func (r *renderer) drawCoins(coins int, since int, frame int) {
 // patch. They are drawn from flat quads, with a dark edge under the
 // color so that they read on grey asphalt.
 const (
-	padTip    = 215   // world units from a chevron's base to its point
-	padThick  = 95    // and across its arms
-	padGap    = 950   // between one row of chevrons and the next
-	padEdge   = 20    // the dark edge around an arm
-	padJoin   = 0.08  // the arms overlap this much of the width at the point
+	// The road's perspective flattens distance far more than width, so a
+	// chevron takes several times more depth than width to read as an
+	// arrow on screen.
+	padTip   = 700  // world units from a chevron's base to its point
+	padThick = 240  // and across its arms
+	padGap   = 1300 // between one row of chevrons and the next
+	padEdge  = 45   // the dark edge around an arm
+	padJoin  = 0.0  // the arms meet at the point; any overlap crosses into an X
+	// A chevron pointing back has its point nearer the camera, where the
+	// same length of road covers about twice the screen: the slow ones
+	// take this much of the depth to look the size of the boost ones.
+	padBack   = 0.6
 	padGrow   = 0.13  // the dark edge runs this much past each end of an arm
 	padEdgeTo = 14000 // world units within which the dark edge is drawn
 	padWidth  = 0.33  // road half-widths of the pad each chevron takes
@@ -1464,7 +1495,7 @@ func (r *renderer) drawPads(t *gokart.Track, camZ, camX float32, frame int) {
 		tip := float32(padTip)
 		color := colPadBoost
 		if p.Slow {
-			tip, color = -tip, colPadSlow
+			tip, color = -tip*padBack, colPadSlow
 		}
 		// The chevrons divide the pad's width evenly, about padWidth each.
 		across := int((p.X1-p.X0)/padWidth + 0.5)
@@ -1498,9 +1529,11 @@ func (r *renderer) drawPads(t *gokart.Track, camZ, camX float32, frame int) {
 				// The dark arm first, a little longer at both ends and
 				// thicker, so the color that follows leaves an edge all
 				// the way around.
+				// The edge runs past the arm's outer end only: past the
+				// point it would stick out of the chevron and break it.
 				arm := func(from, to float32, edge, grow float32, c uint64) {
 					d := (to - from) * grow
-					r.padArm(t, camZ, camX, pos-edge-grow*tip, from-d, to+d, tip*(1+2*grow), padThick+2*edge, c)
+					r.padArm(t, camZ, camX, pos-edge-grow*tip, from-d, to, tip*(1+grow), padThick+2*edge, c)
 				}
 				// Far off, the edge is as wide as the chevron itself and
 				// turns it into a speck: the color alone carries there.

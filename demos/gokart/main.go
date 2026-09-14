@@ -116,6 +116,8 @@ func main() {
 	themeDesert.backdrop = gskit.NewTexture(backdropW, backdropH, ct16, gskit.GS_FILTER_LINEAR)
 	themeForest.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
 	themeDesert.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
+	themeCity.backdrop = gskit.NewTexture(backdropW, backdropH, ct16, gskit.GS_FILTER_LINEAR)
+	themeCity.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
 	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
 	r.items = load(itemCells*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)
@@ -128,6 +130,8 @@ func main() {
 	themeForest.scenery.SetData(texScenery)
 	themeDesert.backdrop.SetData(texBackdropDesert)
 	themeDesert.scenery.SetData(texSceneryDesert)
+	themeCity.backdrop.SetData(texBackdropCity)
+	themeCity.scenery.SetData(texSceneryCity)
 
 	g := &game{r: r, pad: pad, pad2: pad2, players: 1, heroColor: heroColor, netOK: netOK, net: newNetClient(),
 		skill: gokart.SkillNormal, class: gokart.ClassNormal}

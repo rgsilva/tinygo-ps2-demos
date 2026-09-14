@@ -32,4 +32,4 @@ var spriteDefs = [...]spriteDef{
 }
 
 // The look of each of gokart.Courses.
-var themes = [...]*theme{&themeForest, &themeDesert}
+var themes = [...]*theme{&themeForest, &themeDesert, &themeCity}
