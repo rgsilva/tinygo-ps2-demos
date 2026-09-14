@@ -154,8 +154,8 @@ func (g *game) drawLobby() {
 		case n.req.Ready:
 			hudText(r, 44, y, 2, "WAITING FOR THE OTHERS")
 		}
-		hudText(r, 44, r.h-64*r.sy, 2, "X READY    < > COLOR")
-		hudText(r, 44, r.h-44*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS    SELECT CLASS")
+		hudText(r, 44, r.h-74*r.sy, 2, "X READY    < > COLOR")
+		hudText(r, 44, r.h-54*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS    SELECT CLASS")
 	case netFailed:
 		hudText(r, 44, y, 2, n.status)
 		hudText(r, 44, y+24*r.sy, 2, "PRESS ANY BUTTON")

@@ -170,7 +170,7 @@ check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BU
 	$(PS2TEST) --net --visual tests/visual/gokart-net.steps --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 
 # The GoKart server, a normal Go program for the host.
-$(BUILD)/gokart-server: server/*.go lib/gokart/proto/*.go
+$(BUILD)/gokart-server: server/*.go lib/gokart/*.go lib/gokart/proto/*.go
 	go build -o $@ ./server
 
 # Prove the harness itself: each control must produce its verdict.
