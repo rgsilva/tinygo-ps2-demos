@@ -22,6 +22,18 @@ const (
 	SteerSpeed  = 2.4          // lateral units per second at full speed
 )
 
+// The engine classes: the top speed of everything (karts, missiles, the
+// rocket) as a multiple of MaxSpeed.
+const (
+	Classes     = 4
+	ClassNormal = 1 // 100cc: the speeds as tuned
+)
+
+var (
+	ClassNames = [Classes]string{"50CC", "100CC", "150CC", "200CC"}
+	ClassSpeed = [Classes]float32{0.75, 1, 1.25, 1.5}
+)
+
 // Input is what a driver asks for in one step.
 type Input struct {
 	Accel bool
@@ -58,6 +70,15 @@ type Kart struct {
 	BurstGap       int     // frames before a coin can kick again
 	BurstSpeed     float32 // the kick, a multiplier the top speed allows meanwhile
 	Bullet         int     // frames of the gopher rocket left
+	Class          float32 // the race's class: the top speed as a multiple of MaxSpeed; 0 is 1
+}
+
+// top is the kart's top speed in the race's class, before its items.
+func (k *Kart) top() float32 {
+	if k.Class == 0 {
+		return MaxSpeed
+	}
+	return MaxSpeed * k.Class
 }
 
 // Shielded reports whether the kart has its shield up.
@@ -102,7 +123,7 @@ func (k *Kart) Update(t *Track, in Input) {
 		k.bulletStep(t)
 		return
 	}
-	top := float32(MaxSpeed)
+	top := k.top()
 	if k.Boost > 0 {
 		k.Boost--
 		top *= BoostSpeed
@@ -132,7 +153,7 @@ func (k *Kart) Update(t *Track, in Input) {
 	}
 	k.Steer = approach(k.Steer, target, rate*Step)
 
-	speedPct := k.Speed / MaxSpeed
+	speedPct := k.Speed / k.top()
 	// Off the road or in a construction zone, unless boosting or a star.
 	grass := (k.OnGrass() || t.InZone(k.Pos, k.X)) && k.Star == 0 && k.Boost == 0
 
@@ -165,7 +186,7 @@ func (k *Kart) Update(t *Track, in Input) {
 	case in.Brake:
 		accel = Brake
 	}
-	if grass && k.Speed > GrassMax {
+	if grass && k.Speed > GrassMax*k.top()/MaxSpeed {
 		accel = GrassDecel
 	}
 	if k.Boost > 0 {
@@ -187,7 +208,7 @@ func (k *Kart) Update(t *Track, in Input) {
 func (k *Kart) bulletStep(t *Track) {
 	k.X = approach(k.X, 0, BulletTurn*Step)
 	k.Steer = approach(k.Steer, 0, SteerReturn*Step)
-	k.Speed = approach(k.Speed, MaxSpeed*BulletSpeed, MaxSpeed*Step*2)
+	k.Speed = approach(k.Speed, k.top()*BulletSpeed, k.top()*Step*2)
 	k.advance(t)
 }
 
@@ -197,8 +218,8 @@ func (k *Kart) spinStep(t *Track) {
 	k.Spin--
 	k.Steer = spinWobble(k.Spin)
 	k.X += k.Steer * 0.004
-	if k.Speed > SpinMinSpeed {
-		k.Speed += (SpinMinSpeed - k.Speed) * 0.04
+	if min := SpinMinSpeed * k.top() / MaxSpeed; k.Speed > min {
+		k.Speed += (min - k.Speed) * 0.04
 	}
 	k.advance(t)
 }
@@ -216,7 +237,7 @@ func (k *Kart) Coast(t *Track) {
 		k.bulletStep(t)
 		return
 	}
-	speedPct := k.Speed / MaxSpeed
+	speedPct := k.Speed / k.top()
 	dx := float32(SteerSpeed) * Step * speedPct
 	k.X += dx * k.Steer
 	k.X -= dx * speedPct * t.Segment(k.Pos).Curve * Centrifugal

@@ -477,7 +477,7 @@ func (r *Race) flyMissiles() {
 	for _, m := range r.Missiles {
 		m.Life--
 		prev := m.Pos
-		moved := float32(MissileSpeed * Step)
+		moved := float32(MissileSpeed*Step) * r.speedScale()
 		m.Pos = r.Track.Wrap(m.Pos + moved*m.Dir)
 		if t := r.nearestAhead(prev, m.X, m.Owner, m.Dir); t >= 0 {
 			m.X = approach(m.X, r.Karts[t].X, MissileTurn*Step)
@@ -555,7 +555,7 @@ func (r *Race) cones(prev []float32) {
 				if dx < -0.02 || (dx <= 0.02 && r.rng.IntN(2) == 0) {
 					side = -1
 				}
-				pct := k.Speed / MaxSpeed
+				pct := k.Speed / k.top()
 				cone.Pos = t.Wrap(cone.Pos + ConeHop*(0.2+0.8*pct))
 				cone.X += side * (ConeAsideMin + (ConeAsideMax-ConeAsideMin)*pct)
 				if k.Boost == 0 && k.Star == 0 && k.Bullet == 0 {

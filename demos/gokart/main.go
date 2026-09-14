@@ -130,7 +130,7 @@ func main() {
 	themeDesert.scenery.SetData(texSceneryDesert)
 
 	g := &game{r: r, pad: pad, pad2: pad2, players: 1, heroColor: heroColor, netOK: netOK, net: newNetClient(),
-		skill: gokart.SkillNormal}
+		skill: gokart.SkillNormal, class: gokart.ClassNormal}
 	g.p[0].r = r
 	g.p[1].r = r.forView()
 	g.lampsPos.start = -1
@@ -225,6 +225,7 @@ type game struct {
 	race      *gokart.Race
 	course    int
 	skill     int // how hard the bots are
+	class     int // the engine class
 	setup     setup
 	campaign  bool   // the courses in order, with the points added up
 	round     int    // the campaign's course
@@ -300,6 +301,7 @@ func (g *game) restart() {
 		for i := range g.race.Karts {
 			g.race.Karts[i].Color = st.Colors[i]
 		}
+		g.race.SetClass(st.Class)
 		g.p[0].hero = st.Karts[0]
 		g.heroColor = st.Colors[g.p[0].hero]
 		g.pred = g.race.Karts[g.p[0].hero]
@@ -314,6 +316,7 @@ func (g *game) restart() {
 			g.p[i].hero = bots + i
 			g.race.Karts[bots+i].Color = g.p[i].color
 		}
+		g.race.SetClass(g.class)
 		c := 0
 		for i := 0; i < bots; i++ {
 			for c == g.p[0].color || (g.players > 1 && c == g.p[1].color) {
@@ -350,7 +353,7 @@ func (g *game) restart() {
 			p.msg.show(gokart.Courses[g.course].Name, 70, colBannerGold, g.frame)
 		}
 	}
-	debug.Serialf("course %s bots %s\n", gokart.Courses[g.course].Name, gokart.SkillNames[g.skill])
+	debug.Serialf("course %s bots %s class %s\n", gokart.Courses[g.course].Name, gokart.SkillNames[g.skill], gokart.ClassNames[g.race.Class])
 	if g.players > 1 {
 		debug.Serialf("players %d\n", g.players)
 	}

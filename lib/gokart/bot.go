@@ -7,7 +7,7 @@ package gokart
 func (r *Race) Drive(i int, lane, top float32) Input {
 	k := &r.Karts[i]
 	ahead := r.Track.Segment(k.Pos + 4*SegmentLength).Curve
-	speedPct := k.Speed / MaxSpeed
+	speedPct := k.Speed / k.top()
 	pull := speedPct * ahead * Centrifugal // steer needed to hold the line
 	if j := r.blocker(i); j >= 0 {
 		if r.Karts[j].X > k.X {

@@ -71,6 +71,9 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 		if p.Up && !g.held.Up {
 			n.req.Skill = cycle(n.req.Skill, n.lobby.Skill, -1, gokart.Skills)
 		}
+		if p.Select && !g.held.Select {
+			n.req.Class = cycle(n.req.Class, n.lobby.Class, 1, gokart.Classes)
+		}
 	}
 }
 
@@ -110,6 +113,12 @@ func (g *game) drawLobby() {
 			skill = n.req.Skill
 		}
 		hudText(r, 44, y, 2, "BOTS   < "+gokart.SkillNames[skill%gokart.Skills]+" >")
+		y += 20 * r.sy
+		class := n.lobby.Class
+		if n.req.Class >= 0 {
+			class = n.req.Class
+		}
+		hudText(r, 44, y, 2, "CLASS  < "+gokart.ClassNames[class%gokart.Classes]+" >")
 		y += 26 * r.sy
 		// In columns: the name, then the color, then READY, so that
 		// nothing has to be formatted on every frame.
@@ -146,7 +155,7 @@ func (g *game) drawLobby() {
 			hudText(r, 44, y, 2, "WAITING FOR THE OTHERS")
 		}
 		hudText(r, 44, r.h-64*r.sy, 2, "X READY    < > COLOR")
-		hudText(r, 44, r.h-44*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS")
+		hudText(r, 44, r.h-44*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS    SELECT CLASS")
 	case netFailed:
 		hudText(r, 44, y, 2, n.status)
 		hudText(r, 44, y+24*r.sy, 2, "PRESS ANY BUTTON")

@@ -34,6 +34,7 @@ const (
 const (
 	setupCourse = iota
 	setupBots
+	setupClass
 	setupPlayers
 	setupLines
 )
@@ -78,9 +79,9 @@ type setup struct {
 // lines are the choices a setup screen offers.
 func (s *setup) lines() []int {
 	if s.kind == menuCampaign {
-		return []int{setupBots, setupPlayers}
+		return []int{setupBots, setupClass, setupPlayers}
 	}
-	return []int{setupCourse, setupBots}
+	return []int{setupCourse, setupBots, setupClass}
 }
 
 // A scoreRow is one kart's line of the results.
@@ -201,6 +202,8 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 				g.course = (g.course + step + len(gokart.Courses)) % len(gokart.Courses)
 			case setupBots:
 				g.skill = (g.skill + step + gokart.Skills) % gokart.Skills
+			case setupClass:
+				g.class = (g.class + step + gokart.Classes) % gokart.Classes
 			case setupPlayers:
 				if g.pad2Ready() {
 					s.players = 3 - s.players
@@ -481,6 +484,8 @@ func (g *game) drawTitle() {
 				text = "COURSE   < " + gokart.Courses[g.course].Name + " >"
 			case setupBots:
 				text = "BOTS     < " + gokart.SkillNames[g.skill] + " >"
+			case setupClass:
+				text = "CLASS    < " + gokart.ClassNames[g.class] + " >"
 			case setupPlayers:
 				text = "PLAYERS  < " + countText[s.players] + " >"
 			}

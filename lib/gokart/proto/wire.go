@@ -103,6 +103,7 @@ func (l *Lobby) Encode() []byte {
 	}
 	w.i8(l.Course)
 	w.i8(l.Skill)
+	w.i8(l.Class)
 	return w.b
 }
 
@@ -115,6 +116,7 @@ func (l *Lobby) Decode(b []byte) error {
 	}
 	l.Course = r.i8()
 	l.Skill = r.i8()
+	l.Class = r.i8()
 	return r.done()
 }
 
@@ -164,6 +166,7 @@ func (l *LobbyState) Encode() []byte {
 	w.u8(KindLobbyState)
 	w.u8(l.Course)
 	w.u8(l.Skill)
+	w.u8(l.Class)
 	w.u8(l.Laps)
 	w.u16(l.Countdown)
 	w.flag(l.Racing)
@@ -181,6 +184,7 @@ func (l *LobbyState) Decode(b []byte) error {
 	r.u8()
 	l.Course = r.u8()
 	l.Skill = r.u8()
+	l.Class = r.u8()
 	l.Laps = r.u8()
 	l.Countdown = r.u16()
 	l.Racing = r.flag()
@@ -195,6 +199,7 @@ func (s *Start) Encode() []byte {
 	w := &writer{}
 	w.u8(KindStart)
 	w.u8(s.Course)
+	w.u8(s.Class)
 	w.u8(s.Laps)
 	w.u64(s.Seed)
 	w.count(len(s.Colors))
@@ -211,6 +216,7 @@ func (s *Start) Decode(b []byte) error {
 	r := &reader{b: b}
 	r.u8()
 	s.Course = r.u8()
+	s.Class = r.u8()
 	s.Laps = r.u8()
 	s.Seed = r.u64()
 	s.Colors = make([]int, r.count())

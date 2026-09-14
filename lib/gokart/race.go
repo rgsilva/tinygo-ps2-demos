@@ -6,6 +6,7 @@ import "math/rand/v2"
 // has finished after Laps crossings of the line past the first; it then
 // drives itself around at a cruising pace.
 type Race struct {
+	Class       int // the engine class (Class*): the top speed of everything
 	Track       *Track
 	Karts       []Kart
 	Laps        int
@@ -69,6 +70,7 @@ func NewRace(t *Track, n, laps int, seed uint64) *Race {
 			r.Karts[i].X = -0.5
 		}
 	}
+	r.SetClass(ClassNormal)
 	return r
 }
 
@@ -101,7 +103,7 @@ func (r *Race) Coast(except int) {
 	}
 	for i := range r.Missiles {
 		m := &r.Missiles[i]
-		m.Pos = r.Track.Wrap(m.Pos + MissileSpeed*Step*m.Dir)
+		m.Pos = r.Track.Wrap(m.Pos + MissileSpeed*Step*m.Dir*r.speedScale())
 	}
 }
 
@@ -145,8 +147,8 @@ func (r *Race) collide() {
 					r.strike(fi, ItemStar)
 				} else {
 					front.Speed += (rear.Speed - front.Speed) * BumpGive
-					if front.Speed > MaxSpeed {
-						front.Speed = MaxSpeed
+					if top := front.top(); front.Speed > top {
+						front.Speed = top
 					}
 					rear.Speed = front.Speed * BumpSlow
 				}
@@ -169,6 +171,17 @@ func (r *Race) collide() {
 		}
 	}
 }
+
+// SetClass puts the race in an engine class: every kart's top speed.
+func (r *Race) SetClass(class int) {
+	r.Class = class
+	for i := range r.Karts {
+		r.Karts[i].Class = ClassSpeed[class%Classes]
+	}
+}
+
+// speedScale is the class's multiple of the speeds as tuned.
+func (r *Race) speedScale() float32 { return ClassSpeed[r.Class%Classes] }
 
 // Position returns kart i's place in the race, 1 for the leader, by laps
 // and distance.

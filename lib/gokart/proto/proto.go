@@ -60,6 +60,7 @@ type Lobby struct {
 	Colors [MaxLocal]int
 	Course int
 	Skill  int
+	Class  int // the engine class, -1 for no change
 }
 
 // Inputs are a console's inputs for the frames up to Seq, oldest first,
@@ -88,6 +89,7 @@ type Slot struct {
 type LobbyState struct {
 	Course    int
 	Skill     int
+	Class     int
 	Laps      int
 	Countdown int
 	Racing    bool
@@ -97,6 +99,7 @@ type LobbyState struct {
 // Start begins a race: what to build, and which karts are this console's.
 type Start struct {
 	Course int
+	Class  int
 	Laps   int
 	Seed   uint64
 	Colors []int
@@ -183,6 +186,7 @@ func Capture(r *gokart.Race, ack uint32) *Snapshot {
 func (s *Snapshot) Apply(r *gokart.Race) {
 	r.Tick = int(s.Tick)
 	copy(r.Karts, s.Karts)
+	r.SetClass(r.Class) // not sent with the karts
 	r.Missiles = append(r.Missiles[:0], s.Missiles...)
 	r.Oils = append(r.Oils[:0], s.Oils...)
 	r.Bombs = append(r.Bombs[:0], s.Bombs...)

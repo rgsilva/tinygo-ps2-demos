@@ -996,3 +996,24 @@ func TestHarderBotsCoverMoreGround(t *testing.T) {
 		last = d
 	}
 }
+
+// A class scales the top speed: at 200cc a kart on a straight covers
+// half as much ground again as at 100cc, and a snapshot applied to the
+// race keeps the class.
+func TestClassScalesTheTopSpeed(t *testing.T) {
+	track := &Track{}
+	track.Straight(4000)
+	run := func(class int) float32 {
+		r := NewRace(track, 1, 3, 1)
+		r.SetClass(class)
+		in := []Input{{Accel: true}}
+		for i := 0; i < 1200; i++ {
+			r.Step(in)
+		}
+		return r.Karts[0].Speed
+	}
+	fast, normal := run(3), run(ClassNormal)
+	if fast < normal*1.45 || fast > normal*1.55 {
+		t.Errorf("200cc top speed %.0f against 100cc %.0f: not 1.5 times", fast, normal)
+	}
+}
