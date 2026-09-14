@@ -95,6 +95,8 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	r.Cones[3].Pos += 500
 	for i := range r.Karts {
 		r.Karts[i].Held = 0
+		r.Karts[i].Steer = quantizedFrac(r.Karts[i].Steer)
+		r.Karts[i].BurstSpeed = quantizedMul(r.Karts[i].BurstSpeed)
 	}
 	for i := range r.Boxes {
 		if r.Boxes[i].Respawn <= r.Tick {
@@ -146,6 +148,18 @@ func quantized(x float32) float32 {
 	return (&reader{b: w.b}).x()
 }
 
+func quantizedFrac(v float32) float32 {
+	var w writer
+	w.frac(v)
+	return (&reader{b: w.b}).frac()
+}
+
+func quantizedMul(v float32) float32 {
+	var w writer
+	w.mul(v)
+	return (&reader{b: w.b}).mul()
+}
+
 func TestSnapshotFitsADatagram(t *testing.T) {
 	for course := range gokart.Courses {
 		r := busyRace(course, MaxKarts)
@@ -157,6 +171,12 @@ func TestSnapshotFitsADatagram(t *testing.T) {
 			r.Bumps = append(r.Bumps, gokart.Bump{})
 			r.Hits = append(r.Hits, gokart.Hit{})
 			r.Explosions = append(r.Explosions, gokart.Explosion{})
+		}
+		// The worst case: every cone knocked out of its place, as they
+		// are by the end of a race.
+		for i := range r.Cones {
+			r.Cones[i].Pos += 500
+			r.Cones[i].X += 0.3
 		}
 		n := len(Capture(r, 0).Encode())
 		t.Logf("course %d: %d boxes %d coins %d cones, snapshot %d bytes", course, len(r.Boxes), len(r.RoadCoins), len(r.Cones), n)

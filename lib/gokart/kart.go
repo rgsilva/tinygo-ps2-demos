@@ -20,6 +20,10 @@ const (
 	SteerRate   = 4.0          // full steer in 1/4 s
 	SteerReturn = 8.0          // back to center in 1/8 s
 	SteerSpeed  = 2.4          // lateral units per second at full speed
+
+	PadBoost = 45   // frames of boost a pad gives
+	PadSlow  = 0.55 // top speed in a slow patch, of the kart's own
+	PadDrag  = 0.35 // acceleration there, of the kart's own
 )
 
 // The engine classes: the top speed of everything (karts, missiles, the
@@ -123,6 +127,16 @@ func (k *Kart) Update(t *Track, in Input) {
 		k.bulletStep(t)
 		return
 	}
+	// A pad boosts the kart as the item does; a slow patch holds it back
+	// while it is on it.
+	slowPatch := false
+	if p := t.PadAt(k.Pos, k.X); p != nil {
+		if p.Slow {
+			slowPatch = true
+		} else if k.Boost < PadBoost {
+			k.Boost = PadBoost
+		}
+	}
 	top := k.top()
 	if k.Boost > 0 {
 		k.Boost--
@@ -133,6 +147,9 @@ func (k *Kart) Update(t *Track, in Input) {
 	}
 	if k.Slow > 0 {
 		top *= SlowSpeed
+	}
+	if slowPatch {
+		top *= PadSlow
 	}
 	top *= 1 + CoinSpeed*float32(k.Coins)
 	if k.Burst > 0 {
@@ -191,6 +208,9 @@ func (k *Kart) Update(t *Track, in Input) {
 	}
 	if k.Boost > 0 {
 		accel = Accel * 2
+	}
+	if slowPatch && accel > 0 {
+		accel *= PadDrag
 	}
 	k.Speed += accel * Step
 	if k.Speed < 0 {

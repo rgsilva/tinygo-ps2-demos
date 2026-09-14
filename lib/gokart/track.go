@@ -25,6 +25,15 @@ type Zone struct {
 	X0, X1   float32
 }
 
+// A Pad is a painted stretch of road: segments From up to To, X0 to X1
+// across. Driving over one boosts the kart, or holds it back where Slow
+// is set.
+type Pad struct {
+	From, To int
+	X0, X1   float32
+	Slow     bool
+}
+
 // Prop is an object beside the road. X is in road half-widths from the
 // center (1 is the road edge, negative is left); Kind is the sprite id,
 // which the simulation does not interpret; Scale is its size relative to
@@ -44,6 +53,7 @@ type Track struct {
 	Segments []Segment
 	Boxes    []BoxSpot
 	Zones    []Zone
+	Pads     []Pad     // boost pads and slow patches
 	Cones    []BoxSpot // where the cones start
 	Coins    []BoxSpot // coins lying on the road
 }
@@ -86,6 +96,38 @@ func (t *Track) ZoneAhead(pos, x float32, n int) *Zone {
 		d := (zone.From - i + len(t.Segments)) % len(t.Segments)
 		if d < n && x >= zone.X0-KartWidth && x <= zone.X1+KartWidth {
 			return zone
+		}
+	}
+	return nil
+}
+
+// AddPad paints a boost pad (or a slow patch) on the road from segment
+// from to to, between x0 and x1.
+func (t *Track) AddPad(from, to int, x0, x1 float32, slow bool) {
+	t.Pads = append(t.Pads, Pad{From: from, To: to, X0: x0, X1: x1, Slow: slow})
+}
+
+// PadAt is the pad under (pos, x), or nil.
+func (t *Track) PadAt(pos, x float32) *Pad {
+	i := t.Index(pos)
+	for p := range t.Pads {
+		pad := &t.Pads[p]
+		if i >= pad.From && i < pad.To && x >= pad.X0 && x <= pad.X1 {
+			return pad
+		}
+	}
+	return nil
+}
+
+// PadAhead returns the pad that lane x runs into within n segments of
+// pos, or nil.
+func (t *Track) PadAhead(pos, x float32, n int) *Pad {
+	i := t.Index(pos)
+	for p := range t.Pads {
+		pad := &t.Pads[p]
+		d := (pad.From - i + len(t.Segments)) % len(t.Segments)
+		if d < n && x >= pad.X0-KartWidth && x <= pad.X1+KartWidth {
+			return pad
 		}
 	}
 	return nil

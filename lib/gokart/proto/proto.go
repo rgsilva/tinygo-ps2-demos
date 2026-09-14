@@ -110,6 +110,19 @@ type Start struct {
 	Bots   int
 }
 
+// A ConeMove is a cone that has been knocked out of the place the track
+// gives it: how far forward it now stands, in world units, and how far
+// across. The cones that have not been touched are not sent at all,
+// which is most of them and keeps a snapshot inside a datagram.
+type ConeMove struct {
+	Cone int
+	Pos  float32
+	X    float32
+}
+
+// ConeStep is the precision of a cone's distance from its place.
+const ConeStep = 0.25
+
 // A Snapshot is the race after a tick: every kart, the road items, the
 // events of the tick, and Ack, the sequence of the last input of the
 // console the snapshot is for that went into it. Road items carry their
@@ -124,7 +137,7 @@ type Snapshot struct {
 	Fakes      []gokart.Fake
 	Boxes      []int // frames until each box is back; 0 when present
 	Coins      []bool
-	Cones      []gokart.Cone
+	Cones      []ConeMove
 	Bumps      []gokart.Bump
 	Hits       []gokart.Hit
 	Pickups    []int
@@ -169,7 +182,7 @@ func UnpackInput(b byte) gokart.Input {
 // Capture takes a Snapshot of r after its last Step.
 func Capture(r *gokart.Race, ack uint32) *Snapshot {
 	s := &Snapshot{Tick: uint32(r.Tick), Ack: ack,
-		Karts: r.Karts, Missiles: r.Missiles, Oils: r.Oils, Bombs: r.Bombs, Fakes: r.Fakes, Cones: r.Cones,
+		Karts: r.Karts, Missiles: r.Missiles, Oils: r.Oils, Bombs: r.Bombs, Fakes: r.Fakes,
 		Bumps: r.Bumps, Hits: r.Hits, Pickups: r.Pickups, CoinPicks: r.CoinPickups, Stolen: r.Stolen,
 		Explosions: r.Explosions, PropHits: r.PropHits, ConeHits: r.ConeHits}
 	s.Boxes = make([]int, len(r.Boxes))
@@ -182,7 +195,20 @@ func Capture(r *gokart.Race, ack uint32) *Snapshot {
 	for i, c := range r.RoadCoins {
 		s.Coins[i] = c.Taken
 	}
+	for i := range r.Cones {
+		pos, x := conePlace(r.Track, i)
+		dp, dx := r.Track.Wrap(r.Cones[i].Pos-pos), r.Cones[i].X-x
+		if dp > ConeStep && dp < float32(len(r.Track.Segments))*gokart.SegmentLength/2 || dx > 0.01 || dx < -0.01 {
+			s.Cones = append(s.Cones, ConeMove{Cone: i, Pos: dp, X: dx})
+		}
+	}
 	return s
+}
+
+// conePlace is where the track puts cone i, before anything knocks it.
+func conePlace(t *gokart.Track, i int) (pos, x float32) {
+	c := t.Cones[i]
+	return float32(c.Seg) * gokart.SegmentLength, c.X
 }
 
 // Apply puts the Snapshot's state into r, a race built like the
@@ -208,7 +234,16 @@ func (s *Snapshot) Apply(r *gokart.Race) {
 			r.RoadCoins[i].Taken = s.Coins[i]
 		}
 	}
-	copy(r.Cones, s.Cones)
+	for i := range r.Cones {
+		pos, x := conePlace(r.Track, i)
+		r.Cones[i] = gokart.Cone{Pos: pos, X: x}
+	}
+	for _, m := range s.Cones {
+		if m.Cone < len(r.Cones) {
+			pos, x := conePlace(r.Track, m.Cone)
+			r.Cones[m.Cone] = gokart.Cone{Pos: r.Track.Wrap(pos + m.Pos), X: x + m.X}
+		}
+	}
 	r.Bumps = append(r.Bumps[:0], s.Bumps...)
 	r.Hits = append(r.Hits[:0], s.Hits...)
 	r.Pickups = append(r.Pickups[:0], s.Pickups...)

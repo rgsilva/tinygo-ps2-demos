@@ -1017,3 +1017,44 @@ func TestClassScalesTheTopSpeed(t *testing.T) {
 		t.Errorf("200cc top speed %.0f against 100cc %.0f: not 1.5 times", fast, normal)
 	}
 }
+
+// A boost pad speeds a kart up, and a slow patch holds it back: three
+// karts drive the same straight, one over each and one on plain road.
+func TestPadsSpeedUpAndHoldBack(t *testing.T) {
+	track := &Track{}
+	track.Straight(600)
+	track.AddPad(40, 60, -1, 1, false)
+	track.AddPad(140, 200, -1, 1, true)
+	run := func(from, to int) float32 {
+		r := NewRace(track, 1, 3, 1)
+		k := &r.Karts[0]
+		k.Pos, k.Speed = float32(from)*SegmentLength, MaxSpeed*0.8
+		in := []Input{{Accel: true}}
+		for k.Pos < float32(to)*SegmentLength {
+			r.Step(in)
+		}
+		return k.Speed
+	}
+	plain, boosted, slowed := run(300, 360), run(20, 80), run(120, 220)
+	if boosted <= plain*1.1 {
+		t.Errorf("over a pad %.0f against %.0f on plain road: no boost", boosted, plain)
+	}
+	if slowed >= plain*0.8 {
+		t.Errorf("in a slow patch %.0f against %.0f on plain road: not held back", slowed, plain)
+	}
+}
+
+// Every course's pads are on the road and inside it.
+func TestCoursePadsAreOnTheRoad(t *testing.T) {
+	for _, c := range Courses {
+		track := c.Build()
+		for _, p := range track.Pads {
+			if p.From < 0 || p.To > len(track.Segments) || p.From >= p.To {
+				t.Errorf("%s: a pad over segments %d..%d", c.Name, p.From, p.To)
+			}
+			if p.X0 < -RailX || p.X1 > RailX || p.X0 >= p.X1 {
+				t.Errorf("%s: a pad across %.2f..%.2f", c.Name, p.X0, p.X1)
+			}
+		}
+	}
+}

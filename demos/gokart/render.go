@@ -405,10 +405,11 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	// climb and rises on a descent.
 	const pitchAhead = 20 * gokart.SegmentLength
 	slope := (t.Height(k.Pos+pitchAhead) - t.Height(k.Pos)) / pitchAhead
-	r.drawSky(segs[t.Index(k.Pos)].Curve, k.Speed/gokart.MaxSpeed, slope)
+	horizon := r.drawSky(segs[t.Index(k.Pos)].Curve, k.Speed/gokart.MaxSpeed, slope)
 
-	// Ground under everything, so the far end fades into the fog.
-	gskit.PrimSprite(gs, 0, r.h/2, r.w, r.h, 1, rgb(r.theme.fog))
+	// Ground under everything, from the backdrop's foot (which the slope
+	// moves) so that no gap opens between them, fading into the fog.
+	gskit.PrimSprite(gs, 0, horizon, r.w, r.h, 1, rgb(r.theme.fog))
 
 	// x is the accumulated curve offset at the near edge of each segment,
 	// dx its growth per segment.
@@ -471,6 +472,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		r.strip(x1, y1, -w1*rail, -w1*(rail+0.04), x2, y2, -w2*rail, -w2*(rail+0.04), c[4])
 		r.dirt(t, idx, sv, n)
 	}
+	r.drawPads(t, camZ, camX, frame)
 	for n := drawDistance - 1; n >= 1; n-- {
 		idx := (base + n) % len(segs)
 		sv := &r.segs[n]
@@ -557,6 +559,21 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	r.drawKartBooms(frame)
 	r.drawLaunch(frame)
 	r.drawGhost(frame)
+}
+
+// roadAt is roadPoint for something painted on the road: it keeps the
+// point when it falls below the screen, which the scissor cuts, so that
+// a pad does not vanish as the kart drives onto it.
+func (r *renderer) roadAt(pos, x, camZ, camX float32, t *gokart.Track) (sx, sy float32, n int, ok bool) {
+	dz := t.Wrap(pos - camZ)
+	n = int(dz / gokart.SegmentLength)
+	if n < 1 || n >= drawDistance {
+		return 0, 0, n, false
+	}
+	p := dz/gokart.SegmentLength - float32(n)
+	cx := r.segX[n] + (r.segX[n+1]-r.segX[n])*p
+	sx, sy, _ = r.project(cx+x*roadWidth, t.Height(pos), dz, camX)
+	return sx, sy, n, true
 }
 
 // roadPoint places a world position (pos along the track, x across) seen
@@ -1008,7 +1025,7 @@ const skyPitch = 150
 // drawSky fills the top half with the backdrop, which scrolls against the
 // curve and drops with the slope; above it, the backdrop's top texel row
 // is stretched, so the sky continues in exactly its color.
-func (r *renderer) drawSky(curve, speedPct, slope float32) {
+func (r *renderer) drawSky(curve, speedPct, slope float32) float32 {
 	r.skyX -= curve * speedPct * 0.8
 	for r.skyX < 0 {
 		r.skyX += backdropW
@@ -1033,6 +1050,7 @@ func (r *renderer) drawSky(curve, speedPct, slope float32) {
 		gskit.PrimSpriteTexture3D(r.gs, r.backdrop, x, horizon-bh, 1, u, 0, x2, horizon, 1, u2, backdropH, white)
 		x, u = x2, 0
 	}
+	return horizon
 }
 
 // drawHero draws the player's kart at the bottom, bobbing with speed.
@@ -1413,4 +1431,111 @@ func (r *renderer) drawCoins(coins int, since int, frame int) {
 	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, rim, "\x01")
 	gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, face, "\x02")
 	hudText(r, x+8*scale+6, y, 2, countText[clamp(coins, len(countText)-1)])
+}
+
+// Pads on the road: chevrons painted along them, green and pointing
+// away on a boost pad, red and pointing back at the driver on a slow
+// patch. They are drawn from flat quads, with a dark edge under the
+// color so that they read on grey asphalt.
+const (
+	padTip    = 700  // world units from a chevron's base to its point
+	padThick  = 330  // and across its arms
+	padGap    = 1400 // between one row of chevrons and the next
+	padEdge   = 60   // the dark edge around an arm
+	padWidth  = 0.33 // road half-widths across one chevron, a sixth of the road
+	shineSpan = 2200 // world units the shine lights on either side
+	shineTime = 70   // frames it takes to run the length of a pad
+)
+
+var (
+	colPadBoost = [3]uint8{0x40, 0xf0, 0x50}
+	colPadSlow  = [3]uint8{0xf4, 0x40, 0x30}
+)
+
+// drawPads paints the pads of the track in view: rows of chevrons half
+// a lane wide, with a shine running along the pad the way they point.
+func (r *renderer) drawPads(t *gokart.Track, camZ, camX float32, frame int) {
+	for i := range t.Pads {
+		p := &t.Pads[i]
+		tip := float32(padTip)
+		color := colPadBoost
+		if p.Slow {
+			tip, color = -tip, colPadSlow
+		}
+		// The chevrons divide the pad's width evenly, about padWidth each.
+		across := int((p.X1-p.X0)/padWidth + 0.5)
+		if across < 1 {
+			across = 1
+		}
+		w := (p.X1 - p.X0) / float32(across)
+		start := float32(p.From) * gokart.SegmentLength
+		length := float32(p.To-p.From) * gokart.SegmentLength
+		shine := float32(frame%shineTime)/shineTime*(length+2*shineSpan) - shineSpan
+		for pos := start; pos < start+length; pos += padGap {
+			d := pos - start
+			if p.Slow {
+				d = length - d
+			}
+			bright := float32(0.85)
+			if k := 1 - abs(d-shine)/shineSpan; k > 0 {
+				bright += 0.6 * k * k
+			}
+			for j := 0; j < across; j++ {
+				x0 := p.X0 + w*float32(j)
+				xc := x0 + w/2
+				for _, edge := range [2]float32{padEdge, 0} {
+					c := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x60, 0)
+					if edge == 0 {
+						c = gskit.GS_SETREG_RGBAQ(scale8(color[0], bright), scale8(color[1], bright), scale8(color[2], bright), 0x74, 0)
+					}
+					r.padArm(t, camZ, camX, pos-edge, x0, xc, tip, padThick+2*edge, c)
+					r.padArm(t, camZ, camX, pos-edge, x0+w, xc, tip, padThick+2*edge, c)
+				}
+			}
+		}
+	}
+}
+
+// scale8 brightens a color channel, up to white.
+func scale8(v uint8, f float32) uint8 {
+	x := float32(v) * f
+	if x > 255 {
+		return 255
+	}
+	return uint8(x)
+}
+
+func abs(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// padArm draws one arm of a chevron: a band of the road from (pos, x)
+// at the edge to (pos+tip, xc) at the middle, thick units long. It is
+// drawn in pieces, the road's perspective being too strong for one quad
+// to follow it near the camera.
+func (r *renderer) padArm(t *gokart.Track, camZ, camX, pos, x, xc, tip, thick float32, c uint64) {
+	const pieces = 4
+	for i := 0; i < pieces; i++ {
+		p0 := float32(i) / pieces
+		p1 := float32(i+1) / pieces
+		a0, x0 := pos+tip*p0, x+(xc-x)*p0
+		a1, x1 := pos+tip*p1, x+(xc-x)*p1
+		sx1, sy1, n1, ok1 := r.roadAt(a0, x0, camZ, camX, t)
+		sx2, sy2, _, ok2 := r.roadAt(a0+thick, x0, camZ, camX, t)
+		sx3, sy3, n3, ok3 := r.roadAt(a1, x1, camZ, camX, t)
+		sx4, sy4, _, ok4 := r.roadAt(a1+thick, x1, camZ, camX, t)
+		if !ok1 || !ok2 || !ok3 || !ok4 {
+			continue
+		}
+		// Behind a crest: the road that hides it was drawn already. An
+		// arm's base sits on a segment's near edge, which is the clip
+		// itself, so it takes a pixel of slack.
+		if sy1 > r.segs[n1].clip+1 || sy3 > r.segs[n3].clip+1 {
+			continue
+		}
+		gskit.PrimQuad(r.gs, sx1, sy1, sx2, sy2, sx3, sy3, sx4, sy4, 1, c)
+	}
 }

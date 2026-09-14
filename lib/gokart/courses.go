@@ -109,7 +109,8 @@ func closeRoad(t *Track, from, to int, x0, x1 float32) {
 func buildSunnyLoop() *Track {
 	t := &Track{}
 	t.Straight(120)
-	t.Curve(40, 60, 40, 3.4) // right, to the east
+	t.AddPad(58, 88, 0.1, 0.76, false) // the first pads, where nothing can go wrong
+	t.Curve(40, 60, 40, 3.4)           // right, to the east
 	t.Straight(30)
 	t.Curve(30, 40, 30, -2) // a kink to the left
 	t.Straight(150)
@@ -155,6 +156,11 @@ func buildHillClimb() *Track {
 	t.Section(30, 40, 30, 4.95, 0) // right, to the north, home
 	t.Straight(63)
 	closeRoad(t, 30, 50, 0.05, 1.05)
+	// A second closed lane on the left, right before the hairpin.
+	closeRoad(t, 596, 616, -1.05, -0.05)
+	t.AddPad(470, 500, -0.76, -0.1, false) // at the foot of the big climb
+	t.AddPad(800, 836, -0.85, -0.19, true) // sand off the hairpin
+	t.AddPad(1290, 1326, 0.19, 0.85, true) // and on the long straight
 	scatter(t, rand.New(rand.NewPCG(19, 23)), []int{100, 400, 700, 950, 1150}, floraDesert)
 	return t
 }

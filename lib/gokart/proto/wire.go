@@ -18,6 +18,10 @@ func (w *writer) u32(v uint32)  { w.b = binary.LittleEndian.AppendUint32(w.b, v)
 func (w *writer) u64(v uint64)  { w.b = binary.LittleEndian.AppendUint64(w.b, v) }
 func (w *writer) f32(v float32) { w.u32(math.Float32bits(v)) }
 func (w *writer) x(v float32)   { w.i8(int(v*XScale + 0.5*sign(v))) }
+
+// frac carries a value of about -1..1 in hundredths, mul one of 0..2.5.
+func (w *writer) frac(v float32) { w.i8(int(v*100 + 0.5*sign(v))) }
+func (w *writer) mul(v float32)  { w.u8(int(v*100 + 0.5)) }
 func (w *writer) flag(v bool) {
 	if v {
 		w.u8(1)
@@ -41,17 +45,19 @@ func (r *reader) take(n int) []byte {
 	r.b = r.b[n:]
 	return v
 }
-func (r *reader) u8() int      { return int(r.take(1)[0]) }
-func (r *reader) i8() int      { return int(int8(r.take(1)[0])) }
-func (r *reader) u16() int     { return int(binary.LittleEndian.Uint16(r.take(2))) }
-func (r *reader) u32() uint32  { return binary.LittleEndian.Uint32(r.take(4)) }
-func (r *reader) u64() uint64  { return binary.LittleEndian.Uint64(r.take(8)) }
-func (r *reader) f32() float32 { return math.Float32frombits(r.u32()) }
-func (r *reader) x() float32   { return float32(r.i8()) / XScale }
-func (r *reader) flag() bool   { return r.u8() != 0 }
-func (r *reader) done() error  { return r.err }
-func (r *reader) count() int   { return r.u8() }
-func (w *writer) count(n int)  { w.u8(n) }
+func (r *reader) u8() int       { return int(r.take(1)[0]) }
+func (r *reader) i8() int       { return int(int8(r.take(1)[0])) }
+func (r *reader) u16() int      { return int(binary.LittleEndian.Uint16(r.take(2))) }
+func (r *reader) u32() uint32   { return binary.LittleEndian.Uint32(r.take(4)) }
+func (r *reader) u64() uint64   { return binary.LittleEndian.Uint64(r.take(8)) }
+func (r *reader) f32() float32  { return math.Float32frombits(r.u32()) }
+func (r *reader) x() float32    { return float32(r.i8()) / XScale }
+func (r *reader) frac() float32 { return float32(r.i8()) / 100 }
+func (r *reader) mul() float32  { return float32(r.u8()) / 100 }
+func (r *reader) flag() bool    { return r.u8() != 0 }
+func (r *reader) done() error   { return r.err }
+func (r *reader) count() int    { return r.u8() }
+func (w *writer) count(n int)   { w.u8(n) }
 
 var errVersion = errors.New("proto: another version")
 
@@ -242,8 +248,8 @@ func (s *Snapshot) Encode() []byte {
 		w.f32(k.Pos)
 		w.f32(k.X)
 		w.f32(k.Speed)
-		w.f32(k.Steer)
-		w.f32(k.BurstSpeed)
+		w.frac(k.Steer)
+		w.mul(k.BurstSpeed)
 		w.u8(k.Lap)
 		w.u8(k.Color)
 		w.u8(k.Item)
@@ -307,7 +313,12 @@ func (s *Snapshot) Encode() []byte {
 	}
 	w.count(len(s.Cones))
 	for _, c := range s.Cones {
-		w.f32(c.Pos)
+		w.u8(c.Cone)
+		d := int(c.Pos/ConeStep + 0.5)
+		if d > 0xFFFF {
+			d = 0xFFFF
+		}
+		w.u16(d)
 		w.x(c.X)
 	}
 	w.count(len(s.Bumps))
@@ -359,8 +370,8 @@ func (s *Snapshot) Decode(b []byte) error {
 		k.Pos = r.f32()
 		k.X = r.f32()
 		k.Speed = r.f32()
-		k.Steer = r.f32()
-		k.BurstSpeed = r.f32()
+		k.Steer = r.frac()
+		k.BurstSpeed = r.mul()
 		k.Lap = r.u8()
 		k.Color = r.u8()
 		k.Item = r.u8()
@@ -415,7 +426,7 @@ func (s *Snapshot) Decode(b []byte) error {
 	}
 	s.Cones = fit(s.Cones, r.count())
 	for i := range s.Cones {
-		s.Cones[i] = gokart.Cone{Pos: r.f32(), X: r.x()}
+		s.Cones[i] = ConeMove{Cone: r.u8(), Pos: float32(r.u16()) * ConeStep, X: r.x()}
 	}
 	s.Bumps = fit(s.Bumps, r.count())
 	for i := range s.Bumps {

@@ -28,6 +28,17 @@ func (r *Race) Drive(i int, lane, top float32) Input {
 		} else {
 			lane = z.X1 + KartWidth*1.5
 		}
+	} else if p := r.Track.PadAhead(k.Pos, lane, 25); p != nil {
+		if p.Slow {
+			// Around the slow patch, on whichever side is road.
+			if p.X0 > -RoadEdge+KartWidth {
+				lane = p.X0 - KartWidth*1.5
+			} else {
+				lane = p.X1 + KartWidth*1.5
+			}
+		} else {
+			lane = (p.X0 + p.X1) / 2 // over the boost pad
+		}
 	}
 	steer := pull + (lane-k.X)*1.5
 	in := Input{Accel: speedPct < top, Left: steer < -0.05, Right: steer > 0.05}
