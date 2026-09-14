@@ -105,6 +105,8 @@ type renderer struct {
 	ringData  []byte
 	dotTex    *gskit.GSTexture // the minimap's kart disc
 	dotData   []byte
+	faceTex   *gskit.GSTexture // the gopher's face on a player's disc
+	faceData  []byte
 	booms     []boomFX
 	trails    []trailFX
 	flashAt   int  // frame of the last lightning flash; -1 for none
@@ -237,6 +239,7 @@ func newRenderer(gs gskit.GSGlobal) *renderer {
 	r.makePuff()
 	r.makeRing()
 	r.makeDot()
+	r.makeFace()
 	r.sy = r.h / 448
 	r.depth = float32(1 / math.Tan(fovDegrees/2*math.Pi/180))
 	r.playerZ = cameraHeight * r.depth
@@ -271,7 +274,7 @@ func sortByDepth(s []sprite) {
 // loadBase puts the base set in VRAM after an InitScreen: the effect
 // discs and the font.
 func (r *renderer) loadBase() {
-	for _, tex := range []*gskit.GSTexture{r.puffTex, r.ringTex, r.dotTex} {
+	for _, tex := range []*gskit.GSTexture{r.puffTex, r.ringTex, r.dotTex, r.faceTex} {
 		if err := tex.Reupload(r.gs); err != nil {
 			panic(err)
 		}
