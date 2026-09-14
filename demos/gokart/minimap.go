@@ -83,53 +83,6 @@ func (r *renderer) makeDot() {
 	r.dotTex.SetData(r.dotData)
 }
 
-// The gopher's face for the players' markers, a pixel per letter: b
-// blue, w white, k black, . clear.
-var faceArt = [dotSize]string{
-	"....bbbbbbbb....",
-	"..bbbbbbbbbbbb..",
-	".bbbbbbbbbbbbbb.",
-	"bbbwwwwbbwwwwbbb",
-	"bbwwwwwwwwwwwwbb",
-	"bbwwwkkwwwkkwwbb",
-	"bbwwwkkwwwkkwwbb",
-	"bbbwwwwbbwwwwbbb",
-	"bbbbbbbkkbbbbbbb",
-	"bbbbbbwwwwbbbbbb",
-	"bbbbbbwwwwbbbbbb",
-	".bbbbbbwwbbbbbb.",
-	"..bbbbbbbbbbbb..",
-	"....bbbbbbbb....",
-	"................",
-	"................",
-}
-
-// makeFace builds the face texture from faceArt.
-func (r *renderer) makeFace() {
-	buf := make([]byte, dotSize*dotSize*4+16)
-	off := (16 - int(uintptr(unsafe.Pointer(&buf[0]))%16)) % 16
-	r.faceData = buf[off : off+dotSize*dotSize*4]
-	for y, row := range faceArt {
-		for x := 0; x < dotSize; x++ {
-			i := (y*dotSize + x) * 4
-			var c [4]byte
-			switch row[x] {
-			case 'b':
-				c = [4]byte{0x58, 0xc4, 0xf4, 0x80}
-			case 'w':
-				c = [4]byte{0xff, 0xff, 0xff, 0x80}
-			case 'k':
-				c = [4]byte{0x10, 0x10, 0x18, 0x80}
-			default:
-				c = [4]byte{0x58, 0xc4, 0xf4, 0} // the head's color, so the edge does not darken
-			}
-			copy(r.faceData[i:], c[:])
-		}
-	}
-	r.faceTex = gskit.NewTexture(dotSize, dotSize, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
-	r.faceTex.SetData(r.faceData)
-}
-
 // mapPoint is the point of the loop at t (0..1 of the way around) and
 // the unit vector to the right of the way there, as the road's X.
 func (r *renderer) mapPoint(t float32) (x, y, rx, ry float32) {
@@ -174,37 +127,30 @@ func (r *renderer) drawMinimap(race *gokart.Race, hero int, shown func(i int) bo
 	r.mapLine(cx+x+nx*6*s, cy+y+ny*6*s, cx+x-nx*6*s, cy+y-ny*6*s, 3*s, light)
 	for i := range race.Karts {
 		if i != hero && (shown(i) || race.Position(i) == 1) {
-			r.mapDot(race, i, cx, cy, 5*s, shown(i), false)
+			r.mapDot(race, i, cx, cy, 5*s, false)
 		}
 	}
-	r.mapDot(race, hero, cx, cy, 6*s, true, true)
+	r.mapDot(race, hero, cx, cy, 6*s, true)
 }
 
 // mapDot draws kart i on the loop: a disc of radius s in its color,
-// translucent, with the gopher's face on it for a player; the view's
-// own kart gets a white rim.
-func (r *renderer) mapDot(race *gokart.Race, i int, cx, cy, s float32, face, own bool) {
+// translucent; the view's own kart gets a white rim.
+func (r *renderer) mapDot(race *gokart.Race, i int, cx, cy, s float32, own bool) {
 	k := &race.Karts[i]
 	x, y, nx, ny := r.mapPoint(race.Track.Wrap(k.Pos) / race.Track.Length())
 	x, y = cx+x+nx*k.X*mapLane, cy+y+ny*k.X*mapLane
-	if face {
-		s += 2
-	}
 	if own {
 		white := gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, 0x80, 0)
-		r.disc(r.dotTex, x, y, s+2, white)
+		r.disc(x, y, s+2, white)
 	}
 	c := kartRGB[k.Color%numColors]
-	r.disc(r.dotTex, x, y, s, gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x5a, 0))
-	if face {
-		r.disc(r.faceTex, x, y, s-2, gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0))
-	}
+	r.disc(x, y, s, gskit.GS_SETREG_RGBAQ(c[0], c[1], c[2], 0x5a, 0))
 }
 
-// disc draws a dot-sized texture centered on (x, y as on a 448-line
+// disc draws the dot texture centered on (x, y as on a 448-line
 // screen) with radius s, tinted.
-func (r *renderer) disc(tex *gskit.GSTexture, x, y, s float32, c uint64) {
-	gskit.PrimSpriteTexture3D(r.gs, tex, x-s, (y-s)*r.sy, 4, 0.5, 0.5, x+s, (y+s)*r.sy, 4, dotSize-0.5, dotSize-0.5, c)
+func (r *renderer) disc(x, y, s float32, c uint64) {
+	gskit.PrimSpriteTexture3D(r.gs, r.dotTex, x-s, (y-s)*r.sy, 4, 0.5, 0.5, x+s, (y+s)*r.sy, 4, dotSize-0.5, dotSize-0.5, c)
 }
 
 // mapLine draws a line of width w between two points given as on a
