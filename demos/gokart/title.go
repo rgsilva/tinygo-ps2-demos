@@ -43,8 +43,10 @@ const (
 	fadeFrames   = 20  // frames of the black fade between screens
 	attractAfter = 900 // idle frames on the splash before a demo race
 	scoreAfter   = 150 // frames after the last player's finish before the results
-	titleW       = 640 // the cover and menu scene sheets, 1:1 on screen
+	titleW       = 640 // the menu scene sheet, 1:1 on screen
 	titleH       = 448
+	coverW       = 1024 // the splash's cover, as large as the GS and the VRAM allow
+	coverH       = 640
 	logoW        = 1024
 	logoH        = 384
 	logoSmallW   = 256 // the menu's logo, shrunk by the tool
@@ -434,7 +436,7 @@ func (g *game) drawTitle() {
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 	switch g.mode {
 	case modeSplash:
-		gskit.PrimSpriteTexture3D(r.gs, t.cover, 0, 0, 1, 0.5, 0.5, r.w, r.h, 1, titleW-0.5, titleH-0.5, white)
+		gskit.PrimSpriteTexture3D(r.gs, t.cover, 0, 0, 1, 0.5, 0.5, r.w, r.h, 1, coverW-0.5, coverH-0.5, white)
 		lw := float32(420)
 		lh := lw * logoH / logoW * r.sy
 		x0, y0 := float32(math.Floor(float64(r.w/2-lw/2))), float32(math.Floor(float64(14*r.sy)))

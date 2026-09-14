@@ -138,7 +138,7 @@ func main() {
 		g.p[i].msg.start = -1
 	}
 	g.title = title{fadeAt: -1}
-	g.title.cover = gskit.NewTexture(titleW, titleH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	g.title.cover = gskit.NewTexture(coverW, coverH, ct16, gskit.GS_FILTER_LINEAR)
 	g.title.scene = gskit.NewTexture(titleW, titleH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
 	g.title.logo = gskit.NewTexture(logoW, logoH, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
 	g.title.cover.SetData(texCover)

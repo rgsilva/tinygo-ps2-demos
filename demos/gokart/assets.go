@@ -98,7 +98,7 @@ var (
 	//go:embed assets/trophy.16.raw
 	texTrophy []byte
 	//go:align 16
-	//go:embed assets/cover.raw
+	//go:embed assets/cover.16.raw
 	texCover []byte
 	//go:align 16
 	//go:embed assets/menubg.raw

@@ -125,6 +125,10 @@ $(BUILD)/%.elf: $(GO_SOURCES) $(IRX_FILES) $(RAW_FILES) $(MAKEFILES_) | $(BUILD)
 %.16.raw: %.16.png tools/png2raw.py
 	@echo "  PNG2RAW $@ (CT16)"
 	$(Q)$(PYTHON) tools/png2raw.py --ct16 $< $@
+# The cover fills the screen with a sky: it needs the dither.
+demos/gokart/assets/cover.16.raw: demos/gokart/assets/cover.16.png tools/png2raw.py
+	@echo "  PNG2RAW $@ (CT16, dithered)"
+	$(Q)$(PYTHON) tools/png2raw.py --ct16 --dither $< $@
 demos/gokart/assets/hero_%.16.raw: demos/gokart/assets/hero_%.png tools/png2raw.py
 	@echo "  PNG2RAW $@ (CT16)"
 	$(Q)$(PYTHON) tools/png2raw.py --ct16 $< $@

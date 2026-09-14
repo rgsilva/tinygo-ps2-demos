@@ -5,7 +5,11 @@
 The GS alpha scale is 0..0x80 (0x80 = opaque), so the PNG's 0..255 alpha is
 halved; an RGB PNG gets 0x80 everywhere. 8-bit RGB/RGBA, non-interlaced.
 
-Usage: png2raw.py [--ct16] in.png out.raw
+--dither spreads the rounding error of the 5-bit CT16 channels over a 4x4
+pattern, which a smooth gradient needs (a sky bands without it); art of
+flat colors does not.
+
+Usage: png2raw.py [--ct16] [--dither] in.png out.raw
 """
 import struct, sys, zlib
 
@@ -57,17 +61,22 @@ def decode(data):
     return w, h, bpp, bytes(out)
 
 
+# The 4x4 ordered dither pattern, in eighths of a 5-bit step.
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
 def main():
     args = sys.argv[1:]
-    ct16 = args and args[0] == "--ct16"
-    if ct16:
-        args = args[1:]
+    ct16 = "--ct16" in args
+    dither = "--dither" in args
+    args = [a for a in args if not a.startswith("--")]
     src, dst = args
     w, h, bpp, px = decode(open(src, "rb").read())
     if ct16:
         out = bytearray(w * h * 2)
         for i in range(w * h):
-            r, g, b = px[i * bpp] >> 3, px[i * bpp + 1] >> 3, px[i * bpp + 2] >> 3
+            d = BAYER[i // w % 4][i % w % 4] // 2 if dither else 0
+            r, g, b = (min(255, px[i * bpp + c] + d) >> 3 for c in range(3))
             a = 1 if bpp == 3 or px[i * bpp + 3] >= 128 else 0
             v = r | g << 5 | b << 10 | a << 15
             out[i * 2], out[i * 2 + 1] = v & 0xFF, v >> 8
