@@ -86,6 +86,7 @@ type server struct {
 	heldTo   []*net.UDPAddr
 	loss     float64           // testing: drop this share of them
 	startMsg map[string][]byte // the Start for each console, resent until it answers
+	page     *spectator        // the audience's page, nil without one
 }
 
 func newServer(conn *net.UDPConn, minKarts int) *server {
@@ -310,6 +311,9 @@ func (s *server) step() {
 		if now.Sub(c.seen) > silence {
 			s.leave(c)
 		}
+	}
+	if s.page != nil && s.tick%spectatorEvery == 0 {
+		s.page.publish(s.frame())
 	}
 	if s.race == nil {
 		s.lobbyStep()

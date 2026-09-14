@@ -401,7 +401,11 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	base := t.Index(camZ)
 	basePct := (camZ - float32(base)*gokart.SegmentLength) / gokart.SegmentLength
 
-	r.drawSky(segs[t.Index(k.Pos)].Curve, k.Speed/gokart.MaxSpeed)
+	// The road's slope ahead pitches the camera: the backdrop sinks on a
+	// climb and rises on a descent.
+	const pitchAhead = 20 * gokart.SegmentLength
+	slope := (t.Height(k.Pos+pitchAhead) - t.Height(k.Pos)) / pitchAhead
+	r.drawSky(segs[t.Index(k.Pos)].Curve, k.Speed/gokart.MaxSpeed, slope)
 
 	// Ground under everything, so the far end fades into the fog.
 	gskit.PrimSprite(gs, 0, r.h/2, r.w, r.h, 1, rgb(r.theme.fog))
@@ -997,10 +1001,14 @@ func kartFrame(steer float32) (frame int, flip bool) {
 	return 2, flip
 }
 
+// skyPitch is how far the backdrop moves per unit of road slope, in
+// pixels of a 448-line screen.
+const skyPitch = 150
+
 // drawSky fills the top half with the backdrop, which scrolls against the
-// curve; above it, the backdrop's top texel row is stretched, so the sky
-// continues in exactly its color.
-func (r *renderer) drawSky(curve, speedPct float32) {
+// curve and drops with the slope; above it, the backdrop's top texel row
+// is stretched, so the sky continues in exactly its color.
+func (r *renderer) drawSky(curve, speedPct, slope float32) {
 	r.skyX -= curve * speedPct * 0.8
 	for r.skyX < 0 {
 		r.skyX += backdropW
@@ -1008,7 +1016,7 @@ func (r *renderer) drawSky(curve, speedPct float32) {
 	for r.skyX >= backdropW {
 		r.skyX -= backdropW
 	}
-	horizon := r.h / 2
+	horizon := r.h/2 + slope*skyPitch*r.zoom*r.sy
 	scale := r.w / backdropW * r.zoom
 	bh := scale * backdropH * r.sy
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)

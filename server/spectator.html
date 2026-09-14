@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GoKart</title>
+<style>
+  body { margin: 0; background: #14161c; color: #eee; font-family: "Courier New", monospace; }
+  #top { display: flex; align-items: baseline; gap: 24px; padding: 12px 24px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: 2px; color: #ffd030; }
+  #status { font-size: 20px; }
+  #main { display: flex; gap: 24px; padding: 0 24px 24px; }
+  canvas { background: #1b1e26; border-radius: 8px; }
+  table { border-collapse: collapse; font-size: 20px; min-width: 360px; }
+  td, th { padding: 6px 12px; text-align: left; }
+  th { color: #9aa; font-weight: normal; border-bottom: 1px solid #333; }
+  tr.player td { color: #ffd030; }
+  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; border: 2px solid #111; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div id="top"><h1>GOKART</h1><div id="status">waiting for the server</div></div>
+<div id="main">
+  <canvas id="map" width="720" height="540"></canvas>
+  <table><thead><tr><th></th><th>Name</th><th>Lap</th><th>Item</th><th>Coins</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<script>
+const colors = ["#f03030", "#30d840", "#f8e030", "#f89020", "#f860c8"];
+const items = ["", "Boost", "Missile", "Oil", "Shield", "Lightning", "Star", "Rear missile", "Bomb", "Ink",
+  "Ghost", "Fake box", "Coin", "Rocket", "Triple boost", "Triple oil", "Triple missile"];
+const places = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
+let shape = null, shapeCourse = -1, fit = null;
+
+// fitShape maps the course's plan into the canvas, keeping its aspect.
+function fitShape(pts) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  const inset = 50;
+  const s = Math.min((canvas.width - 2 * inset) / Math.max(maxX - minX, 1), (canvas.height - 2 * inset) / Math.max(maxY - minY, 1));
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  return p => [canvas.width / 2 + (p[0] - cx) * s, canvas.height / 2 + (p[1] - cy) * s];
+}
+
+// at returns the point of the plan at t (0..1) and the unit vector to
+// the right of the way there.
+function at(t) {
+  const n = shape.length, f = ((t % 1) + 1) % 1 * n, i = Math.floor(f) % n, p = f - Math.floor(f);
+  const a = fit(shape[i]), b = fit(shape[(i + 1) % n]);
+  const x = a[0] + (b[0] - a[0]) * p, y = a[1] + (b[1] - a[1]) * p;
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+  return [x, y, -dy / l, dx / l];
+}
+
+function drawMap(frame) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!shape) return;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const [w, c] of [[26, "#0c0d12"], [18, "#5c5c66"], [2, "#d8d8e0"]]) {
+    ctx.beginPath();
+    for (let i = 0; i <= shape.length; i++) { const p = fit(shape[i % shape.length]); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+    ctx.lineWidth = w; ctx.strokeStyle = c;
+    if (w == 2) ctx.setLineDash([8, 8]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const [sx, sy, rx, ry] = at(0);
+  ctx.lineWidth = 6; ctx.strokeStyle = "#fff";
+  ctx.beginPath(); ctx.moveTo(sx + rx * 13, sy + ry * 13); ctx.lineTo(sx - rx * 13, sy - ry * 13); ctx.stroke();
+  const karts = (frame.karts || []).slice().sort((a, b) => b.place - a.place);
+  for (const k of karts) {
+    const [x, y, rx, ry] = at(k.progress);
+    const px = x + rx * k.lane * 6, py = y + ry * k.lane * 6;
+    ctx.beginPath(); ctx.arc(px, py, k.bot ? 8 : 11, 0, 2 * Math.PI);
+    ctx.fillStyle = colors[k.color % colors.length]; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = k.bot ? "#111" : "#fff"; ctx.stroke();
+    if (!k.bot) { ctx.fillStyle = "#fff"; ctx.font = "bold 14px Courier New"; ctx.fillText(k.name, px + 14, py + 5); }
+  }
+}
+
+function drawTable(frame) {
+  const rows = document.getElementById("rows");
+  rows.innerHTML = "";
+  const list = frame.state == "racing" ? frame.karts.slice().sort((a, b) => a.place - b.place)
+    : (frame.slots || []).map(s => ({ name: s.name, color: s.color, ready: s.ready, bot: false }));
+  for (const k of list) {
+    const tr = document.createElement("tr");
+    if (!k.bot) tr.className = "player";
+    const dot = `<span class="dot" style="background:${colors[k.color % colors.length]}"></span>`;
+    if (frame.state == "racing") {
+      const lap = k.finished ? "done" : `${Math.max(k.lap, 1)}/${frame.laps}`;
+      tr.innerHTML = `<td>${places[k.place - 1] || k.place}</td><td>${dot} ${k.name}</td><td>${lap}</td><td>${items[k.item] || ""}</td><td>${k.coins}</td>`;
+    } else {
+      tr.innerHTML = `<td></td><td>${dot} ${k.name}</td><td colspan="3">${k.ready ? "ready" : "in the lobby"}</td>`;
+    }
+    rows.appendChild(tr);
+  }
+}
+
+function show(frame) {
+  const status = document.getElementById("status");
+  const where = `${frame.courseName} · ${frame.class} · bots ${frame.bots}`;
+  status.textContent = frame.state == "racing" ? `${where} · lap of ${frame.laps}`
+    : frame.state == "countdown" ? `${where} · starting in ${frame.countdown}` : `${where} · lobby`;
+  if (frame.course != shapeCourse) {
+    shapeCourse = frame.course;
+    fetch(`/shape/${frame.course}`).then(r => r.json()).then(pts => { shape = pts; fit = fitShape(pts); drawMap(frame); });
+  }
+  drawMap(frame);
+  drawTable(frame);
+}
+
+const source = new EventSource("/state");
+source.onmessage = e => show(JSON.parse(e.data));
+source.onerror = () => { document.getElementById("status").textContent = "waiting for the server"; };
+</script>
+</body>
+</html>

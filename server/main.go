@@ -25,6 +25,7 @@ func main() {
 	jitter := flag.Duration("jitter", 0, "hold each datagram a random time up to this (a poor link)")
 	stall := flag.Duration("stall", 0, "hold every datagram for this long once a second, then let them go at once (wifi)")
 	loss := flag.Float64("loss", 0, "drop this percentage of the datagrams")
+	httpPort := flag.Int("http", proto.SpectatorPort, "TCP port of the spectator page, 0 for none")
 	flag.Parse()
 
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: *port})
@@ -37,6 +38,10 @@ func main() {
 	}
 	s := newServer(conn, *minKarts)
 	s.jitter, s.stall, s.loss = *jitter, *stall, *loss
+	if *httpPort > 0 {
+		s.page = newSpectator()
+		go s.page.serve(*httpPort)
+	}
 	if s.jitter > 0 || s.stall > 0 || s.loss > 0 {
 		log.Printf("impaired on purpose: jitter %s, stall %s, loss %.0f%%", s.jitter, s.stall, s.loss)
 	}

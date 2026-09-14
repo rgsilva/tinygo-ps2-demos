@@ -16,11 +16,12 @@ import (
 )
 
 const (
-	Version     = 1
-	GamePort    = 7777      // the server's UDP port
-	BeaconPort  = 7778      // where consoles listen for the beacon
-	BeaconMagic = "GOKART1" // a beacon: this, the server's IP and port
-	BeaconEvery = 500 * time.Millisecond
+	Version       = 1
+	GamePort      = 7777      // the server's UDP port
+	SpectatorPort = 7780      // the server's page for the audience, over HTTP
+	BeaconPort    = 7778      // where consoles listen for the beacon
+	BeaconMagic   = "GOKART1" // a beacon: this, the server's IP and port
+	BeaconEvery   = 500 * time.Millisecond
 
 	MaxLocal = 2 // players on one console
 	MaxKarts = 8
