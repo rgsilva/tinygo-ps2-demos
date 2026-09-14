@@ -97,7 +97,9 @@ type LobbyState struct {
 	Slots     []Slot
 }
 
-// Start begins a race: what to build, and which karts are this console's.
+// Start begins a race: what to build, which karts are this console's,
+// and how many of the karts are bots (the first ones; the rest are
+// players on some console).
 type Start struct {
 	Course int
 	Class  int
@@ -105,6 +107,7 @@ type Start struct {
 	Seed   uint64
 	Colors []int
 	Karts  [MaxLocal]int
+	Bots   int
 }
 
 // A Snapshot is the race after a tick: every kart, the road items, the

@@ -420,7 +420,7 @@ func (s *server) start() {
 	s.startMsg = make(map[string][]byte)
 	for _, c := range s.clients {
 		if c.karts[0] >= 0 {
-			s.startMsg[c.key] = (&proto.Start{Course: s.course, Class: s.class, Laps: gokart.Laps, Seed: seed, Colors: colors, Karts: c.karts}).Encode()
+			s.startMsg[c.key] = (&proto.Start{Course: s.course, Class: s.class, Laps: gokart.Laps, Seed: seed, Colors: colors, Karts: c.karts, Bots: s.botKarts}).Encode()
 		}
 	}
 	log.Printf("race %d on %s: %d karts, %d %s bots, %s, colors %v",

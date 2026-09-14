@@ -209,6 +209,7 @@ func (s *Start) Encode() []byte {
 	for _, k := range s.Karts {
 		w.i8(k)
 	}
+	w.u8(s.Bots)
 	return w.b
 }
 
@@ -226,6 +227,7 @@ func (s *Start) Decode(b []byte) error {
 	for i := range s.Karts {
 		s.Karts[i] = r.i8()
 	}
+	s.Bots = r.u8()
 	return r.done()
 }
 

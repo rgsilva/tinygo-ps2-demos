@@ -263,12 +263,11 @@ type game struct {
 	lampsPos banner // the lamps slide like a banner
 }
 
-// isPlayer reports whether kart i is one of this console's players: in
-// a local race they come after the bots, in a network race only the
-// console's own is known.
+// isPlayer reports whether kart i is a person's: the karts after the
+// bots, on this console or, in a network race, on any.
 func (g *game) isPlayer(i int) bool {
 	if g.online {
-		return i == g.p[0].hero
+		return i >= g.net.start.Bots
 	}
 	return i >= bots
 }
