@@ -1438,13 +1438,17 @@ func (r *renderer) drawCoins(coins int, since int, frame int) {
 // patch. They are drawn from flat quads, with a dark edge under the
 // color so that they read on grey asphalt.
 const (
-	padTip    = 700  // world units from a chevron's base to its point
-	padThick  = 330  // and across its arms
-	padGap    = 1400 // between one row of chevrons and the next
-	padEdge   = 60   // the dark edge around an arm
-	padWidth  = 0.33 // road half-widths across one chevron, a sixth of the road
-	shineSpan = 2200 // world units the shine lights on either side
-	shineTime = 70   // frames it takes to run the length of a pad
+	padTip    = 215   // world units from a chevron's base to its point
+	padThick  = 95    // and across its arms
+	padGap    = 950   // between one row of chevrons and the next
+	padEdge   = 20    // the dark edge around an arm
+	padJoin   = 0.08  // the arms overlap this much of the width at the point
+	padGrow   = 0.13  // the dark edge runs this much past each end of an arm
+	padEdgeTo = 14000 // world units within which the dark edge is drawn
+	padWidth  = 0.33  // road half-widths of the pad each chevron takes
+	padFill   = 0.7   // the share of that the chevron itself is, the rest a gap
+	shineSpan = 2200  // world units the shine lights on either side
+	shineTime = 70    // frames it takes to run the length of a pad
 )
 
 var (
@@ -1481,16 +1485,31 @@ func (r *renderer) drawPads(t *gokart.Track, camZ, camX float32, frame int) {
 				bright += 0.6 * k * k
 			}
 			for j := 0; j < across; j++ {
-				x0 := p.X0 + w*float32(j)
-				xc := x0 + w/2
-				for _, edge := range [2]float32{padEdge, 0} {
-					c := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x60, 0)
-					if edge == 0 {
-						c = gskit.GS_SETREG_RGBAQ(scale8(color[0], bright), scale8(color[1], bright), scale8(color[2], bright), 0x74, 0)
-					}
-					r.padArm(t, camZ, camX, pos-edge, x0, xc, tip, padThick+2*edge, c)
-					r.padArm(t, camZ, camX, pos-edge, x0+w, xc, tip, padThick+2*edge, c)
+				// The chevron sits in the middle of its share, with a
+				// gap to the next one.
+				xc := p.X0 + w*(float32(j)+0.5)
+				x0 := xc - w*padFill/2
+				w := w * padFill
+				// The arms run a little past the point, so that the
+				// dark edge of one does not show through the other.
+				join := w * padJoin
+				dark := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x60, 0)
+				lit := gskit.GS_SETREG_RGBAQ(scale8(color[0], bright), scale8(color[1], bright), scale8(color[2], bright), 0x74, 0)
+				// The dark arm first, a little longer at both ends and
+				// thicker, so the color that follows leaves an edge all
+				// the way around.
+				arm := func(from, to float32, edge, grow float32, c uint64) {
+					d := (to - from) * grow
+					r.padArm(t, camZ, camX, pos-edge-grow*tip, from-d, to+d, tip*(1+2*grow), padThick+2*edge, c)
 				}
+				// Far off, the edge is as wide as the chevron itself and
+				// turns it into a speck: the color alone carries there.
+				if t.Wrap(pos-camZ) < padEdgeTo {
+					arm(x0, xc+join, padEdge, padGrow, dark)
+					arm(x0+w, xc-join, padEdge, padGrow, dark)
+				}
+				arm(x0, xc+join, 0, 0, lit)
+				arm(x0+w, xc-join, 0, 0, lit)
 			}
 		}
 	}
