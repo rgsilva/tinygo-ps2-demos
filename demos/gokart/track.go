@@ -11,6 +11,7 @@ const (
 	kindCone    = gokart.KindCone
 	kindBarrier = gokart.KindBarrier
 	kindFinish  = gokart.KindFinish
+	kindLamp    = gokart.KindLamp
 )
 
 // Sprite geometry per prop kind: sheet, cell and world width in road
@@ -29,6 +30,7 @@ var spriteDefs = [...]spriteDef{
 	kindCone:    {0, 4 * sceneryCell, 0, sceneryCell, sceneryCell, 0.17},
 	kindBarrier: {0, 5 * sceneryCell, 0, sceneryCell, sceneryCell, 0.9},
 	kindFinish:  {1, 0, 0, finishW, finishH, 3.6},
+	kindLamp:    {0, 6 * sceneryCell, 0, sceneryCell, sceneryCell, 1.5},
 }
 
 // The look of each of gokart.Courses.

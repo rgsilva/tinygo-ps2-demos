@@ -11,6 +11,7 @@ const (
 	KindCone
 	KindBarrier
 	KindFinish
+	KindLamp
 )
 
 // A Course is a named track builder; every side of a race builds the
@@ -28,13 +29,15 @@ type flora struct {
 	gap, gapVar int
 	minScale    float32
 	maxScale    float32
+	rockX       float32 // where the rocks go, 0 for a course without any
 }
 
 var (
-	floraForest = flora{6, 6, 1, 1}
-	floraDesert = flora{14, 20, 0.4, 0.75}
-	// Street furniture stands in a line, all of a size.
-	floraCity = flora{11, 3, 0.95, 1.05}
+	floraForest = flora{6, 6, 1, 1, 2.4}
+	floraDesert = flora{14, 20, 0.4, 0.75, 2.4}
+	// Trees between the lamps, in the dark; the city's blocks stand on
+	// the road itself, so scatter leaves them alone.
+	floraCity = flora{26, 14, 0.8, 1.1, 0}
 )
 
 // scatter puts trees, rocks and billboards along t (no trees in front of
@@ -70,8 +73,10 @@ func scatter(t *Track, r *rand.Rand, boxes []int, f flora) {
 			tree(i+3, kind, -side*(2.3+r.Float32()*2))
 		}
 	}
-	for i := 40; i < n; i += 90 + r.IntN(120) {
-		t.AddProp(i, KindRocks, 2.4)
+	if f.rockX != 0 {
+		for i := 40; i < n; i += 90 + r.IntN(120) {
+			t.AddProp(i, KindRocks, f.rockX)
+		}
 	}
 	for _, seg := range boxes {
 		for _, x := range [...]float32{-0.65, 0, 0.65} {
@@ -201,5 +206,26 @@ func buildNeonCity() *Track {
 	t.AddPad(1310, 1346, 0.19, 0.85, true)
 	closeRoad(t, 1500, 1520, 0.05, 1.05)
 	scatter(t, rand.New(rand.NewPCG(31, 37)), []int{120, 380, 700, 1000, 1300}, floraCity)
+	// Street lights down both sides, staggered, at the road's edge.
+	for i := 0; i < len(t.Segments)-23; i += 46 {
+		t.AddProp(i, KindLamp, -1.9)
+		t.AddProp(i+23, KindLamp, 1.9)
+	}
+	// Concrete blocks stand on the road itself with cones tapering back
+	// to the edge behind them: both slow a kart that hits one, and the
+	// cones are knocked aside.
+	rng := rand.New(rand.NewPCG(41, 43))
+	for i := 60; i < len(t.Segments)-40; i += 120 + rng.IntN(160) {
+		side := float32(1)
+		if rng.IntN(2) == 0 {
+			side = -1
+		}
+		for j := 0; j < 3; j++ {
+			t.AddObstacle(i+j*3, KindRocks, side*0.92, 0.75, false)
+		}
+		for j := 0; j < 4; j++ {
+			t.AddObstacle(i+11+j*4, KindCone, side*(1.0+float32(j)*0.14), 0.9, true)
+		}
+	}
 	return t
 }

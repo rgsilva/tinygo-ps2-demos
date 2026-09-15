@@ -27,10 +27,17 @@ done
 $mk --cell 128x128 --crop 0,0,1180,0 "$src/construction.png" "$tmp/cone.png"
 $mk --cell 128x128 --crop 600,0,0,0 "$src/construction.png" "$tmp/barrier.png"
 $mk --pack "$out/scenery.16.png" "$tmp/pine.png" "$tmp/tree.png" "$tmp/rocks.png" "$tmp/board.png" "$tmp/cone.png" "$tmp/barrier.png"
-for s in streetlamp trafficlight roadblock billboard; do
+# The city at night: the day's trees again, darkened, its own street
+# furniture, and the lamp last (kindLamp).
+for s in streetlamp roadblock billboard; do
 	$mk --cell 128x128 "$src/city-$s.png" "$tmp/$s.png"
 done
-$mk --pack "$out/scenery_city.16.png" "$tmp/streetlamp.png" "$tmp/trafficlight.png" "$tmp/roadblock.png" "$tmp/billboard.png" "$tmp/cone.png" "$tmp/barrier.png"
+for s in pine tree; do
+	$mk --cell 128x128 --tint 0.20,0.24,0.40 "$src/roadside-$s.png" "$tmp/night-$s.png"
+done
+$mk --cell 128x128 --crop 0,0,1180,0 --tint 0.5,0.5,0.62 "$src/construction.png" "$tmp/night-cone.png"
+$mk --cell 128x128 --crop 600,0,0,0 --tint 0.5,0.5,0.62 "$src/construction.png" "$tmp/night-barrier.png"
+$mk --pack "$out/scenery_city.16.png" "$tmp/night-pine.png" "$tmp/night-tree.png" "$tmp/roadblock.png" "$tmp/billboard.png" "$tmp/night-cone.png" "$tmp/night-barrier.png" "$tmp/streetlamp.png"
 $mk --cell 128x128 "$src/cactus.png" "$tmp/cactus.png"
 $mk --cell 128x128 "$src/boulder.png" "$tmp/boulder.png"
 $mk --pack "$out/scenery_desert.16.png" "$tmp/cactus.png" "$tmp/cactus.png" "$tmp/boulder.png" "$tmp/board.png" "$tmp/cone.png" "$tmp/barrier.png"

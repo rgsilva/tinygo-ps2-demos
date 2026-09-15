@@ -22,6 +22,8 @@ Usage:
                      (a lamp lit in different colors on one housing)
     --squash F       scale the height by F on top (0.5 for a sprite drawn
                      1:1 on a 224-line frame)
+    --tint R,G,B     multiply the colors by these (0..1 each): a daytime
+                     sprite made into its night self
   mksheet.py --pack out.png in1.png in2.png ...   put sheets side by side
   mksheet.py --stack out.png in1.png in2.png ...  put sheets one under the other
 """
@@ -156,8 +158,12 @@ def composite(w, h, px, cw, frames):
     return px
 
 
-def sheet(src, dst, frames, cw, ch, align, opaque, cropbox, comp=False, squash=1.0):
+def sheet(src, dst, frames, cw, ch, align, opaque, cropbox, comp=False, squash=1.0, tint=None):
     w, h, px = read(src)
+    if tint:
+        for i in range(w * h):
+            for c in range(3):
+                px[i * 4 + c] = int(px[i * 4 + c] * tint[c])
     if cropbox:
         l, t, r, b = cropbox
         w, h, px = crop(w, h, px, l, t, w - r, h - b)
@@ -209,7 +215,7 @@ def pack(dst, srcs, vertical=False):
 
 def main():
     args = sys.argv[1:]
-    frames, cell, align, opaque, cropbox, comp, squash = 1, (128, 128), "bottom", False, None, False, 1.0
+    frames, cell, align, opaque, cropbox, comp, squash, tint = 1, (128, 128), "bottom", False, None, False, 1.0, None
     if args and args[0] in ("--pack", "--stack"):
         pack(args[1], args[2:], args[0] == "--stack")
         return
@@ -230,11 +236,13 @@ def main():
             comp = True
         elif a == "--squash":
             squash = float(args.pop(0))
+        elif a == "--tint":
+            tint = tuple(float(v) for v in args.pop(0).split(","))
         else:
             files.append(a)
     if len(files) != 2:
         raise SystemExit(__doc__)
-    sheet(files[0], files[1], frames, cell[0], cell[1], align, opaque, cropbox, comp, squash)
+    sheet(files[0], files[1], frames, cell[0], cell[1], align, opaque, cropbox, comp, squash, tint)
 
 
 if __name__ == "__main__":

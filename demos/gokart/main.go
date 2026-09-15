@@ -117,7 +117,8 @@ func main() {
 	themeForest.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
 	themeDesert.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
 	themeCity.backdrop = gskit.NewTexture(backdropW, backdropH, ct16, gskit.GS_FILTER_LINEAR)
-	themeCity.scenery = gskit.NewTexture(6*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
+	// One cell more than the others: the street lamp.
+	themeCity.scenery = gskit.NewTexture(7*sceneryCell, sceneryCell, ct16, gskit.GS_FILTER_LINEAR)
 	r.lamps = load(lampFrames*lampW, lampH, ct16, texLamps)
 	r.banners = load(bannerCols*bannerW, bannerRows*bannerH, ct16, texBanners)
 	r.items = load(itemCells*itemCell, itemCell, gskit.GS_PSM_CT32, texItems)

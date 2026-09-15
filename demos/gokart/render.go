@@ -29,9 +29,13 @@ type theme struct {
 	fog      [3]uint8
 	ground   [2][3]uint8
 	road     [2][3]uint8
+	rumble   [2][3]uint8 // the kerbs, the lane markings and the rails: at
+	lane     [3]uint8    // night they are only as bright as the karts'
+	rail     [2][3]uint8 // lights make them
+	beam     bool        // the karts light the road ahead of them
 }
 
-// Palette (r, g, b) shared by the themes.
+// Palette (r, g, b) of a course in daylight.
 var (
 	colRumble     = [2][3]uint8{{0xe8, 0xe8, 0xe8}, {0xd0, 0x20, 0x20}}
 	colLane       = [3]uint8{0xe0, 0xe0, 0xe0}
@@ -44,18 +48,24 @@ var (
 		fog:    [3]uint8{0xa8, 0xd8, 0xf8},
 		ground: [2][3]uint8{{0x4c, 0xa8, 0x2a}, {0x40, 0x94, 0x22}},
 		road:   [2][3]uint8{{0x6c, 0x6c, 0x74}, {0x64, 0x64, 0x6c}},
+		rumble: colRumble, lane: colLane, rail: colRail,
 	}
 	themeDesert = theme{
 		fog:    [3]uint8{0xf8, 0xc8, 0x90},
 		ground: [2][3]uint8{{0xe0, 0xa8, 0x60}, {0xd0, 0x98, 0x54}},
 		road:   [2][3]uint8{{0x78, 0x6c, 0x68}, {0x70, 0x64, 0x60}},
+		rumble: colRumble, lane: colLane, rail: colRail,
 	}
-	// Night in the city: the ground is the river bank the skyline stands
-	// on, the road asphalt under street lights.
+	// Night in the city: the road is nearly black, its markings carry the
+	// little light there is, and the karts light their own way.
 	themeCity = theme{
-		fog:    [3]uint8{0x0a, 0x1a, 0x3c},
-		ground: [2][3]uint8{{0x12, 0x20, 0x44}, {0x0e, 0x1c, 0x3c}},
-		road:   [2][3]uint8{{0x3a, 0x3c, 0x4c}, {0x34, 0x36, 0x46}},
+		fog:    [3]uint8{0x06, 0x0e, 0x22},
+		ground: [2][3]uint8{{0x0a, 0x14, 0x2c}, {0x08, 0x11, 0x26}},
+		road:   [2][3]uint8{{0x17, 0x19, 0x22}, {0x14, 0x16, 0x1e}},
+		rumble: [2][3]uint8{{0x8a, 0x8a, 0x92}, {0x74, 0x16, 0x16}},
+		lane:   [3]uint8{0x96, 0x96, 0x9c},
+		rail:   [2][3]uint8{{0x4c, 0x4c, 0x58}, {0x38, 0x38, 0x42}},
+		beam:   true,
 	}
 )
 
@@ -351,10 +361,10 @@ func (r *renderer) setTheme(t *theme) {
 	for n := 0; n < drawDistance; n++ {
 		for i := 0; i < 2; i++ {
 			r.colors[n][i][0] = r.fogged(t.ground[i], n)
-			r.colors[n][i][1] = r.fogged(colRumble[i], n)
+			r.colors[n][i][1] = r.fogged(t.rumble[i], n)
 			r.colors[n][i][2] = r.fogged(t.road[i], n)
-			r.colors[n][i][3] = r.fogged(colLane, n)
-			r.colors[n][i][4] = r.fogged(colRail[i], n)
+			r.colors[n][i][3] = r.fogged(t.lane, n)
+			r.colors[n][i][4] = r.fogged(t.rail[i], n)
 		}
 	}
 }
@@ -480,6 +490,9 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		r.dirt(t, idx, sv, n)
 	}
 	r.drawPads(t, camZ, camX, frame)
+	if r.theme.beam {
+		r.drawBeam(t, k, camZ, camX)
+	}
 	for n := drawDistance - 1; n >= 1; n-- {
 		idx := (base + n) % len(segs)
 		sv := &r.segs[n]
@@ -496,8 +509,15 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			if p.Scale > 0 {
 				sw *= p.Scale
 			}
-			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, false, sx, sv.ay, sw, sw*d.h/d.w*r.sy, r.fade[n])
+			// A lamp on the right of the road is the same one mirrored,
+			// so that its head always leans over the road.
+			flip := p.Kind == kindLamp && p.X > 0
+			sh := sw * d.h / d.w * r.sy
+			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, flip, sx, sv.ay, sw, sh, r.fade[n])
 			r.clipLast(sv.clip)
+			if p.Kind == kindLamp {
+				r.addGlow(sv.z1, sx, sv.ay, sw, sh, flip, idx, frame, r.fade[n], sv.clip)
+			}
 		}
 	}
 
@@ -1590,4 +1610,80 @@ func (r *renderer) padArm(t *gokart.Track, camZ, camX, pos, x, xc, tip, thick fl
 		}
 		gskit.PrimQuad(r.gs, sx1, sy1, sx2, sy2, sx3, sy3, sx4, sy4, 1, c)
 	}
+}
+
+// The headlights: a cone of light the kart throws down the road at
+// night, swinging with the steering. It is drawn as a strip of the road
+// in slices, brightest just ahead of the kart and fading out.
+const (
+	beamNear  = 150  // world units ahead of the kart the light begins
+	beamFar   = 5200 // and ends
+	beamSlice = 8    // pieces it is drawn in
+	beamWide  = 0.05 // half-widths across at the kart, where the lamps are
+	beamSpan  = 0.92 // and how much wider it grows by beamFar
+	beamSwing = 0.55 // half-widths the far end swings at full steer
+	beamAlpha = 0x4c // the light at its brightest, in the middle
+)
+
+// drawBeam lights the road in front of kart k. Each slice is drawn in
+// two halves, dark at the outer edge and bright in the middle, so the
+// light has no hard side.
+func (r *renderer) drawBeam(t *gokart.Track, k *gokart.Kart, camZ, camX float32) {
+	type edge struct {
+		lx, ly, cx, cy, rx, ry float32
+		n                      int
+		a                      uint8
+		ok                     bool
+	}
+	at := func(i int) (e edge) {
+		p := float32(i) / beamSlice
+		d := k.Pos + beamNear + (beamFar-beamNear)*p
+		x := k.X + k.Steer*beamSwing*p
+		hw := beamWide + beamSpan*p
+		var ok1, ok2, ok3 bool
+		e.lx, e.ly, e.n, ok1 = r.roadAt(d, x-hw, camZ, camX, t)
+		e.cx, e.cy, _, ok2 = r.roadAt(d, x, camZ, camX, t)
+		e.rx, e.ry, _, ok3 = r.roadAt(d, x+hw, camZ, camX, t)
+		// The light falls away down the road, not just at its edges.
+		e.a = uint8(beamAlpha * (1 - p) * (1 - p))
+		e.ok = ok1 && ok2 && ok3
+		return e
+	}
+	clear := gskit.GS_SETREG_RGBAQ(0xff, 0xe8, 0xaa, 0, 0)
+	prev := at(0)
+	for i := 1; i <= beamSlice; i++ {
+		e := at(i)
+		if prev.ok && e.ok && prev.ly <= r.segs[prev.n].clip+1 && e.ly <= r.segs[e.n].clip+1 {
+			a := gskit.GS_SETREG_RGBAQ(0xff, 0xe8, 0xaa, prev.a, 0)
+			b := gskit.GS_SETREG_RGBAQ(0xff, 0xe8, 0xaa, e.a, 0)
+			gskit.PrimQuadGouraud(r.gs, prev.lx, prev.ly, prev.cx, prev.cy, e.lx, e.ly, e.cx, e.cy, 1, clear, a, clear, b)
+			gskit.PrimQuadGouraud(r.gs, prev.cx, prev.cy, prev.rx, prev.ry, e.cx, e.cy, e.rx, e.ry, 1, a, clear, b, clear)
+		}
+		prev = e
+	}
+}
+
+// The lamp's own light: a warm disc over its head, breathing slowly and
+// out of step with the next lamp's.
+const (
+	glowSize  = 0.20  // of the lamp sprite's width
+	glowUp    = 0.804 // up the sprite, where the head is (measured in the sheet)
+	glowSide  = 0.023 // and across, the head leaning over the road
+	glowAlpha = 0.5   // of the sprite's own fade
+)
+
+// addGlow queues the halo of a lamp drawn at (sx, ay) of size sw by sh.
+func (r *renderer) addGlow(z, sx, ay, sw, sh float32, flip bool, seg, frame int, fade, clip float32) {
+	side := float32(glowSide)
+	if flip {
+		side = -side
+	}
+	// Each lamp breathes on its own phase, a slow pulse with a shorter
+	// one over it, so the line of them never blinks together.
+	wave := 0.82 + 0.12*sinTable[(frame*2+seg*37)&255] + 0.06*sinTable[(frame*5+seg*91)&255]
+	g := sw * glowSize * wave
+	r.addSprite(z-1, r.puffTex, 0, 0, puffSize, puffSize, false,
+		sx+sw*side, ay-sh*glowUp+g*r.sy, 2*g, 2*g*r.sy, fade*glowAlpha*wave)
+	r.tintLast([3]uint8{0xff, 0xd8, 0x80})
+	r.clipLast(clip)
 }
