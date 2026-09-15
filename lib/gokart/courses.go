@@ -118,7 +118,7 @@ func closeWorks(t *Track, from, to int, x0, x1 float32, step int) {
 	if outer < inner {
 		dir = -1
 	}
-	for row, at := range [2]int{from - 9, from - 4} {
+	for row, at := range [2]int{from - 20, from - 6} {
 		for j := 0; j < 2; j++ {
 			k := 0.2 + float32(j)*0.4 + float32(row)*0.2
 			t.AddObstacle(at, KindRocks, inner+dir*k, 0.75, false)
