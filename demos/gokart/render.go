@@ -32,7 +32,8 @@ type theme struct {
 	rumble   [2][3]uint8 // the kerbs, the lane markings and the rails: at
 	lane     [3]uint8    // night they are only as bright as the karts'
 	rail     [2][3]uint8 // lights make them
-	beam     bool        // the karts light the road ahead of them
+	sprites  *spriteTable
+	beam     bool // the karts light the road ahead of them
 }
 
 // Palette (r, g, b) of a course in daylight.
@@ -48,24 +49,25 @@ var (
 		fog:    [3]uint8{0xa8, 0xd8, 0xf8},
 		ground: [2][3]uint8{{0x4c, 0xa8, 0x2a}, {0x40, 0x94, 0x22}},
 		road:   [2][3]uint8{{0x6c, 0x6c, 0x74}, {0x64, 0x64, 0x6c}},
-		rumble: colRumble, lane: colLane, rail: colRail,
+		rumble: colRumble, lane: colLane, rail: colRail, sprites: &spriteDefsDay,
 	}
 	themeDesert = theme{
 		fog:    [3]uint8{0xf8, 0xc8, 0x90},
 		ground: [2][3]uint8{{0xe0, 0xa8, 0x60}, {0xd0, 0x98, 0x54}},
 		road:   [2][3]uint8{{0x78, 0x6c, 0x68}, {0x70, 0x64, 0x60}},
-		rumble: colRumble, lane: colLane, rail: colRail,
+		rumble: colRumble, lane: colLane, rail: colRail, sprites: &spriteDefsDay,
 	}
 	// Night in the city: the road is nearly black, its markings carry the
 	// little light there is, and the karts light their own way.
 	themeCity = theme{
-		fog:    [3]uint8{0x06, 0x0e, 0x22},
-		ground: [2][3]uint8{{0x0a, 0x14, 0x2c}, {0x08, 0x11, 0x26}},
-		road:   [2][3]uint8{{0x17, 0x19, 0x22}, {0x14, 0x16, 0x1e}},
-		rumble: [2][3]uint8{{0x8a, 0x8a, 0x92}, {0x74, 0x16, 0x16}},
-		lane:   [3]uint8{0x96, 0x96, 0x9c},
-		rail:   [2][3]uint8{{0x4c, 0x4c, 0x58}, {0x38, 0x38, 0x42}},
-		beam:   true,
+		fog:     [3]uint8{0x06, 0x0e, 0x22},
+		ground:  [2][3]uint8{{0x0a, 0x14, 0x2c}, {0x08, 0x11, 0x26}},
+		road:    [2][3]uint8{{0x17, 0x19, 0x22}, {0x14, 0x16, 0x1e}},
+		rumble:  [2][3]uint8{{0x8a, 0x8a, 0x92}, {0x74, 0x16, 0x16}},
+		lane:    [3]uint8{0x96, 0x96, 0x9c},
+		rail:    [2][3]uint8{{0x4c, 0x4c, 0x58}, {0x38, 0x38, 0x42}},
+		beam:    true,
+		sprites: &spriteDefsCity,
 	}
 )
 
@@ -503,7 +505,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			if p.Down > race.Tick {
 				continue
 			}
-			d := &spriteDefs[p.Kind]
+			d := &r.theme.sprites[p.Kind]
 			sx := sv.ax + sv.aw*p.X
 			sw := sv.aw * d.worldW
 			if p.Scale > 0 {
@@ -716,7 +718,7 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		if !ok {
 			continue
 		}
-		d := &spriteDefs[kindCone]
+		d := &r.theme.sprites[kindCone]
 		w := hw * d.worldW
 		r.addSprite(t.Wrap(c.Pos-camZ), r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)

@@ -92,14 +92,40 @@ func scatter(t *Track, r *rand.Rand, boxes []int, f flora) {
 	}
 }
 
-// closeRoad puts a construction zone on the road with a barrier and
-// cones around it.
+// closeRoad puts a construction zone on the road with a barrier at its
+// mouth and cones down both edges.
 func closeRoad(t *Track, from, to int, x0, x1 float32) {
 	t.AddZone(from, to, x0, x1)
 	t.AddObstacle(from-1, KindBarrier, (x0+x1)/2, 0.5, false)
 	for i := from - 1; i < to; i += 3 {
 		t.AddCone(i, x0)
 		t.AddCone(i, x1)
+	}
+}
+
+// closeWorks closes the lane from x0 to x1 the way a road crew does:
+// blocks staggered across its mouth, each row reaching further out than
+// the one before, then cones down the edge that faces the open road. A
+// knocked cone is sent in every snapshot after, so they stand step
+// segments apart rather than the barrier's three.
+func closeWorks(t *Track, from, to int, x0, x1 float32, step int) {
+	t.AddZone(from, to, x0, x1)
+	inner, outer := x0, x1
+	if x1 < 0 {
+		inner, outer = x1, x0
+	}
+	dir := float32(1)
+	if outer < inner {
+		dir = -1
+	}
+	for row, at := range [2]int{from - 9, from - 4} {
+		for j := 0; j < 2; j++ {
+			k := 0.2 + float32(j)*0.4 + float32(row)*0.2
+			t.AddObstacle(at, KindRocks, inner+dir*k, 0.75, false)
+		}
+	}
+	for i := from; i < to; i += step {
+		t.AddCone(i, inner)
 	}
 }
 
@@ -204,28 +230,16 @@ func buildNeonCity() *Track {
 	t.AddPad(1900, 1940, 0.1, 0.76, false)
 	t.AddPad(640, 676, -0.85, -0.19, true)
 	t.AddPad(1310, 1346, 0.19, 0.85, true)
-	closeRoad(t, 1500, 1520, 0.05, 1.05)
+	// Lanes closed for works, marked by a concrete block and cones, the
+	// way the desert's are by a barrier.
+	closeWorks(t, 480, 504, 0.25, 1.05, 5)
+	closeWorks(t, 1150, 1174, -1.05, -0.25, 5)
+	closeWorks(t, 1720, 1744, 0.25, 1.05, 5)
 	scatter(t, rand.New(rand.NewPCG(31, 37)), []int{120, 380, 700, 1000, 1300}, floraCity)
 	// Street lights down both sides, staggered, at the road's edge.
 	for i := 0; i < len(t.Segments)-23; i += 46 {
 		t.AddProp(i, KindLamp, -1.9)
 		t.AddProp(i+23, KindLamp, 1.9)
-	}
-	// Concrete blocks stand on the road itself with cones tapering back
-	// to the edge behind them: both slow a kart that hits one, and the
-	// cones are knocked aside.
-	rng := rand.New(rand.NewPCG(41, 43))
-	for i := 60; i < len(t.Segments)-40; i += 120 + rng.IntN(160) {
-		side := float32(1)
-		if rng.IntN(2) == 0 {
-			side = -1
-		}
-		for j := 0; j < 3; j++ {
-			t.AddObstacle(i+j*3, KindRocks, side*0.92, 0.75, false)
-		}
-		for j := 0; j < 4; j++ {
-			t.AddObstacle(i+11+j*4, KindCone, side*(1.0+float32(j)*0.14), 0.9, true)
-		}
 	}
 	return t
 }

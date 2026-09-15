@@ -32,6 +32,8 @@ $mk --pack "$out/scenery.16.png" "$tmp/pine.png" "$tmp/tree.png" "$tmp/rocks.png
 for s in streetlamp roadblock billboard; do
 	$mk --cell 128x128 "$src/city-$s.png" "$tmp/$s.png"
 done
+# The block is wide and driven right past: it gets two cells.
+$mk --cell 256x128 "$src/city-roadblock.png" "$tmp/roadblock.png"
 for s in pine tree; do
 	$mk --cell 128x128 --tint 0.20,0.24,0.40 "$src/roadside-$s.png" "$tmp/night-$s.png"
 done
