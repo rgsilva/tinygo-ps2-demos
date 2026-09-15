@@ -14,11 +14,16 @@ type banner struct {
 	color [3]uint8
 }
 
+// bannerHoldLap is how long a lap banner stays in the middle: short,
+// because at 200cc a corner comes and goes while it is up.
+const bannerHoldLap = 32
+
 const (
-	bannerSlide  = 12  // frames sliding in, and out
-	bannerScale  = 6   // pixels per font pixel, for texts without art
-	bannerZoom   = 1.2 // screen pixels per texel of the art
-	bannerSlices = 16  // vertical slices of the art, for the shine
+	bannerSlide  = 10   // frames sliding in, and out
+	bannerScale  = 5.4  // pixels per font pixel, for texts without art
+	bannerZoom   = 1.08 // screen pixels per texel of the art
+	bannerY      = 0.37 // of the screen's height, the banner's middle
+	bannerSlices = 16   // vertical slices of the art, for the shine
 )
 
 // Texts with word art, by cell of the banners sheet.
@@ -97,7 +102,7 @@ func (b *banner) draw(r *renderer, frame int) {
 	}
 	th := float32(r.font.CharHeight()) * sy
 	x := cx - tw/2
-	y := r.h*0.44 - th/2
+	y := r.h*bannerY - th/2
 	shadow := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0)
 	gskit.FontPrintXY(r.gs, r.font, x+4, y+4*r.sy, 5, sx, sy, shadow, b.text)
 
@@ -137,7 +142,7 @@ func (b *banner) drawArt(r *renderer, age, cell int) {
 		return
 	}
 	x := cx - tw/2
-	y := r.h*0.44 - th/2
+	y := r.h*bannerY - th/2
 	shine := float32(-1)
 	if age >= bannerSlide && (b.hold < 0 || age < bannerSlide+b.hold) {
 		t := age - bannerSlide

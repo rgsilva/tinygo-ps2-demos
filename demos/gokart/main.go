@@ -451,9 +451,9 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 			pl.finished = g.raceFrame
 			pl.msg.show("FINISH", -1, colBannerWhite, g.frame)
 		case k.Lap != pl.lastLap && k.Lap == g.race.Laps:
-			pl.msg.show("FINAL LAP", 62, colBannerRed, g.frame)
+			pl.msg.show("FINAL LAP", bannerHoldLap, colBannerRed, g.frame)
 		case k.Lap != pl.lastLap && k.Lap > 1:
-			pl.msg.show(fmt.Sprintf("LAP %d", k.Lap), 62, colBannerGold, g.frame)
+			pl.msg.show(fmt.Sprintf("LAP %d", k.Lap), bannerHoldLap, colBannerGold, g.frame)
 		}
 		pl.lastLap = k.Lap
 	}
