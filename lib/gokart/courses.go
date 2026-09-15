@@ -118,12 +118,11 @@ func closeWorks(t *Track, from, to int, x0, x1 float32, step int) {
 	if outer < inner {
 		dir = -1
 	}
-	for row, at := range [2]int{from - 20, from - 6} {
-		for j := 0; j < 2; j++ {
-			k := 0.2 + float32(j)*0.4 + float32(row)*0.2
-			t.AddObstacle(at, KindRocks, inner+dir*k, 0.75, false)
-		}
-	}
+	// One block out on the far side of the lane, then another well along
+	// it and over by the cones: a kart passes one on its inside and the
+	// next on its outside.
+	t.AddObstacle(from-20, KindRocks, inner+dir*0.66, 0.75, false)
+	t.AddObstacle(from-6, KindRocks, inner+dir*0.2, 0.75, false)
 	for i := from; i < to; i += step {
 		t.AddCone(i, inner)
 	}
