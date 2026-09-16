@@ -50,6 +50,7 @@ type netClient struct {
 	beaconFd int
 	server   netip.AddrPort
 	players  int
+	names    [proto.MaxLocal]string // this console's players', empty for the server's default
 	slots    [proto.MaxLocal]int
 	lobby    proto.LobbyState
 	req      proto.Lobby
@@ -135,7 +136,7 @@ func (n *netClient) connect(frame int) {
 	n.lastRecv = frame
 	n.enter(netHello, frame, "JOINING "+n.server.Addr().String())
 	debug.Serialf("net server %s\n", n.server)
-	n.send((&proto.Hello{Players: n.players}).Encode())
+	n.send((&proto.Hello{Players: n.players, Names: n.names}).Encode())
 }
 
 // close leaves the server and drops the sockets.
@@ -202,7 +203,7 @@ func (n *netClient) poll(frame int) byte {
 		}
 	case netHello:
 		if (frame-n.since)%helloEvery == 0 {
-			n.send((&proto.Hello{Players: n.players}).Encode())
+			n.send((&proto.Hello{Players: n.players, Names: n.names}).Encode())
 		}
 	case netLobby:
 		if (frame-n.since)%lobbyEvery == 0 {

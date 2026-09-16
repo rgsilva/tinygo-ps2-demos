@@ -442,6 +442,16 @@ GLYPHS['\x02'] = """
 ..####..
 ........"""
 
+# A robot head at code 3, drawn in front of a bot's name.
+GLYPHS['\x03'] = """
+..##..
+######
+#.##.#
+#.##.#
+######
+#....#
+######"""
+
 CELL, CELLS, TEX = 8, 16, 128
 
 

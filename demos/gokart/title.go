@@ -36,8 +36,13 @@ const (
 	setupBots
 	setupClass
 	setupPlayers
+	setupName1
+	setupName2
 	setupLines
 )
+
+// setupValueX is where a setup line's value starts, past the labels.
+const setupValueX = 185
 
 const (
 	fadeFrames   = 20  // frames of the black fade between screens
@@ -54,6 +59,16 @@ const (
 )
 
 var menuNames = [...]string{"CAMPAIGN", "SINGLE RACE", "VERSUS", "LOCAL NETWORK", "ONLINE"}
+
+// nameLabel titles a name line when there are two of them.
+var nameLabel = [...]string{"NAME 1", "NAME 2"}
+
+// The lines of the two kinds of setup screen, the second name line
+// last: a slice of these allocates nothing on the way to the screen.
+var (
+	campaignSetup = [...]int{setupBots, setupClass, setupPlayers, setupName1, setupName2}
+	raceSetup     = [...]int{setupCourse, setupBots, setupClass, setupName1, setupName2}
+)
 
 // racePoints are the points for each finishing place.
 var racePoints = [...]int{10, 8, 6, 5, 4, 3, 2, 1}
@@ -78,12 +93,17 @@ type setup struct {
 	players int // for the campaign
 }
 
-// lines are the choices a setup screen offers.
+// lines are the choices a setup screen offers: the second name only
+// with a second player.
 func (s *setup) lines() []int {
-	if s.kind == menuCampaign {
-		return []int{setupBots, setupClass, setupPlayers}
+	n := len(raceSetup)
+	if s.players < 2 {
+		n--
 	}
-	return []int{setupCourse, setupBots, setupClass}
+	if s.kind == menuCampaign {
+		return campaignSetup[:n]
+	}
+	return raceSetup[:n]
 }
 
 // A scoreRow is one kart's line of the results.
@@ -99,9 +119,10 @@ type scoreRow struct {
 // score is the results screen: the rows of the race, then of the
 // campaign on its last one.
 type score struct {
-	rows  []scoreRow
-	final bool // the campaign's standings are on
-	title string
+	rows   []scoreRow
+	final  bool // the campaign's standings are on
+	title  string
+	winner string // the line under the trophy, built with the standings
 }
 
 // loadTitle puts a title screen's textures in VRAM in place of the race
@@ -180,10 +201,19 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 			g.fade(modeSplash)
 		}
 	case modeSetup:
+		s := &g.setup
+		if g.editor.on {
+			g.stepEditor(p, ok)
+			return
+		}
+		// The second pad edits its own name from wherever the cursor is.
+		if s.players > 1 && g.ok2 && g.in2.Cross && !g.held2.Cross {
+			g.editor.open(1, 1, g.names[1])
+			return
+		}
 		if !ok {
 			return
 		}
-		s := &g.setup
 		lines := s.lines()
 		if p.Down && !g.held.Down {
 			s.cursor = (s.cursor + 1) % len(lines)
@@ -212,7 +242,10 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 				}
 			}
 		}
-		if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
+		if p.Cross && !g.held.Cross && lines[s.cursor] >= setupName1 {
+			who := lines[s.cursor] - setupName1
+			g.editor.open(who, 0, g.names[who])
+		} else if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
 			g.players = s.players
 			if g.players > 1 && !g.pad2Ready() {
 				g.players = 1
@@ -335,14 +368,18 @@ func (g *game) standings() {
 		rows[i].pts = ""
 		debug.Serialf("campaign final: %s %s %d\n", rows[i].place, rows[i].name, g.totals[rows[i].kart])
 	}
+	s.winner = ""
+	if len(rows) > 0 {
+		s.winner = rows[0].name + " WINS"
+	}
 }
 
-// kartName is a kart's name on the results: the player, or the bot.
+// kartName is a kart's name on the results, from the race's table.
 func (g *game) kartName(i int) string {
-	if i >= bots {
-		return playerText[clamp(i-bots, len(playerText)-1)]
+	if i < 0 || i >= len(g.kartNames) {
+		return ""
 	}
-	return botText[clamp(i, len(botText)-1)]
+	return g.kartNames[i]
 }
 
 // stepScore keeps the race going under the results and moves on when a
@@ -414,9 +451,8 @@ func (g *game) drawScore() {
 		ty := y + 6*r.sy
 		white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
 		gskit.PrimSpriteTexture3D(r.gs, r.trophy, x, ty, 6, 0.5, 0.5, x+w, ty+th, 6, trophyCell-0.5, trophyCell-0.5, white)
-		if len(s.rows) > 0 {
-			text := s.rows[0].name + " WINS"
-			hudGold(r, x+w/2-r.font.TextWidth(text, 2)/2, ty+th+8*r.sy, 2, text)
+		if s.winner != "" {
+			hudGold(r, x+w/2-r.font.TextWidth(s.winner, 2)/2, ty+th+8*r.sy, 2, s.winner)
 		}
 	}
 	if g.frame%60 < 40 {
@@ -480,6 +516,14 @@ func (g *game) drawTitle() {
 		hudGold(r, 44, 110*r.sy, 2, menuNames[s.kind])
 		y := 150 * r.sy
 		for i, line := range s.lines() {
+			if i == s.cursor {
+				hudText(r, 20, y, 2, ">")
+			}
+			if line >= setupName1 {
+				g.drawNameLine(line-setupName1, y, i == s.cursor)
+				y += 26 * r.sy
+				continue
+			}
 			text := ""
 			switch line {
 			case setupCourse:
@@ -492,7 +536,6 @@ func (g *game) drawTitle() {
 				text = "PLAYERS  < " + countText[s.players] + " >"
 			}
 			if i == s.cursor {
-				hudText(r, 20, y, 2, ">")
 				hudGold(r, 44, y, 2, text)
 			} else {
 				hudText(r, 44, y, 2, text)
@@ -509,9 +552,38 @@ func (g *game) drawTitle() {
 			}
 			hudText(r, 44, y, 2, text)
 		}
-		hudText(r, 44, r.h-44*r.sy, 2, "X START    TRIANGLE BACK")
+		switch {
+		case g.editor.on:
+			drawNameHints(r, 44, r.h-44*r.sy)
+		case s.lines()[s.cursor] >= setupName1:
+			hudText(r, 44, r.h-44*r.sy, 2, "X NAME    START GO    TRIANGLE BACK")
+		default:
+			hudText(r, 44, r.h-44*r.sy, 2, "X START    TRIANGLE BACK")
+		}
 	}
 	drawFade(g)
+}
+
+// drawNameLine draws a player's name line: the label, then the name or
+// the editor's slots in its place.
+func (g *game) drawNameLine(who int, y float32, cursor bool) {
+	r := g.r
+	label := "NAME"
+	if g.setup.players > 1 {
+		label = nameLabel[who]
+	}
+	if cursor {
+		hudGold(r, 44, y, 2, label)
+	} else {
+		hudText(r, 44, y, 2, label)
+	}
+	if e := &g.editor; e.on && e.who == who {
+		e.draw(r, setupValueX, y, g.frame)
+	} else if cursor {
+		hudGold(r, setupValueX, y, 2, g.playerName(who))
+	} else {
+		hudText(r, setupValueX, y, 2, g.playerName(who))
+	}
 }
 
 // drawScene draws the menu's background: the scene drifting slowly

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"math/rand/v2"
 	"net"
@@ -56,6 +57,7 @@ type slot struct {
 	local int
 	color int
 	ready bool
+	name  string // empty for the default
 }
 
 type server struct {
@@ -73,7 +75,8 @@ type server struct {
 	race     *gokart.Race
 	tick     int
 	bots     []gokart.Bot
-	botKarts int // karts 0..botKarts-1 are bots
+	botKarts int      // karts 0..botKarts-1 are bots
+	names    []string // one per kart of the race
 	rng      *rand.Rand
 	humanEnd int // tick every human finished at; -1 while racing
 	ending   int // ticks the End has been repeated
@@ -151,7 +154,7 @@ func (s *server) handle(p packet) {
 			return
 		}
 		if c == nil {
-			c = s.join(p.from, h.Players)
+			c = s.join(p.from, h.Players, h.Names)
 			if c == nil {
 				return
 			}
@@ -170,6 +173,9 @@ func (s *server) handle(p packet) {
 			sl.ready = l.Ready
 			if l.Colors[i] >= 0 && l.Colors[i] < numColors {
 				sl.color = l.Colors[i]
+			}
+			if n := gokart.CleanName(l.Names[i]); n != "" {
+				sl.name = n
 			}
 		}
 		if s.race == nil {
@@ -203,9 +209,9 @@ func (s *server) handle(p packet) {
 	}
 }
 
-// join adds a console with players local players, or returns nil when
-// the lobby is full.
-func (s *server) join(from *net.UDPAddr, players int) *client {
+// join adds a console with players local players under names, or
+// returns nil when the lobby is full.
+func (s *server) join(from *net.UDPAddr, players int, names [proto.MaxLocal]string) *client {
 	if players < 1 {
 		players = 1
 	}
@@ -221,7 +227,7 @@ func (s *server) join(from *net.UDPAddr, players int) *client {
 	}
 	for i := 0; i < players; i++ {
 		c.slots[i] = len(s.slots)
-		s.slots = append(s.slots, &slot{c: c, local: i, color: s.freeColor()})
+		s.slots = append(s.slots, &slot{c: c, local: i, color: s.freeColor(), name: gokart.CleanName(names[i])})
 	}
 	s.clients[c.key] = c
 	log.Printf("%s joined with %d player(s)", c.key, players)
@@ -242,6 +248,14 @@ func (s *server) freeColor() int {
 		}
 	}
 	return 0
+}
+
+// slotName is the name slot i races under: its own, or the default.
+func (s *server) slotName(i int) string {
+	if i < len(s.slots) && s.slots[i].name != "" {
+		return s.slots[i].name
+	}
+	return fmt.Sprintf("PLAYER %d", i+1)
 }
 
 func (s *server) slot(c *client, local int) *slot {
@@ -351,8 +365,8 @@ func (s *server) lobbyStep() {
 func (s *server) lobbyState() *proto.LobbyState {
 	st := &proto.LobbyState{Course: s.course, Skill: s.skill, Class: s.class, Laps: gokart.Laps,
 		Countdown: s.countdown, Racing: s.race != nil}
-	for _, sl := range s.slots {
-		st.Slots = append(st.Slots, proto.Slot{Color: sl.color, Ready: sl.ready})
+	for i, sl := range s.slots {
+		st.Slots = append(st.Slots, proto.Slot{Color: sl.color, Ready: sl.ready, Name: s.slotName(i)})
 	}
 	return st
 }
@@ -401,6 +415,11 @@ func (s *server) start() {
 		next = (next + 1) % numColors
 		s.bots = append(s.bots, gokart.NewBot(s.rng, i, s.botKarts, s.skill))
 	}
+	s.names = make([]string, n)
+	copy(s.names, gokart.PickBotNames(seed, s.botKarts))
+	for i := range s.slots {
+		s.names[s.botKarts+i] = s.slotName(i)
+	}
 	for i := range s.race.Karts {
 		s.race.Karts[i].Color = colors[i]
 	}
@@ -420,11 +439,12 @@ func (s *server) start() {
 	s.startMsg = make(map[string][]byte)
 	for _, c := range s.clients {
 		if c.karts[0] >= 0 {
-			s.startMsg[c.key] = (&proto.Start{Course: s.course, Class: s.class, Laps: gokart.Laps, Seed: seed, Colors: colors, Karts: c.karts, Bots: s.botKarts}).Encode()
+			s.startMsg[c.key] = (&proto.Start{Course: s.course, Class: s.class, Laps: gokart.Laps, Seed: seed,
+				Colors: colors, Karts: c.karts, Bots: s.botKarts, Names: s.names}).Encode()
 		}
 	}
-	log.Printf("race %d on %s: %d karts, %d %s bots, %s, colors %v",
-		s.races, gokart.Courses[s.course].Name, n, s.botKarts, gokart.SkillNames[s.skill], gokart.ClassNames[s.class], colors)
+	log.Printf("race %d on %s: %d karts, %d %s bots, %s, colors %v, names %v",
+		s.races, gokart.Courses[s.course].Name, n, s.botKarts, gokart.SkillNames[s.skill], gokart.ClassNames[s.class], colors, s.names)
 }
 
 func (s *server) raceStep() {

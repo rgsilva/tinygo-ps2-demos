@@ -24,10 +24,20 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 	if g.frame-g.title.shown == fadeFrames {
 		debug.Serialf("screen %d ready\n", g.mode)
 	}
+	// The names go to the server with every request, so that an edit
+	// reaches it on the next one; connect takes them for the Hello.
+	for i := range g.names {
+		n.names[i], n.req.Names[i] = g.names[i], g.names[i]
+	}
 	switch n.poll(g.frame) {
 	case proto.KindStart:
 		g.online = true
+		g.editor.on = false
 		g.fade(modeRace)
+		return
+	}
+	if g.editor.on {
+		g.stepEditor(p, ok)
 		return
 	}
 	if !ok {
@@ -44,6 +54,14 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 		return
 	}
 	if n.state != netLobby {
+		return
+	}
+	if p.Square && !g.held.Square {
+		g.editor.open(0, 0, g.names[0])
+		return
+	}
+	if n.players > 1 && g.ok2 && g.in2.Square && !g.held2.Square {
+		g.editor.open(1, 1, g.names[1])
 		return
 	}
 	if (p.Cross && !g.held.Cross) || (p.Start && !g.held.Start) {
@@ -97,6 +115,8 @@ func (g *game) drawLobby() {
 	gskit.PrimSpriteTexture3D(r.gs, t.scene, -16, -8*r.sy, 1, 0.5, 0.5, r.w+16, r.h+8*r.sy, 1, titleW-0.5, titleH-0.5, white)
 	gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 2, gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x50, 0))
 	hudGold(r, 44, 20*r.sy, 2, "LOCAL NETWORK")
+	// The column the lines' values start in, past their labels.
+	const valueX = 168
 	y := 50 * r.sy
 	switch n.state {
 	case netLobby:
@@ -119,7 +139,30 @@ func (g *game) drawLobby() {
 			class = n.req.Class
 		}
 		hudText(r, 44, y, 2, "CLASS  < "+gokart.ClassNames[class%gokart.Classes]+" >")
-		y += 26 * r.sy
+		y += 20 * r.sy
+		// This console's names, edited in place.
+		for i := 0; i < n.players; i++ {
+			label := "NAME"
+			if n.players > 1 {
+				label = nameLabel[i]
+			}
+			hudText(r, 44, y, 2, label)
+			// Until this console names itself, the name is the
+			// server's default for its slot.
+			name := g.playerName(i)
+			if g.names[i] == "" {
+				if sl := n.slots[i]; sl >= 0 && sl < len(n.lobby.Slots) {
+					name = n.lobby.Slots[sl].Name
+				}
+			}
+			if e := &g.editor; e.on && e.who == i {
+				e.draw(r, valueX, y, g.frame)
+			} else {
+				hudText(r, valueX, y, 2, name)
+			}
+			y += 20 * r.sy
+		}
+		y += 6 * r.sy
 		// In columns: the name, then the color, then READY, so that
 		// nothing has to be formatted on every frame.
 		const colorX, readyX = 190, 300
@@ -132,7 +175,7 @@ func (g *game) drawLobby() {
 				hudText(r, colorX-20, y, 2, "<")
 				hudText(r, colorX+90, y, 2, ">")
 			}
-			hudText(r, 44, y, 2, playerText[clamp(i, len(playerText)-1)])
+			hudText(r, 44, y, 2, s.Name)
 			hudText(r, colorX, y, 2, color)
 			if ready {
 				hudGold(r, readyX, y, 2, "READY")
@@ -140,8 +183,7 @@ func (g *game) drawLobby() {
 			y += 20 * r.sy
 		}
 		for i := len(n.lobby.Slots); i < 5; i++ {
-			hudText(r, 44, y, 2, playerText[clamp(i, len(playerText)-1)])
-			hudText(r, colorX, y, 2, "BOT")
+			hudText(r, 44, y, 2, "\x03 BOT")
 			y += 20 * r.sy
 		}
 		y += 10 * r.sy
@@ -154,8 +196,12 @@ func (g *game) drawLobby() {
 		case n.req.Ready:
 			hudText(r, 44, y, 2, "WAITING FOR THE OTHERS")
 		}
-		hudText(r, 44, r.h-74*r.sy, 2, "X READY    < > COLOR")
-		hudText(r, 44, r.h-54*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS    SELECT CLASS")
+		if g.editor.on {
+			drawNameHints(r, 44, r.h-54*r.sy)
+		} else {
+			hudText(r, 44, r.h-74*r.sy, 2, "X READY   < > COLOR   SQUARE NAME")
+			hudText(r, 44, r.h-54*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS    SELECT CLASS")
+		}
 	case netFailed:
 		hudText(r, 44, y, 2, n.status)
 		hudText(r, 44, y+24*r.sy, 2, "PRESS ANY BUTTON")
@@ -163,7 +209,9 @@ func (g *game) drawLobby() {
 		dots := (g.frame / 20) % 4
 		hudText(r, 44, y, 2, n.status+"...."[:dots])
 	}
-	hudText(r, 44, r.h-30*r.sy, 1, "TRIANGLE  BACK")
+	if !g.editor.on {
+		hudText(r, 44, r.h-30*r.sy, 1, "TRIANGLE  BACK")
+	}
 	drawFade(g)
 }
 

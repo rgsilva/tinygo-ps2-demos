@@ -161,7 +161,7 @@ func (s *server) frame() *frame {
 		Class: gokart.ClassNames[s.class], Bots: gokart.SkillNames[s.skill], Tick: s.tick,
 		Slots: []frameSlot{}, Karts: []frameKart{}}
 	for i, sl := range s.slots {
-		f.Slots = append(f.Slots, frameSlot{Name: fmt.Sprintf("PLAYER %d", i+1), Color: sl.color, Ready: sl.ready})
+		f.Slots = append(f.Slots, frameSlot{Name: s.slotName(i), Color: sl.color, Ready: sl.ready})
 	}
 	if s.countdown > 0 {
 		f.State = "countdown"
@@ -174,10 +174,11 @@ func (s *server) frame() *frame {
 	r := s.race
 	for i := range r.Karts {
 		k := &r.Karts[i]
-		name, bot := fmt.Sprintf("BOT %d", i+1), true
-		if i >= s.botKarts {
-			name, bot = fmt.Sprintf("PLAYER %d", i-s.botKarts+1), false
+		name := ""
+		if i < len(s.names) {
+			name = s.names[i]
 		}
+		bot := i < s.botKarts
 		f.Karts = append(f.Karts, frameKart{Name: name, Color: k.Color, Progress: r.Track.Wrap(k.Pos) / r.Track.Length(),
 			Lane: k.X, Lap: k.Lap, Place: r.Position(i), Item: k.Item, Coins: k.Coins, Bot: bot, Finished: r.Finished(i)})
 	}

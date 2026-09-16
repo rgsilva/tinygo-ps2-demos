@@ -30,6 +30,17 @@ func (w *writer) flag(v bool) {
 	}
 }
 
+// name writes gokart.NameLen bytes of ASCII, padded with spaces.
+func (w *writer) name(s string) {
+	if len(s) > gokart.NameLen {
+		s = s[:gokart.NameLen]
+	}
+	w.b = append(w.b, s...)
+	for i := len(s); i < gokart.NameLen; i++ {
+		w.b = append(w.b, ' ')
+	}
+}
+
 // A reader takes the fields back; short reads set err and return zeros.
 type reader struct {
 	b   []byte
@@ -59,6 +70,15 @@ func (r *reader) done() error   { return r.err }
 func (r *reader) count() int    { return r.u8() }
 func (w *writer) count(n int)   { w.u8(n) }
 
+// name reads one back without its padding.
+func (r *reader) name() string {
+	b := r.take(gokart.NameLen)
+	for len(b) > 0 && b[len(b)-1] == ' ' {
+		b = b[:len(b)-1]
+	}
+	return string(b)
+}
+
 var errVersion = errors.New("proto: another version")
 
 // fit returns s with length n, keeping the array it has when that is
@@ -87,6 +107,9 @@ func (h *Hello) Encode() []byte {
 	w.u8(KindHello)
 	w.u8(Version)
 	w.u8(h.Players)
+	for _, n := range h.Names {
+		w.name(n)
+	}
 	return w.b
 }
 
@@ -97,6 +120,9 @@ func (h *Hello) Decode(b []byte) error {
 		return errVersion
 	}
 	h.Players = r.u8()
+	for i := range h.Names {
+		h.Names[i] = r.name()
+	}
 	return r.done()
 }
 
@@ -110,6 +136,9 @@ func (l *Lobby) Encode() []byte {
 	w.i8(l.Course)
 	w.i8(l.Skill)
 	w.i8(l.Class)
+	for _, n := range l.Names {
+		w.name(n)
+	}
 	return w.b
 }
 
@@ -123,6 +152,9 @@ func (l *Lobby) Decode(b []byte) error {
 	l.Course = r.i8()
 	l.Skill = r.i8()
 	l.Class = r.i8()
+	for i := range l.Names {
+		l.Names[i] = r.name()
+	}
 	return r.done()
 }
 
@@ -181,6 +213,7 @@ func (l *LobbyState) Encode() []byte {
 		w.u8(s.Color)
 		w.flag(s.Ready)
 		w.flag(s.Bot)
+		w.name(s.Name)
 	}
 	return w.b
 }
@@ -196,7 +229,7 @@ func (l *LobbyState) Decode(b []byte) error {
 	l.Racing = r.flag()
 	l.Slots = make([]Slot, r.count())
 	for i := range l.Slots {
-		l.Slots[i] = Slot{Color: r.u8(), Ready: r.flag(), Bot: r.flag()}
+		l.Slots[i] = Slot{Color: r.u8(), Ready: r.flag(), Bot: r.flag(), Name: r.name()}
 	}
 	return r.done()
 }
@@ -216,6 +249,10 @@ func (s *Start) Encode() []byte {
 		w.i8(k)
 	}
 	w.u8(s.Bots)
+	w.count(len(s.Names))
+	for _, n := range s.Names {
+		w.name(n)
+	}
 	return w.b
 }
 
@@ -234,6 +271,10 @@ func (s *Start) Decode(b []byte) error {
 		s.Karts[i] = r.i8()
 	}
 	s.Bots = r.u8()
+	s.Names = make([]string, r.count())
+	for i := range s.Names {
+		s.Names[i] = r.name()
+	}
 	return r.done()
 }
 

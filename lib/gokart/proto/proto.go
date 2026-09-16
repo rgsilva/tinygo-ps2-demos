@@ -48,20 +48,24 @@ const (
 
 var ErrShort = errors.New("proto: short message")
 
-// Hello asks to join with Players local players.
+// Hello asks to join with Players local players, under the Names they
+// have chosen (an empty one takes the server's default).
 type Hello struct {
 	Players int
+	Names   [MaxLocal]string
 }
 
 // Lobby is a console's lobby choices: whether its players are ready,
-// their colors, and a course and a bot skill it asks for (-1 for no
-// change).
+// their colors and names, and a course and a bot skill it asks for (-1
+// for no change). The names come with every Lobby, so that an edit
+// reaches the server.
 type Lobby struct {
 	Ready  bool
 	Colors [MaxLocal]int
 	Course int
 	Skill  int
 	Class  int // the engine class, -1 for no change
+	Names  [MaxLocal]string
 }
 
 // Inputs are a console's inputs for the frames up to Seq, oldest first,
@@ -82,6 +86,7 @@ type Slot struct {
 	Color int
 	Ready bool
 	Bot   bool
+	Name  string
 }
 
 // LobbyState is the lobby as the server sees it; Countdown is the
@@ -99,7 +104,8 @@ type LobbyState struct {
 
 // Start begins a race: what to build, which karts are this console's,
 // and how many of the karts are bots (the first ones; the rest are
-// players on some console).
+// players on some console). Names is one name per kart, as long as
+// Colors.
 type Start struct {
 	Course int
 	Class  int
@@ -108,6 +114,7 @@ type Start struct {
 	Colors []int
 	Karts  [MaxLocal]int
 	Bots   int
+	Names  []string
 }
 
 // A ConeMove is a cone that has been knocked out of the place the track

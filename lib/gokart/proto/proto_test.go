@@ -16,12 +16,13 @@ func TestInputBits(t *testing.T) {
 }
 
 func TestSmallMessagesRoundTrip(t *testing.T) {
-	h := Hello{Players: 2}
+	h := Hello{Players: 2, Names: [MaxLocal]string{"RICARDO", ""}}
 	var h2 Hello
 	if err := h2.Decode(h.Encode()); err != nil || h2 != h {
 		t.Fatalf("hello %v %v", h2, err)
 	}
-	l := Lobby{Ready: true, Colors: [MaxLocal]int{3, 4}, Course: -1, Skill: gokart.SkillHard}
+	l := Lobby{Ready: true, Colors: [MaxLocal]int{3, 4}, Course: -1, Skill: gokart.SkillHard,
+		Names: [MaxLocal]string{"BART", "LISA"}}
 	var l2 Lobby
 	if err := l2.Decode(l.Encode()); err != nil || l2 != l {
 		t.Fatalf("lobby %v %v", l2, err)
@@ -37,12 +38,13 @@ func TestSmallMessagesRoundTrip(t *testing.T) {
 		t.Fatalf("welcome %v %v", w2, err)
 	}
 	ls := LobbyState{Course: 1, Skill: gokart.SkillCrazy, Laps: 3, Countdown: 180,
-		Slots: []Slot{{Color: 2, Ready: true}, {Color: 5, Bot: true}}}
+		Slots: []Slot{{Color: 2, Ready: true, Name: "PLAYER 1"}, {Color: 5, Bot: true, Name: "KRUSTY"}}}
 	var ls2 LobbyState
 	if err := ls2.Decode(ls.Encode()); err != nil || !reflect.DeepEqual(ls2, ls) {
 		t.Fatalf("lobby state %v %v", ls2, err)
 	}
-	s := Start{Course: 1, Laps: 3, Seed: 1 << 40, Colors: []int{0, 1, 2, 3, 4}, Karts: [MaxLocal]int{0, -1}}
+	s := Start{Course: 1, Laps: 3, Seed: 1 << 40, Colors: []int{0, 1, 2, 3, 4}, Karts: [MaxLocal]int{0, -1},
+		Names: []string{"HOMER", "MARGE", "BART", "LISA", "PLAYER 1"}}
 	var s2 Start
 	if err := s2.Decode(s.Encode()); err != nil || !reflect.DeepEqual(s2, s) {
 		t.Fatalf("start %v %v", s2, err)
@@ -50,6 +52,39 @@ func TestSmallMessagesRoundTrip(t *testing.T) {
 	var bad Hello
 	if err := bad.Decode([]byte{KindHello}); err == nil {
 		t.Fatal("a short hello decoded")
+	}
+	// A name too long for the wire is cut, and the padding is trimmed.
+	long := Hello{Players: 1, Names: [MaxLocal]string{"MILHOUSE VAN HOUTEN", "A"}}
+	var long2 Hello
+	if err := long2.Decode(long.Encode()); err != nil {
+		t.Fatal(err)
+	}
+	if long2.Names != [MaxLocal]string{"MILHOUSE", "A"} {
+		t.Fatalf("names %q", long2.Names)
+	}
+}
+
+// The biggest lobby and the biggest grid fit a datagram with room over.
+func TestLobbyAndStartFitADatagram(t *testing.T) {
+	ls := LobbyState{Course: 2, Skill: gokart.SkillCrazy, Laps: 3, Countdown: 180}
+	st := Start{Course: 2, Laps: 3, Seed: ^uint64(0)}
+	for i := 0; i < MaxKarts; i++ {
+		ls.Slots = append(ls.Slots, Slot{Color: i % 5, Ready: true, Name: "SCRATCHY"})
+		st.Colors = append(st.Colors, i%5)
+		st.Names = append(st.Names, "SCRATCHY")
+	}
+	n, m := len(ls.Encode()), len(st.Encode())
+	t.Logf("lobby state %d bytes, start %d bytes", n, m)
+	if n > MaxSize/2 || m > MaxSize/2 {
+		t.Fatalf("lobby state of %d bytes, start of %d, of %d", n, m, MaxSize)
+	}
+	var ls2 LobbyState
+	if err := ls2.Decode(ls.Encode()); err != nil || !reflect.DeepEqual(ls2, ls) {
+		t.Fatalf("lobby state %+v %v", ls2, err)
+	}
+	var st2 Start
+	if err := st2.Decode(st.Encode()); err != nil || !reflect.DeepEqual(st2, st) {
+		t.Fatalf("start %+v %v", st2, err)
 	}
 }
 

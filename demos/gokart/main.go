@@ -239,8 +239,11 @@ type game struct {
 	score     score
 	players   int // drivers on this console: 1, or 2 on a split screen
 	p         [2]player
-	heroColor int  // the first player's
-	split     bool // the screen is in its two-view mode
+	names     [2]string // this console's players' names; empty for the default
+	kartNames []string  // every kart's name for the race, built by setNames
+	editor    editor    // the name entry, open on one screen at a time
+	heroColor int       // the first player's
+	split     bool      // the screen is in its two-view mode
 	inputs    []gokart.Input
 	bots      [bots]gokart.Bot
 	rng       *rand.Rand
@@ -278,6 +281,14 @@ func (g *game) botKarts() int {
 	return bots
 }
 
+// playerName is player i's chosen name, or the default it races under.
+func (g *game) playerName(i int) string {
+	if g.names[i] != "" {
+		return g.names[i]
+	}
+	return playerText[clamp(i, len(playerText)-1)]
+}
+
 // pad2Ready reports whether a second pad is plugged in and answering.
 func (g *game) pad2Ready() bool { return g.pad2 != nil && g.pad2.Stable() }
 
@@ -297,8 +308,10 @@ func (g *game) setScreen(split bool) {
 }
 
 func (g *game) restart() {
+	seed := uint64(0)
 	if g.online {
 		st := &g.net.start
+		seed = st.Seed
 		g.course = st.Course
 		g.track = gokart.Courses[g.course].Build()
 		g.r.setTheme(themes[g.course])
@@ -312,9 +325,10 @@ func (g *game) restart() {
 		g.pred = g.race.Karts[g.p[0].hero]
 		g.netTick, g.minLead, g.slack = 0, 1<<30, 0
 	} else {
+		seed = uint64(g.course)*7 + uint64(g.races)
 		g.track = gokart.Courses[g.course].Build()
 		g.r.setTheme(themes[g.course])
-		g.race = gokart.NewRace(g.track, bots+g.players, laps, uint64(g.course)*7+uint64(g.races))
+		g.race = gokart.NewRace(g.track, bots+g.players, laps, seed)
 		// The players behind the bots, which take the colors the players
 		// do not.
 		for i := 0; i < g.players; i++ {
@@ -331,6 +345,7 @@ func (g *game) restart() {
 			c = (c + 1) % numColors
 		}
 	}
+	g.setNames(seed)
 	g.r.setMap(g.track)
 	if g.players > 1 {
 		g.p[1].r.shareTheme(g.r)
@@ -361,6 +376,31 @@ func (g *game) restart() {
 	debug.Serialf("course %s bots %s class %s\n", gokart.Courses[g.course].Name, gokart.SkillNames[g.skill], gokart.ClassNames[g.race.Class])
 	if g.players > 1 {
 		debug.Serialf("players %d\n", g.players)
+	}
+}
+
+// setNames builds the karts' names for the race, once: the bots' from
+// the race's seed, the players' their own, or the list the server sent.
+// A bot's carries the robot glyph, so that a name is drawn as it stands.
+func (g *game) setNames(seed uint64) {
+	n := len(g.race.Karts)
+	g.kartNames = make([]string, n)
+	if g.online {
+		st := &g.net.start
+		for i := 0; i < n && i < len(st.Names); i++ {
+			if i < st.Bots {
+				g.kartNames[i] = "\x03 " + st.Names[i]
+			} else {
+				g.kartNames[i] = st.Names[i]
+			}
+		}
+		return
+	}
+	for i, name := range gokart.PickBotNames(seed, bots) {
+		g.kartNames[i] = "\x03 " + name
+	}
+	for i := 0; i < g.players; i++ {
+		g.kartNames[g.p[i].hero] = g.playerName(i)
 	}
 }
 
@@ -796,10 +836,9 @@ var ordinals = [...]string{"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH
 // allocates, and on the console the collector runs in the middle of a
 // frame once enough has piled up.
 var (
-	countText  [16]string // the coin counter
-	usesText   [8]string  // "X2", "X3"
-	playerText [8]string  // the lobby's and the results' rows
-	botText    [8]string
+	countText  [16]string   // the coin counter
+	usesText   [8]string    // "X2", "X3"
+	playerText [8]string    // the default names and the lobby's rows
 	lapText    [8][8]string // "LAP n/m"
 )
 
@@ -812,9 +851,6 @@ func init() {
 	}
 	for i := range playerText {
 		playerText[i] = fmt.Sprintf("PLAYER %d", i+1)
-	}
-	for i := range botText {
-		botText[i] = fmt.Sprintf("BOT %d", i+1)
 	}
 	for i := range lapText {
 		for j := range lapText[i] {

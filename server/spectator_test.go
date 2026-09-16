@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"ps2go/lib/gokart"
 	"ps2go/lib/gokart/proto"
 )
 
@@ -92,7 +93,16 @@ func TestSpectatorFrameOfARace(t *testing.T) {
 			t.Errorf("%s at %.2f of the way around", k.Name, k.Progress)
 		}
 	}
-	if len(places) != 5 || !strings.HasPrefix(f.Karts[4].Name, "PLAYER") || f.Karts[0].Name != "BOT 1" {
+	bot := false
+	for _, n := range gokart.BotNames {
+		if n == f.Karts[0].Name {
+			bot = true
+		}
+	}
+	if len(places) != 5 || !strings.HasPrefix(f.Karts[4].Name, "PLAYER") || f.Karts[4].Bot {
 		t.Errorf("karts %+v", f.Karts)
+	}
+	if !bot || !f.Karts[0].Bot {
+		t.Errorf("kart 0 is %q, bot %v", f.Karts[0].Name, f.Karts[0].Bot)
 	}
 }

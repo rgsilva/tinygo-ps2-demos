@@ -167,3 +167,62 @@ func TestLateJoinerWaits(t *testing.T) {
 		t.Fatal("the race changed for the late joiner")
 	}
 }
+
+// A name travels from a console's Hello to the lobby and on to the
+// grid, an edit in a Lobby goes with it, and a console without a name
+// is PLAYER n.
+func TestNamesReachTheLobbyAndTheRace(t *testing.T) {
+	_, addr := startServer(t)
+	a := dial(t, addr)
+	a.send((&proto.Hello{Players: 1, Names: [proto.MaxLocal]string{"ricardo!"}}).Encode())
+	a.recv(proto.KindWelcome)
+	b := dial(t, addr)
+	b.send((&proto.Hello{Players: 1}).Encode())
+	b.recv(proto.KindWelcome)
+	var st proto.LobbyState
+	deadline := time.Now().Add(2 * time.Second)
+	for len(st.Slots) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("lobby %+v", st)
+		}
+		st.Decode(a.recv(proto.KindLobbyState))
+	}
+	if st.Slots[0].Name != "RICARDO" || st.Slots[1].Name != "PLAYER 2" {
+		t.Fatalf("lobby names %+v", st.Slots)
+	}
+	// An edit reaches the server with the next Lobby.
+	a.send((&proto.Lobby{Ready: true, Course: -1, Skill: -1, Class: -1,
+		Names: [proto.MaxLocal]string{"lisa simpson"}}).Encode())
+	deadline = time.Now().Add(2 * time.Second)
+	for st.Slots[0].Name != "LISA SIM" {
+		if time.Now().After(deadline) {
+			t.Fatalf("the edit never arrived: %+v", st.Slots)
+		}
+		st.Decode(a.recv(proto.KindLobbyState))
+	}
+	b.send((&proto.Lobby{Ready: true, Course: -1, Skill: -1, Class: -1}).Encode())
+	var start proto.Start
+	if err := start.Decode(a.recv(proto.KindStart)); err != nil {
+		t.Fatal(err)
+	}
+	if len(start.Names) != len(start.Colors) || start.Bots != 3 {
+		t.Fatalf("start %+v", start)
+	}
+	if start.Names[3] != "LISA SIM" || start.Names[4] != "PLAYER 2" {
+		t.Fatalf("the humans are %q", start.Names[3:])
+	}
+	known := map[string]bool{}
+	for _, n := range gokart.BotNames {
+		known[n] = true
+	}
+	seen := map[string]bool{}
+	for _, n := range start.Names[:start.Bots] {
+		if !known[n] {
+			t.Errorf("%q is not a bot name", n)
+		}
+		if seen[n] {
+			t.Errorf("%q twice", n)
+		}
+		seen[n] = true
+	}
+}
