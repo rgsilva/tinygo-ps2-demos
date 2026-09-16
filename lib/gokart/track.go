@@ -68,6 +68,16 @@ func (t *Track) AddCone(seg int, x float32) {
 	t.Cones = append(t.Cones, BoxSpot{Seg: seg, X: x})
 }
 
+// seg wraps a segment number into the loop, from either end.
+func (t *Track) seg(i int) int {
+	n := len(t.Segments)
+	i %= n
+	if i < 0 {
+		i += n
+	}
+	return i
+}
+
 // Height is the road height at distance pos.
 func (t *Track) Height(pos float32) float32 {
 	i := t.Index(pos)
@@ -206,14 +216,14 @@ func (t *Track) AddProp(i int, kind int, x float32) { t.AddPropScaled(i, kind, x
 
 // AddPropScaled puts a prop on segment i at scale times its kind's size.
 func (t *Track) AddPropScaled(i int, kind int, x, scale float32) {
-	s := &t.Segments[i%len(t.Segments)]
+	s := &t.Segments[t.seg(i)]
 	s.Props = append(s.Props, Prop{Kind: kind, X: x, Scale: scale})
 }
 
 // AddObstacle puts a prop on segment i that knocks a kart driving into it
 // down to keep times its speed; with knock it is knocked away for a while.
 func (t *Track) AddObstacle(i int, kind int, x, keep float32, knock bool) {
-	s := &t.Segments[i%len(t.Segments)]
+	s := &t.Segments[t.seg(i)]
 	s.Props = append(s.Props, Prop{Kind: kind, X: x, Scale: 1, Solid: keep, Knock: knock})
 }
 

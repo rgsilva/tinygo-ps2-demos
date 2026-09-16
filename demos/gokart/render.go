@@ -196,7 +196,7 @@ func (r *renderer) shieldLook(i int, left int, frame int) (scale, alpha float32,
 		p := float32(age) / shieldAnim
 		return 0.6 + 0.4*p, p, true
 	case on && left < gokart.ShieldBlink:
-		return 1, 0.55 + 0.45*float32(math.Sin(float64(frame)*0.5)), true
+		return 1, 0.55 + 0.45*sinF(float32(frame)*0.5), true
 	case on:
 		return 1, 1, true
 	case age < shieldAnim:
@@ -649,9 +649,9 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		if !ok {
 			continue
 		}
-		spin := float32(math.Abs(math.Cos(float64(frame+i*7) * 0.08)))
+		spin := absF(cosF(float32(frame+i*7) * 0.08))
 		w := hw * boxWorldW
-		bob := hw * 0.03 * float32(math.Sin(float64(frame+i*5)*0.1))
+		bob := hw * 0.03 * sinF(float32(frame+i*5)*0.1)
 		r.addSprite(t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ), r.road, 0, 0, roadCell, roadCell, false,
 			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
@@ -689,9 +689,9 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		if !ok {
 			continue
 		}
-		spin := float32(math.Abs(math.Cos(float64(frame+i*7) * 0.08)))
+		spin := absF(cosF(float32(frame+i*7) * 0.08))
 		w := hw * boxWorldW
-		bob := hw * 0.03 * float32(math.Sin(float64(frame+i*5)*0.1))
+		bob := hw * 0.03 * sinF(float32(frame+i*5)*0.1)
 		r.addSprite(t.Wrap(f.Pos-camZ), r.road, roadFakeBox*roadCell, 0, roadCell, roadCell, false,
 			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
@@ -705,9 +705,9 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		if !ok {
 			continue
 		}
-		spin := float32(math.Abs(math.Cos(float64(frame+i*9) * 0.1)))
+		spin := absF(cosF(float32(frame+i*9) * 0.1))
 		w := hw * 0.13
-		bob := hw * 0.02 * float32(math.Sin(float64(frame+i*5)*0.12))
+		bob := hw * 0.02 * sinF(float32(frame+i*5)*0.12)
 		r.addSprite(t.Wrap(c.Pos-camZ), r.items, cellCoin*itemCell, 0, itemCell, itemCell, false,
 			sx, sy-hw*0.04*r.sy-bob*r.sy, w*(0.25+0.75*spin), w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
@@ -737,7 +737,7 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			yNear = r.h
 		}
 		if okFar {
-			pulse := 0.5 + 0.5*float32(math.Sin(float64(frame)*0.25))
+			pulse := 0.5 + 0.5*sinF(float32(frame)*0.25)
 			r.addSprite(t.Wrap(b.Pos-camZ)+1, r.puffTex, 0, 0, puffSize, puffSize, false,
 				sx, yNear, hw*2.4, yNear-yFar, r.fade[n]*(0.55+0.45*pulse))
 			r.clipLast(r.segs[n].clip)
@@ -967,9 +967,20 @@ func sqrt32(v float32) float32 {
 // hypot32 is the length of (x, y).
 func hypot32(x, y float32) float32 { return sqrt32(x*x + y*y) }
 
-// cosF and sinF are float32 conveniences.
-func cosF(a float32) float32 { return float32(math.Cos(float64(a))) }
-func sinF(a float32) float32 { return float32(math.Sin(float64(a))) }
+// cosF and sinF are the sine table read at an angle in radians: the
+// animation phases here need no more than its 256 steps, and float64
+// trigonometry is software on the EE, at a hundred and more calls a
+// frame with the coins and boxes spinning.
+func sinF(a float32) float32 { return sinTable[int(a*(256/(2*math.Pi)))&255] }
+func cosF(a float32) float32 { return sinTable[(int(a*(256/(2*math.Pi)))+64)&255] }
+
+// absF is |v|.
+func absF(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
 
 // strip draws one road band of the segment: from x1+l1..x1+r1 at the near
 // edge to x2+l2..x2+r2 at the far edge.
@@ -1153,7 +1164,7 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 // drawShield draws the bubble around a kart center, pulsing, at alpha
 // (0..1 of its normal translucency).
 func (r *renderer) drawShield(cx, cy, size, alpha float32, frame int) {
-	size *= 1 + 0.04*float32(math.Sin(float64(frame)*0.2))
+	size *= 1 + 0.04*sinF(float32(frame)*0.2)
 	c := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, uint8(0x48*alpha), 0)
 	gskit.PrimSpriteTexture3D(r.gs, r.items, cx-size, cy-size*r.sy, 3, 4*itemCell, 0,
 		cx+size, cy+size*r.sy, 3, 5*itemCell, itemCell, c)
@@ -1548,23 +1559,16 @@ func (r *renderer) drawPads(t *gokart.Track, camZ, camX float32, frame int) {
 				join := w * padJoin
 				dark := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x60, 0)
 				lit := gskit.GS_SETREG_RGBAQ(scale8(color[0], bright), scale8(color[1], bright), scale8(color[2], bright), 0x74, 0)
-				// The dark arm first, a little longer at both ends and
-				// thicker, so the color that follows leaves an edge all
-				// the way around.
-				// The edge runs past the arm's outer end only: past the
-				// point it would stick out of the chevron and break it.
-				arm := func(from, to float32, edge, grow float32, c uint64) {
-					d := (to - from) * grow
-					r.padArm(t, camZ, camX, pos-edge-grow*tip, from-d, to, tip*(1+grow), padThick+2*edge, c)
-				}
-				// Far off, the edge is as wide as the chevron itself and
-				// turns it into a speck: the color alone carries there.
+				// The dark arms first, longer at the outer end and
+				// thicker, so the color that follows leaves an edge; far
+				// off the edge would be as wide as the chevron itself
+				// and turn it into a speck, so the color alone carries.
 				if t.Wrap(pos-camZ) < padEdgeTo {
-					arm(x0, xc+join, padEdge, padGrow, dark)
-					arm(x0+w, xc-join, padEdge, padGrow, dark)
+					r.padArmEdged(t, camZ, camX, pos, x0, xc+join, tip, padEdge, padGrow, dark)
+					r.padArmEdged(t, camZ, camX, pos, x0+w, xc-join, tip, padEdge, padGrow, dark)
 				}
-				arm(x0, xc+join, 0, 0, lit)
-				arm(x0+w, xc-join, 0, 0, lit)
+				r.padArmEdged(t, camZ, camX, pos, x0, xc+join, tip, 0, 0, lit)
+				r.padArmEdged(t, camZ, camX, pos, x0+w, xc-join, tip, 0, 0, lit)
 			}
 		}
 	}
@@ -1584,6 +1588,15 @@ func abs(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+// padArmEdged draws an arm from x to xc with its base at pos, thickened
+// by edge on both sides and lengthened by grow (a share of its length)
+// past its outer end only: past the point it would stick out of the
+// chevron and break it.
+func (r *renderer) padArmEdged(t *gokart.Track, camZ, camX, pos, x, xc, tip, edge, grow float32, c uint64) {
+	d := (xc - x) * grow
+	r.padArm(t, camZ, camX, pos-edge-grow*tip, x-d, xc, tip*(1+grow), padThick+2*edge, c)
 }
 
 // padArm draws one arm of a chevron: a band of the road from (pos, x)
@@ -1627,34 +1640,39 @@ const (
 	beamAlpha = 0x4c // the light at its brightest, in the middle
 )
 
+// A beamEdge is one slice's edge across the beam: its left, middle and
+// right on screen, the segment it is on, and how bright it is.
+type beamEdge struct {
+	lx, ly, cx, cy, rx, ry float32
+	n                      int
+	a                      uint8
+	ok                     bool
+}
+
+// beamAt projects edge i of beamSlice of the beam ahead of kart k.
+func (r *renderer) beamAt(t *gokart.Track, k *gokart.Kart, camZ, camX float32, i int) (e beamEdge) {
+	p := float32(i) / beamSlice
+	d := k.Pos + beamNear + (beamFar-beamNear)*p
+	x := k.X + k.Steer*beamSwing*p
+	hw := beamWide + beamSpan*p
+	var ok1, ok2, ok3 bool
+	e.lx, e.ly, e.n, ok1 = r.roadAt(d, x-hw, camZ, camX, t)
+	e.cx, e.cy, _, ok2 = r.roadAt(d, x, camZ, camX, t)
+	e.rx, e.ry, _, ok3 = r.roadAt(d, x+hw, camZ, camX, t)
+	// The light falls away down the road, not just at its edges.
+	e.a = uint8(beamAlpha * (1 - p) * (1 - p))
+	e.ok = ok1 && ok2 && ok3
+	return e
+}
+
 // drawBeam lights the road in front of kart k. Each slice is drawn in
 // two halves, dark at the outer edge and bright in the middle, so the
 // light has no hard side.
 func (r *renderer) drawBeam(t *gokart.Track, k *gokart.Kart, camZ, camX float32) {
-	type edge struct {
-		lx, ly, cx, cy, rx, ry float32
-		n                      int
-		a                      uint8
-		ok                     bool
-	}
-	at := func(i int) (e edge) {
-		p := float32(i) / beamSlice
-		d := k.Pos + beamNear + (beamFar-beamNear)*p
-		x := k.X + k.Steer*beamSwing*p
-		hw := beamWide + beamSpan*p
-		var ok1, ok2, ok3 bool
-		e.lx, e.ly, e.n, ok1 = r.roadAt(d, x-hw, camZ, camX, t)
-		e.cx, e.cy, _, ok2 = r.roadAt(d, x, camZ, camX, t)
-		e.rx, e.ry, _, ok3 = r.roadAt(d, x+hw, camZ, camX, t)
-		// The light falls away down the road, not just at its edges.
-		e.a = uint8(beamAlpha * (1 - p) * (1 - p))
-		e.ok = ok1 && ok2 && ok3
-		return e
-	}
 	clear := gskit.GS_SETREG_RGBAQ(0xff, 0xe8, 0xaa, 0, 0)
-	prev := at(0)
+	prev := r.beamAt(t, k, camZ, camX, 0)
 	for i := 1; i <= beamSlice; i++ {
-		e := at(i)
+		e := r.beamAt(t, k, camZ, camX, i)
 		if prev.ok && e.ok && prev.ly <= r.segs[prev.n].clip+1 && e.ly <= r.segs[e.n].clip+1 {
 			a := gskit.GS_SETREG_RGBAQ(0xff, 0xe8, 0xaa, prev.a, 0)
 			b := gskit.GS_SETREG_RGBAQ(0xff, 0xe8, 0xaa, e.a, 0)

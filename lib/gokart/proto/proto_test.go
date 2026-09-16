@@ -178,6 +178,9 @@ func TestSnapshotFitsADatagram(t *testing.T) {
 			r.Cones[i].Pos += 500
 			r.Cones[i].X += 0.3
 		}
+		if len(r.Cones) > 255 {
+			t.Fatalf("course %d: %d cones, a snapshot names them in a byte", course, len(r.Cones))
+		}
 		n := len(Capture(r, 0).Encode())
 		t.Logf("course %d: %d boxes %d coins %d cones, snapshot %d bytes", course, len(r.Boxes), len(r.RoadCoins), len(r.Cones), n)
 		if n > MaxSize {

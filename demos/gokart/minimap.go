@@ -90,9 +90,11 @@ func (r *renderer) mapPoint(t float32) (x, y, rx, ry float32) {
 	if i < 0 {
 		i = 0
 	}
+	// The fraction along the link before the index wraps: a kart right
+	// at the line rounds to the whole loop, and that is link 0 again.
+	p := f - float32(i)
 	i %= mapPoints
 	a, b := r.mapRing[i], r.mapRing[(i+1)%mapPoints]
-	p := f - float32(i)
 	x, y = a[0]+(b[0]-a[0])*p, a[1]+(b[1]-a[1])*p
 	dx, dy := b[0]-a[0], b[1]-a[1]
 	l := hypot32(dx, dy)
@@ -105,7 +107,9 @@ func (r *renderer) mapPoint(t float32) (x, y, rx, ry float32) {
 
 // drawMinimap draws the loop and the karts on it, the view's own kart
 // on top. shown says which karts are players; the leader is shown too.
-func (r *renderer) drawMinimap(race *gokart.Race, hero int, shown func(i int) bool) {
+// bots is how many of the karts, the first ones, are bots: the players'
+// are shown, and the leader whoever it is.
+func (r *renderer) drawMinimap(race *gokart.Race, hero int, bots int) {
 	s := r.mapScale()
 	cx := r.w - mapRight - mapW*s/2
 	cy := float32(mapTop + mapH*s/2)
@@ -125,7 +129,7 @@ func (r *renderer) drawMinimap(race *gokart.Race, hero int, shown func(i int) bo
 	x, y, nx, ny := r.mapPoint(0)
 	r.mapLine(cx+x+nx*6*s, cy+y+ny*6*s, cx+x-nx*6*s, cy+y-ny*6*s, 3*s, light)
 	for i := range race.Karts {
-		if i != hero && (shown(i) || race.Position(i) == 1) {
+		if i != hero && (i >= bots || race.Position(i) == 1) {
 			r.mapDot(race, i, cx, cy, 5*s, false)
 		}
 	}

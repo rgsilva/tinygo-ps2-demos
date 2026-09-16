@@ -269,13 +269,13 @@ type game struct {
 	lampsPos banner // the lamps slide like a banner
 }
 
-// isPlayer reports whether kart i is a person's: the karts after the
-// bots, on this console or, in a network race, on any.
-func (g *game) isPlayer(i int) bool {
+// botKarts is how many of the race's karts are bots, the first ones: on
+// this console's own race the constant, on the server's what it said.
+func (g *game) botKarts() int {
 	if g.online {
-		return i >= g.net.start.Bots
+		return g.net.start.Bots
 	}
-	return i >= bots
+	return bots
 }
 
 // pad2Ready reports whether a second pad is plugged in and answering.
@@ -744,7 +744,7 @@ func (g *game) drawView(pl *player, i int) {
 		perfText = g.perf.text
 	}
 	drawHUD(r, k, g.race.Laps, g.race.Position(pl.hero), g.frame, perfText)
-	r.drawMinimap(g.race, pl.hero, g.isPlayer)
+	r.drawMinimap(g.race, pl.hero, g.botKarts())
 	r.drawItemSlots(k, g.frame)
 	r.drawCoins(k.Coins, pl.coinAt, g.frame)
 	r.drawCoinFly(g.frame)
