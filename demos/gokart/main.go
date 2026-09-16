@@ -779,6 +779,7 @@ func (g *game) drawView(pl *player, i int) {
 	r := pl.r
 	k := &g.race.Karts[pl.hero]
 	r.drawFrame(g.race, pl.hero, g.frame)
+	r.drawNameTags(g.kartNames)
 	perfText := ""
 	if i == 0 {
 		perfText = g.perf.text

@@ -590,6 +590,60 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	r.drawGhost(frame)
 }
 
+// drawNameTags floats the other karts' names above them, at one of three
+// sizes and fading out as they shrink into the distance.
+func (r *renderer) drawNameTags(names []string) {
+	// The visible karts, sorted by drawn width so the near ones, drawn
+	// last, land on top.
+	var order [len(r.kartAt)]int
+	n := 0
+	for i := range r.kartAt {
+		if !r.kartAt[i].visible || i == r.heroIndex || i >= len(names) || names[i] == "" {
+			continue
+		}
+		j := n
+		for j > 0 && r.kartAt[order[j-1]].w > r.kartAt[i].w {
+			order[j] = order[j-1]
+			j--
+		}
+		order[j] = i
+		n++
+	}
+	ref := heroScreenW * r.zoom // the player's own kart at this view's scale
+	for j := 0; j < n; j++ {
+		at := &r.kartAt[order[j]]
+		// The font is sampled nearest, so only whole and half scales.
+		var scale, alpha float32
+		switch {
+		case at.w >= ref/3:
+			scale, alpha = 2, 0x50
+		case at.w >= ref/5:
+			scale, alpha = 1.5, 0x50
+		case at.w >= ref/10:
+			scale, alpha = 1, 0x50*(at.w-ref/10)/(ref/5-ref/10)
+		default:
+			continue
+		}
+		name := names[order[j]]
+		tw := r.font.TextWidth(name, scale)
+		x := at.x - tw/2
+		if x+tw < 0 || x > r.w {
+			continue
+		}
+		// Just over the kart, inside the top of a shield bubble if it has one.
+		th := float32(r.font.CharHeight()) * scale * r.sy
+		y := at.y - at.w*r.sy*1.08 - th
+		a := uint8(alpha)
+		// A dark plate under the letters, so they read over sky and
+		// asphalt alike; it fades with them.
+		pad := 2 * scale
+		plate := gskit.GS_SETREG_RGBAQ(0x08, 0x0a, 0x14, uint8(alpha*0.85), 0)
+		gskit.PrimSprite(r.gs, x-pad, y-pad*r.sy, x+tw+pad, y+th+pad*r.sy, 4, plate)
+		white := gskit.GS_SETREG_RGBAQ(0xFF, 0xFF, 0xFF, a, 0)
+		gskit.FontPrintXY(r.gs, r.font, x, y, 4, scale, scale*r.sy, white, name)
+	}
+}
+
 // roadAt is roadPoint for something painted on the road: it keeps the
 // point when it falls below the screen, which the scissor cuts, so that
 // a pad does not vanish as the kart drives onto it.
