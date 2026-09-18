@@ -118,6 +118,7 @@ type renderer struct {
 	skyX     float32  // backdrop scroll, texels
 
 	kartAt    [8]kartScreen // where each kart was drawn this frame
+	kartLight [8][3]float32 // the light on each kart, eased frame to frame
 	heroIndex int
 	sparks    []sparkFX
 	shields   [8]shieldFX
@@ -362,6 +363,9 @@ func (r *renderer) setTheme(t *theme) {
 		}
 	}
 	r.theme = t
+	for i := range r.kartLight {
+		r.kartLight[i] = [3]float32{}
+	}
 	r.backdrop = t.backdrop
 	r.scenery = t.scenery
 	debug.Serialf("vram %d KB free\n", (4096*1024-int(gskit.VRAMMark(r.gs)))/1024)
@@ -511,7 +515,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			}
 		}
 		r.setLights(race, base)
-		r.heroTint = r.kartTint(r.lightAt(t, k.Pos, k.X))
+		r.heroTint = r.kartLit(t, hero, k)
 	}
 	for n := drawDistance - 1; n >= 1; n-- {
 		idx := (base + n) % len(segs)
@@ -580,7 +584,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		if o.Star > 0 {
 			r.tintLast(starTint(frame))
 		} else if r.theme.beam && o.Bullet == 0 {
-			r.tintLast(r.kartTint(r.lightAt(t, o.Pos, o.X)))
+			r.tintLast(r.kartLit(t, i, o))
 		}
 		if i < len(r.kartAt) {
 			r.kartAt[i] = kartScreen{x: sx, y: sy, w: sw, visible: true}
@@ -1800,6 +1804,8 @@ const (
 	lampPower = 0.9                      // its light at the lamp's foot
 	lampBack  = 8                        // segments behind the camera lamps are still collected from
 	kartLit   = 0x90                     // the tint of a kart in full light
+	lightWide = 0.35                     // half-widths the light reaches across at the kart, wider than the drawn beam
+	lightEase = 0.2                      // the share of the way a kart's light moves toward this frame's value
 )
 
 // A light is a kart's headlights (cone, swinging with steer) or a lamp's
@@ -1853,7 +1859,7 @@ func (r *renderer) lightAt(t *gokart.Track, pos, x float32) (l [3]float32) {
 				continue
 			}
 			p := (d - beamNear) / (beamFar - beamNear)
-			u := absF(x-(lt.x+lt.steer*beamSwing*p)) / (beamWide + beamSpan*p)
+			u := absF(x-(lt.x+lt.steer*beamSwing*p)) / (lightWide + beamSpan*p)
 			if u >= 1 {
 				continue
 			}
@@ -1898,6 +1904,19 @@ func (r *renderer) kartTint(l [3]float32) (c [3]uint8) {
 		c[i] = clamp8(float32(d[i]) + (kartLit-float32(d[i]))*l[i])
 	}
 	return c
+}
+
+// kartLit is the tint for kart i: the light reaching it, eased toward
+// this frame's value, shaded by kartTint.
+func (r *renderer) kartLit(t *gokart.Track, i int, k *gokart.Kart) [3]uint8 {
+	l := r.lightAt(t, k.Pos, k.X)
+	if i < len(r.kartLight) {
+		for c := 0; c < 3; c++ {
+			r.kartLight[i][c] += (l[c] - r.kartLight[i][c]) * lightEase
+		}
+		l = r.kartLight[i]
+	}
+	return r.kartTint(l)
 }
 
 // propTint brightens a prop by the light on it, up to twice its own
