@@ -33,7 +33,8 @@ type theme struct {
 	lane     [3]uint8    // night they are only as bright as the karts'
 	rail     [2][3]uint8 // lights make them
 	sprites  *spriteTable
-	beam     bool // the karts light the road ahead of them
+	beam     bool     // the karts light the road ahead of them
+	dark     [3]uint8 // the tint of a kart no light reaches
 }
 
 // Palette (r, g, b) of a course in daylight.
@@ -67,6 +68,7 @@ var (
 		lane:    [3]uint8{0x96, 0x96, 0x9c},
 		rail:    [2][3]uint8{{0x4c, 0x4c, 0x58}, {0x38, 0x38, 0x42}},
 		beam:    true,
+		dark:    [3]uint8{0x30, 0x34, 0x48},
 		sprites: &spriteDefsCity,
 	}
 )
@@ -102,15 +104,18 @@ type renderer struct {
 	dirtTex   *gskit.GSTexture
 	font      *gskit.GSFont
 
-	mapRing [mapPoints][2]float32 // the course's shape on the minimap (setMap)
-	fog     [drawDistance]float32 // 1 near .. 0 far
-	fade    [drawDistance]float32 // sprite alpha: 1 until the far third, then 0
-	colors  [drawDistance][2][5]uint64
-	segX    [drawDistance + 1]float32 // curve offset of each drawn segment's near edge
-	segs    [drawDistance]segView     // the drawn segments this frame
-	camY    float32                   // camera height this frame
-	sprites []sprite
-	skyX    float32 // backdrop scroll, texels
+	mapRing  [mapPoints][2]float32 // the course's shape on the minimap (setMap)
+	fog      [drawDistance]float32 // 1 near .. 0 far
+	fade     [drawDistance]float32 // sprite alpha: 1 until the far third, then 0
+	colors   [drawDistance][2][5]uint64
+	segX     [drawDistance + 1]float32 // curve offset of each drawn segment's near edge
+	segs     [drawDistance]segView     // the drawn segments this frame
+	camY     float32                   // camera height this frame
+	sprites  []sprite
+	lights   [24]light // the frame's lights, at night (setLights)
+	nLights  int
+	heroTint [3]uint8 // the light on the player's kart
+	skyX     float32  // backdrop scroll, texels
 
 	kartAt    [8]kartScreen // where each kart was drawn this frame
 	heroIndex int
@@ -492,8 +497,21 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		r.dirt(t, idx, sv, n)
 	}
 	r.drawPads(t, camZ, camX, frame)
+	r.heroTint = [3]uint8{0x80, 0x80, 0x80}
 	if r.theme.beam {
 		r.drawBeam(t, k, camZ, camX)
+		for i := range race.Karts {
+			if i == hero {
+				continue
+			}
+			// Ahead, or just behind with its beam reaching past the camera.
+			o := &race.Karts[i]
+			if dz := t.Wrap(o.Pos - camZ); dz < drawDistance*gokart.SegmentLength || dz > t.Length()-beamFar {
+				r.drawBeam(t, o, camZ, camX)
+			}
+		}
+		r.setLights(race, base)
+		r.heroTint = r.kartTint(r.lightAt(t, k.Pos, k.X))
 	}
 	for n := drawDistance - 1; n >= 1; n-- {
 		idx := (base + n) % len(segs)
@@ -517,6 +535,10 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			sh := sw * d.h / d.w * r.sy
 			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, flip, sx, sv.ay, sw, sh, r.fade[n])
 			r.clipLast(sv.clip)
+			// The emitters and the gantry keep their own colors.
+			if r.theme.beam && p.Kind != kindLamp && p.Kind != kindBoard && p.Kind != kindFinish {
+				r.tintLast(propTint(r.lightAt(t, float32(idx)*gokart.SegmentLength+gokart.SegmentLength/2, p.X)))
+			}
 			if p.Kind == kindLamp {
 				r.addGlow(sv.z1, sx, sv.ay, sw, sh, flip, idx, frame, r.fade[n], sv.clip)
 			}
@@ -557,6 +579,8 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 		r.clipLast(r.segs[n].clip)
 		if o.Star > 0 {
 			r.tintLast(starTint(frame))
+		} else if r.theme.beam && o.Bullet == 0 {
+			r.tintLast(r.kartTint(r.lightAt(t, o.Pos, o.X)))
 		}
 		if i < len(r.kartAt) {
 			r.kartAt[i] = kartScreen{x: sx, y: sy, w: sw, visible: true}
@@ -776,6 +800,9 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		w := hw * d.worldW
 		r.addSprite(t.Wrap(c.Pos-camZ), r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
 		r.clipLast(r.segs[n].clip)
+		if r.theme.beam {
+			r.tintLast(propTint(r.lightAt(t, c.Pos, c.X)))
+		}
 	}
 	r.addTrails(race, camZ, camX, frame)
 	for i := range race.Bombs {
@@ -1188,6 +1215,9 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 		u1, u2 = u2, u1
 	}
 	tint := [3]uint8{0x80, 0x80, 0x80}
+	if k.Bullet == 0 {
+		tint = r.heroTint // the rocket carries no night shading
+	}
 	if k.Star > 0 {
 		tint = starTint(frame)
 	}
@@ -1760,4 +1790,121 @@ func (r *renderer) addGlow(z, sx, ay, sw, sh float32, flip bool, seg, frame int,
 		sx+sw*side, ay-sh*glowUp+g*r.sy, 2*g, 2*g*r.sy, fade*glowAlpha*wave)
 	r.tintLast([3]uint8{0xff, 0xd8, 0x80})
 	r.clipLast(clip)
+}
+
+// The lights that fall on the karts and the scenery at night: one cone
+// down the road per kart, one pool under each street lamp.
+const (
+	lampReach = 6 * gokart.SegmentLength // world units a lamp's pool reaches along the road
+	lampSide  = 2.2                      // and across it, in road half-widths
+	lampPower = 0.9                      // its light at the lamp's foot
+	lampBack  = 8                        // segments behind the camera lamps are still collected from
+	kartLit   = 0x90                     // the tint of a kart in full light
+)
+
+// A light is a kart's headlights (cone, swinging with steer) or a lamp's
+// pool, at a track position and a lateral offset.
+type light struct {
+	pos, x, steer float32
+	cone          bool
+	color         [3]float32
+}
+
+// setLights rebuilds the frame's light list: every kart's headlights,
+// then the street lamps from just behind the camera to the draw distance.
+func (r *renderer) setLights(race *gokart.Race, base int) {
+	segs := race.Track.Segments
+	r.nLights = 0
+	for i := range race.Karts {
+		if r.nLights == len(r.lights) {
+			return
+		}
+		o := &race.Karts[i]
+		r.lights[r.nLights] = light{pos: o.Pos, x: o.X, steer: o.Steer, cone: true,
+			color: [3]float32{0xff / 255.0, 0xe8 / 255.0, 0xaa / 255.0}}
+		r.nLights++
+	}
+	for n := -lampBack; n < drawDistance; n++ {
+		idx := (base + n + len(segs)) % len(segs)
+		for _, p := range segs[idx].Props {
+			if p.Kind != kindLamp {
+				continue
+			}
+			if r.nLights == len(r.lights) {
+				return
+			}
+			r.lights[r.nLights] = light{pos: float32(idx) * gokart.SegmentLength, x: p.X,
+				color: [3]float32{0xff / 255.0, 0xd8 / 255.0, 0x80 / 255.0}}
+			r.nLights++
+		}
+	}
+}
+
+// lightAt sums the light reaching (pos, x): a cone falls off down the
+// road and across itself, a pool falls off around its lamp. Each channel
+// stops at 1.
+func (r *renderer) lightAt(t *gokart.Track, pos, x float32) (l [3]float32) {
+	for i := 0; i < r.nLights; i++ {
+		lt := &r.lights[i]
+		d := t.Wrap(pos - lt.pos)
+		var f float32
+		if lt.cone {
+			if d < beamNear || d > beamFar {
+				continue
+			}
+			p := (d - beamNear) / (beamFar - beamNear)
+			u := absF(x-(lt.x+lt.steer*beamSwing*p)) / (beamWide + beamSpan*p)
+			if u >= 1 {
+				continue
+			}
+			f = (1 - p) * (1 - u*u)
+		} else {
+			if d > t.Length()/2 {
+				d -= t.Length()
+			}
+			d /= lampReach
+			side := (x - lt.x) / lampSide
+			f = lampPower * (1 - d*d - side*side)
+			if f <= 0 {
+				continue
+			}
+		}
+		for c := 0; c < 3; c++ {
+			l[c] += f * lt.color[c]
+			if l[c] > 1 {
+				l[c] = 1
+			}
+		}
+	}
+	return l
+}
+
+// clamp8 is a color channel from a value that may run past either end.
+func clamp8(v float32) uint8 {
+	if v <= 0 {
+		return 0
+	}
+	if v >= 255 {
+		return 255
+	}
+	return uint8(v)
+}
+
+// kartTint shades a kart by the light on it: the theme's dark in the
+// night, back to neutral in full light. The sheets are daylight art.
+func (r *renderer) kartTint(l [3]float32) (c [3]uint8) {
+	d := r.theme.dark
+	for i := 0; i < 3; i++ {
+		c[i] = clamp8(float32(d[i]) + (kartLit-float32(d[i]))*l[i])
+	}
+	return c
+}
+
+// propTint brightens a prop by the light on it, up to twice its own
+// color. The night sheet is painted dark.
+func propTint(l [3]float32) (c [3]uint8) {
+	for i := 0; i < 3; i++ {
+		c[i] = clamp8(0x80 + 0x7f*l[i])
+	}
+	return c
 }
