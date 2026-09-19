@@ -26,6 +26,15 @@ var (
 	//go:embed assets/kart_pink.16.raw
 	texKartPink []byte
 	//go:align 16
+	//go:embed assets/kart_blue.16.raw
+	texKartBlue []byte
+	//go:align 16
+	//go:embed assets/kart_purple.16.raw
+	texKartPurple []byte
+	//go:align 16
+	//go:embed assets/kart_white.16.raw
+	texKartWhite []byte
+	//go:align 16
 	//go:embed assets/hero_red.raw
 	texHeroRed []byte
 	//go:align 16
@@ -41,20 +50,14 @@ var (
 	//go:embed assets/hero_pink.raw
 	texHeroPink []byte
 	//go:align 16
-	//go:embed assets/hero_red.16.raw
-	texHeroRed16 []byte
+	//go:embed assets/hero_blue.raw
+	texHeroBlue []byte
 	//go:align 16
-	//go:embed assets/hero_green.16.raw
-	texHeroGreen16 []byte
+	//go:embed assets/hero_purple.raw
+	texHeroPurple []byte
 	//go:align 16
-	//go:embed assets/hero_yellow.16.raw
-	texHeroYellow16 []byte
-	//go:align 16
-	//go:embed assets/hero_orange.16.raw
-	texHeroOrange16 []byte
-	//go:align 16
-	//go:embed assets/hero_pink.16.raw
-	texHeroPink16 []byte
+	//go:embed assets/hero_white.raw
+	texHeroWhite []byte
 	//go:align 16
 	//go:embed assets/scenery.16.raw
 	texScenery []byte
@@ -123,13 +126,11 @@ const (
 	heroCell   = 160 // pixels per frame in the hero sheets (the player's kart)
 )
 
-// The kart sheets by color, opponent and hero size; the hero sheets
-// again in CT16 (hard alpha), for a versus race, where two of them share
-// the VRAM of the one.
+// The kart sheets by color (gokart.ColorNames), opponent and hero size;
+// a split view draws its player from the opponent sheets.
 var (
-	kartSheets   = [...][]byte{texKartRed, texKartGreen, texKartYellow, texKartOrange, texKartPink}
-	heroSheets   = [...][]byte{texHeroRed, texHeroGreen, texHeroYellow, texHeroOrange, texHeroPink}
-	heroSheets16 = [...][]byte{texHeroRed16, texHeroGreen16, texHeroYellow16, texHeroOrange16, texHeroPink16}
+	kartSheets = [gokart.Colors][]byte{texKartRed, texKartGreen, texKartYellow, texKartOrange, texKartPink, texKartBlue, texKartPurple, texKartWhite}
+	heroSheets = [gokart.Colors][]byte{texHeroRed, texHeroGreen, texHeroYellow, texHeroOrange, texHeroPink, texHeroBlue, texHeroPurple, texHeroWhite}
 )
 
 // Sheet sizes in pixels.

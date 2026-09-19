@@ -6,7 +6,7 @@ src=${1:?source directory}
 out=$(dirname "$0")/assets
 mk="python3 $(dirname "$0")/../../tools/mksheet.py"
 tmp=$(mktemp -d)
-for c in red green yellow orange pink; do
+for c in red green yellow orange pink blue purple white; do
 	$mk --frames 3 --cell 128x128 "$src/kart-$c.png" "$out/kart_$c.16.png"
 	$mk --frames 3 --cell 160x160 "$src/kart-$c.png" "$out/hero_$c.png"
 done

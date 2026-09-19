@@ -20,7 +20,6 @@ const (
 	silence      = 5 * time.Second // without a datagram, a console is gone
 	inputBacklog = 3               // queued inputs beyond which the oldest are dropped
 	endRepeats   = 60              // ticks the End is repeated
-	numColors    = 5               // kart sheets the consoles have
 )
 
 // A packet is a datagram with its sender.
@@ -171,7 +170,7 @@ func (s *server) handle(p packet) {
 				continue
 			}
 			sl.ready = l.Ready
-			if l.Colors[i] >= 0 && l.Colors[i] < numColors {
+			if l.Colors[i] >= 0 && l.Colors[i] < gokart.Colors {
 				sl.color = l.Colors[i]
 			}
 			if n := gokart.CleanName(l.Names[i]); n != "" {
@@ -236,7 +235,7 @@ func (s *server) join(from *net.UDPAddr, players int, names [proto.MaxLocal]stri
 
 // freeColor picks a color no human has, if any.
 func (s *server) freeColor() int {
-	for col := 0; col < numColors; col++ {
+	for col := 0; col < gokart.Colors; col++ {
 		taken := false
 		for _, sl := range s.slots {
 			if sl.color == col {
@@ -399,20 +398,20 @@ func (s *server) start() {
 	s.ending = 0
 	s.inputs = make([]gokart.Input, n)
 	s.bots = s.bots[:0]
-	colors := make([]int, n)
-	used := map[int]bool{}
+	// The humans' colors, distinct, then the grid: the bots first, the
+	// humans behind them.
+	humans := make([]int, len(s.slots))
 	for i, sl := range s.slots {
-		colors[s.botKarts+i] = sl.color
-		used[sl.color] = true
-	}
-	next := 0
-	for i := 0; i < s.botKarts; i++ {
-		for used[next] && next < numColors-1 {
-			next++
+		for j := 0; j < i; j++ {
+			if humans[j] == sl.color {
+				sl.color = s.freeColor()
+				break
+			}
 		}
-		colors[i] = next
-		used[next] = true
-		next = (next + 1) % numColors
+		humans[i] = sl.color
+	}
+	colors := gokart.AssignColors(humans, s.botKarts)
+	for i := 0; i < s.botKarts; i++ {
 		s.bots = append(s.bots, gokart.NewBot(s.rng, i, s.botKarts, s.skill))
 	}
 	s.names = make([]string, n)

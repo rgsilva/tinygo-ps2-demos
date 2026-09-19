@@ -9,8 +9,6 @@ import (
 	"ps2go/lib/ps2ip"
 )
 
-var colorNames = [...]string{"RED", "GREEN", "YELLOW", "ORANGE", "PINK"}
-
 // stepLobby runs the local network screen: the connection, then the
 // player's choices in the lobby.
 func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
@@ -70,10 +68,10 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 	}
 	if !n.req.Ready && n.req.Colors[0] >= 0 {
 		if p.Right && !g.held.Right {
-			n.req.Colors[0] = (n.req.Colors[0] + 1) % numColors
+			n.req.Colors[0] = (n.req.Colors[0] + 1) % gokart.Colors
 		}
 		if p.Left && !g.held.Left {
-			n.req.Colors[0] = (n.req.Colors[0] + numColors - 1) % numColors
+			n.req.Colors[0] = (n.req.Colors[0] + gokart.Colors - 1) % gokart.Colors
 		}
 		// From what was asked for if the server has not said so yet,
 		// so that two presses in a row count twice.
@@ -167,11 +165,11 @@ func (g *game) drawLobby() {
 		// nothing has to be formatted on every frame.
 		const colorX, readyX = 190, 300
 		for i, s := range n.lobby.Slots {
-			color, ready := colorNames[s.Color%numColors], s.Ready
+			color, ready := gokart.ColorNames[s.Color%gokart.Colors], s.Ready
 			mine := i == n.slots[0]
 			if mine && n.req.Colors[0] >= 0 {
 				hudText(r, 20, y, 2, ">")
-				color, ready = colorNames[n.req.Colors[0]], n.req.Ready
+				color, ready = gokart.ColorNames[n.req.Colors[0]], n.req.Ready
 				hudText(r, colorX-20, y, 2, "<")
 				hudText(r, colorX+90, y, 2, ">")
 			}

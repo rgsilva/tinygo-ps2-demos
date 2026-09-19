@@ -37,7 +37,6 @@ const (
 	inputHistory  = 3       // frames of inputs in every datagram
 	fallbackHost  = "host.ps2go"
 	pollsPerFrame = 4 // datagrams read in one frame at most
-	numColors     = len(kartSheets)
 )
 
 // netClient is the console's side of the protocol, polled every frame.

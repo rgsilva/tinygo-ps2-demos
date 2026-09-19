@@ -36,6 +36,8 @@ const (
 	setupBots
 	setupClass
 	setupPlayers
+	setupColor1
+	setupColor2
 	setupName1
 	setupName2
 	setupLines
@@ -63,11 +65,14 @@ var menuNames = [...]string{"CAMPAIGN", "SINGLE RACE", "VERSUS", "LOCAL NETWORK"
 // nameLabel titles a name line when there are two of them.
 var nameLabel = [...]string{"NAME 1", "NAME 2"}
 
-// The lines of the two kinds of setup screen, the second name line
-// last: a slice of these allocates nothing on the way to the screen.
+// The lines of the two kinds of setup screen, with and without the
+// second player's: a slice of these allocates nothing on the way to the
+// screen.
 var (
-	campaignSetup = [...]int{setupBots, setupClass, setupPlayers, setupName1, setupName2}
-	raceSetup     = [...]int{setupCourse, setupBots, setupClass, setupName1, setupName2}
+	campaignSetup  = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupName1}
+	campaignSetup2 = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupColor2, setupName1, setupName2}
+	raceSetup      = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupName1}
+	raceSetup2     = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupColor2, setupName1, setupName2}
 )
 
 // racePoints are the points for each finishing place.
@@ -93,17 +98,18 @@ type setup struct {
 	players int // for the campaign
 }
 
-// lines are the choices a setup screen offers: the second name only
-// with a second player.
+// lines are the choices a setup screen offers: the second player's color
+// and name only with a second player.
 func (s *setup) lines() []int {
-	n := len(raceSetup)
-	if s.players < 2 {
-		n--
+	switch {
+	case s.kind == menuCampaign && s.players > 1:
+		return campaignSetup2[:]
+	case s.kind == menuCampaign:
+		return campaignSetup[:]
+	case s.players > 1:
+		return raceSetup2[:]
 	}
-	if s.kind == menuCampaign {
-		return campaignSetup[:n]
-	}
-	return raceSetup[:n]
+	return raceSetup[:]
 }
 
 // A scoreRow is one kart's line of the results.
@@ -130,6 +136,7 @@ type score struct {
 func (r *renderer) loadTitle(t *title, mode int) {
 	gskit.VRAMRelease(r.gs, r.baseMark)
 	r.theme = nil // the next race uploads its set again
+	r.trophyIn = false
 	set := []*gskit.GSTexture{t.cover, t.logo}
 	if mode != modeSplash {
 		set = []*gskit.GSTexture{t.scene, t.logoSmall}
@@ -239,7 +246,10 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 			case setupPlayers:
 				if g.pad2Ready() {
 					s.players = 3 - s.players
+					g.splitColors()
 				}
+			case setupColor1, setupColor2:
+				g.stepColor(lines[s.cursor]-setupColor1, step)
 			}
 		}
 		if p.Cross && !g.held.Cross && lines[s.cursor] >= setupName1 {
@@ -261,6 +271,27 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 		if p.Triangle && !g.held.Triangle {
 			g.fade(modeMenu)
 		}
+	}
+}
+
+// stepColor moves a player's color choice along the roster, past the
+// other player's when there is one.
+func (g *game) stepColor(who, step int) {
+	other := -1
+	if g.setup.players > 1 {
+		other = g.p[1-who].color
+	}
+	c := (g.p[who].color + step + gokart.Colors) % gokart.Colors
+	if c == other {
+		c = (c + step + gokart.Colors) % gokart.Colors
+	}
+	g.p[who].color = c
+}
+
+// splitColors moves the second player off the first's color.
+func (g *game) splitColors() {
+	if g.p[1].color == g.p[0].color {
+		g.p[1].color = (g.p[1].color + 1) % gokart.Colors
 	}
 }
 
@@ -293,20 +324,24 @@ func (g *game) enter(mode int) {
 	case modeRace:
 		split := g.players > 1
 		g.setScreen(split)
-		// The players' sheets in the colors the race gives them.
-		g.p[0].color = g.heroColor
+		// The players' sheets in the colors the race gives them, and a
+		// kart sheet slot for every color on the grid.
+		colors := g.localColors()
 		if g.online {
 			g.p[0].color = g.net.start.Colors[g.net.start.Karts[0]]
+			colors = g.net.start.Colors
 		}
-		g.p[1].color = (g.p[0].color + 1) % numColors
+		g.r.fillKartSlots(colors)
 		if split {
-			for i := range g.r.hero16 {
-				g.r.hero16[i].SetData(heroSheets16[g.p[i].color])
-				g.p[i].r.hero = g.r.hero16[i]
+			// Each view's player comes from its color's kart slot.
+			for i := range g.p {
+				g.p[i].r.hero = g.r.karts[g.r.kartSlot[g.p[i].color]]
+				g.p[i].r.heroCellPx = kartCell
 			}
 		} else {
 			g.r.heroTex.SetData(heroSheets[g.p[0].color])
 			g.p[0].r.hero = g.r.heroTex
+			g.p[0].r.heroCellPx = heroCell
 		}
 		if from != modeScore {
 			g.r.loadRace(split)
@@ -416,6 +451,7 @@ func (g *game) stepScore(p libpad.ReadResult, ok bool) {
 	default:
 		g.standings()
 		t.shown = g.frame
+		g.r.uploadTrophy()
 	}
 }
 
@@ -534,6 +570,13 @@ func (g *game) drawTitle() {
 				text = "CLASS    < " + gokart.ClassNames[g.class] + " >"
 			case setupPlayers:
 				text = "PLAYERS  < " + countText[s.players] + " >"
+			case setupColor1:
+				text = "COLOR    < " + gokart.ColorNames[g.p[0].color] + " >"
+				if s.players > 1 {
+					text = "COLOR 1  < " + gokart.ColorNames[g.p[0].color] + " >"
+				}
+			case setupColor2:
+				text = "COLOR 2  < " + gokart.ColorNames[g.p[1].color] + " >"
 			}
 			if i == s.cursor {
 				hudGold(r, 44, y, 2, text)

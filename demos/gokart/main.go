@@ -98,16 +98,14 @@ func main() {
 		return t
 	}
 	ct16 := gskit.GS_PSM_CT16
-	heroColor := 0
-	for i, sheet := range kartSheets {
-		r.karts[i] = load(kartFrames*kartCell, kartCell, ct16, sheet)
+	// The kart sheets of the race's colors: filled in by fillKartSlots
+	// and uploaded by loadRace, which skips the slots the race leaves.
+	for i := range r.karts {
+		r.karts[i] = gskit.NewTexture(kartFrames*kartCell, kartCell, ct16, gskit.GS_FILTER_LINEAR)
 	}
 	// The players' sheets come after the set, in the colors of the race
 	// (see enter).
 	r.heroTex = gskit.NewTexture(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
-	for i := range r.hero16 {
-		r.hero16[i] = gskit.NewTexture(kartFrames*heroCell, heroCell, ct16, gskit.GS_FILTER_LINEAR)
-	}
 	r.dirtTex = load(dirtSize, dirtSize, ct16, texDirt)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	// The courses' own textures go after the shared ones and are swapped
@@ -127,7 +125,9 @@ func main() {
 	r.explosion = load(explCells*explCell, explCell, ct16, texExplosion)
 	r.ink = load(inkSize, inkSize, ct16, texInk)
 	r.bullet = load(bulletCell, bulletCell, gskit.GS_PSM_CT32, texBullet)
-	r.trophy = load(trophyCell, trophyCell, ct16, texTrophy)
+	// Not in the race set: the standings screen uploads it (see enter).
+	r.trophy = gskit.NewTexture(trophyCell, trophyCell, ct16, gskit.GS_FILTER_LINEAR)
+	r.trophy.SetData(texTrophy)
 	themeForest.backdrop.SetData(texBackdrop)
 	themeForest.scenery.SetData(texScenery)
 	themeDesert.backdrop.SetData(texBackdropDesert)
@@ -135,10 +135,12 @@ func main() {
 	themeCity.backdrop.SetData(texBackdropCity)
 	themeCity.scenery.SetData(texSceneryCity)
 
-	g := &game{r: r, pad: pad, pad2: pad2, players: 1, heroColor: heroColor, netOK: netOK, net: newNetClient(),
+	g := &game{r: r, pad: pad, pad2: pad2, players: 1, netOK: netOK, net: newNetClient(),
 		skill: gokart.SkillNormal, class: gokart.ClassNormal}
 	g.p[0].r = r
 	g.p[1].r = r.forView()
+	// The players' colors, theirs to change on the setup screen.
+	g.p[0].color, g.p[1].color = 0, 1
 	g.lampsPos.start = -1
 	for i := range g.p {
 		g.p[i].msg.start = -1
@@ -207,7 +209,7 @@ func main() {
 // in, and what its HUD is telling.
 type player struct {
 	hero     int // the kart
-	color    int
+	color    int // its kart's, chosen on the setup screen or the lobby
 	r        *renderer
 	msg      banner
 	finished int // raceFrame the kart finished at
@@ -242,7 +244,6 @@ type game struct {
 	names     [2]string // this console's players' names; empty for the default
 	kartNames []string  // every kart's name for the race, built by setNames
 	editor    editor    // the name entry, open on one screen at a time
-	heroColor int       // the first player's
 	split     bool      // the screen is in its two-view mode
 	inputs    []gokart.Input
 	bots      [bots]gokart.Bot
@@ -321,7 +322,6 @@ func (g *game) restart() {
 		}
 		g.race.SetClass(st.Class)
 		g.p[0].hero = st.Karts[0]
-		g.heroColor = st.Colors[g.p[0].hero]
 		g.pred = g.race.Karts[g.p[0].hero]
 		g.netTick, g.minLead, g.slack = 0, 1<<30, 0
 	} else {
@@ -333,16 +333,10 @@ func (g *game) restart() {
 		// do not.
 		for i := 0; i < g.players; i++ {
 			g.p[i].hero = bots + i
-			g.race.Karts[bots+i].Color = g.p[i].color
 		}
 		g.race.SetClass(g.class)
-		c := 0
-		for i := 0; i < bots; i++ {
-			for c == g.p[0].color || (g.players > 1 && c == g.p[1].color) {
-				c = (c + 1) % numColors
-			}
+		for i, c := range g.localColors() {
 			g.race.Karts[i].Color = c
-			c = (c + 1) % numColors
 		}
 	}
 	g.setNames(seed)
@@ -377,6 +371,14 @@ func (g *game) restart() {
 	if g.players > 1 {
 		debug.Serialf("players %d\n", g.players)
 	}
+}
+
+// localColors is the grid's colors for a race on this console: the
+// players' choices, the bots' from them (see gokart.AssignColors). It
+// gives the same answer every round of a campaign.
+func (g *game) localColors() []int {
+	players := [2]int{g.p[0].color, g.p[1].color}
+	return gokart.AssignColors(players[:g.players], bots)
 }
 
 // setNames builds the karts' names for the race, once: the bots' from

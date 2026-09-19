@@ -1,14 +1,16 @@
-# GoKart names: the setup screen's NAME line, X to open the editor, a few
-# letters spun in and confirmed (the console prints the name), then the
-# race with the autopilot driving (Select) and the results, whose rows
-# carry the names the karts race under. The race runs on under the
-# results, so that shot has a loose tolerance.
+# GoKart names: the setup screen's NAME line (four down, past the color
+# line), X to open the editor, a few letters spun in and confirmed (the
+# console prints the name), then the race with the autopilot driving
+# (Select) and the results, whose rows carry the names the karts race
+# under. The race runs on under the results, so that shot has a loose
+# tolerance.
 until screen 0 ready
 pad cross
 until screen 1 ready
 pad down
 pad cross
 until screen 4 ready
+pad down
 pad down
 pad down
 pad down

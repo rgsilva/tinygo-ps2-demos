@@ -57,10 +57,7 @@ dir_net = tests/net
 IRX = freesio2 freepad ps2dev9 netman smap ps2ip-nm ps2ip ps2ips
 IRX_FILES = $(addprefix lib/iop/,$(addsuffix .irx,$(IRX)))
 # Raw GS textures made from the demos' PNGs (rule below).
-RAW_FILES = $(patsubst %.png,%.raw,$(wildcard demos/*/assets/*.png)) $(HERO16_FILES)
-# The player's kart sheets again in CT16, for the two views of a versus
-# race (see demos/gokart/assets.go).
-HERO16_FILES = $(patsubst %.png,%.16.raw,$(wildcard demos/gokart/assets/hero_*.png))
+RAW_FILES = $(patsubst %.png,%.raw,$(wildcard demos/*/assets/*.png))
 
 # ---------------------------------------------------------------------------
 # Tools and flags
@@ -129,9 +126,6 @@ $(BUILD)/%.elf: $(GO_SOURCES) $(IRX_FILES) $(RAW_FILES) $(MAKEFILES_) | $(BUILD)
 demos/gokart/assets/cover.16.raw: demos/gokart/assets/cover.16.png tools/png2raw.py
 	@echo "  PNG2RAW $@ (CT16, dithered)"
 	$(Q)$(PYTHON) tools/png2raw.py --ct16 --dither $< $@
-demos/gokart/assets/hero_%.16.raw: demos/gokart/assets/hero_%.png tools/png2raw.py
-	@echo "  PNG2RAW $@ (CT16)"
-	$(Q)$(PYTHON) tools/png2raw.py --ct16 $< $@
 %.raw: %.png tools/png2raw.py
 	@echo "  PNG2RAW $@"
 	$(Q)$(PYTHON) tools/png2raw.py $< $@
