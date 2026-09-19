@@ -57,6 +57,46 @@ func (r *renderer) setMap(t *gokart.Track) {
 		p := shape[i*n/mapPoints]
 		r.mapRing[i] = [2]float32{(p.X - cx) * scale, (p.Y - cy) * scale}
 	}
+	r.buildMap()
+}
+
+// buildMap fills the quads of the ring and the start line, which only
+// move when the course or the view's scale does: the dark pass first,
+// then the light one and the line.
+func (r *renderer) buildMap() {
+	s := r.mapScale()
+	cx := r.w - mapRight - mapW*s/2
+	cy := float32(mapTop + mapH*s/2)
+	r.mapLines = 0
+	for pass := 0; pass < 2; pass++ {
+		w := float32(7)
+		if pass == 1 {
+			w = 3.5
+			r.mapDark = r.mapLines
+		}
+		for i := 0; i < mapPoints; i++ {
+			a, b := r.mapRing[i], r.mapRing[(i+1)%mapPoints]
+			r.addMapLine(cx+a[0], cy+a[1], cx+b[0], cy+b[1], w*s)
+		}
+	}
+	// The start line across the loop.
+	x, y, nx, ny := r.mapPoint(0)
+	r.addMapLine(cx+x+nx*6*s, cy+y+ny*6*s, cx+x-nx*6*s, cy+y-ny*6*s, 3*s)
+	r.mapAtS, r.mapAtSy = s, r.sy
+}
+
+// addMapLine adds the quad of a line of width w between two points given
+// as on a 448-line screen, scaled to the view's rows.
+func (r *renderer) addMapLine(x1, y1, x2, y2, w float32) {
+	dx, dy := x2-x1, y2-y1
+	l := hypot32(dx, dy)
+	if l == 0 || r.mapLines >= len(r.mapQuads) {
+		return
+	}
+	nx, ny := -dy/l*w/2, dx/l*w/2
+	r.mapQuads[r.mapLines] = [8]float32{x1 + nx, (y1 + ny) * r.sy, x1 - nx, (y1 - ny) * r.sy,
+		x2 + nx, (y2 + ny) * r.sy, x2 - nx, (y2 - ny) * r.sy}
+	r.mapLines++
 }
 
 // makeDot builds the disc for the map's karts: white with a dark rim,
@@ -116,21 +156,19 @@ func (r *renderer) drawMinimap(race *gokart.Race, hero int, bots int) {
 	s := r.mapScale()
 	cx := r.w - mapRight - mapW*s/2
 	cy := float32(mapTop + mapH*s/2)
+	if s != r.mapAtS || r.sy != r.mapAtSy {
+		r.buildMap()
+	}
 	dark := gskit.GS_SETREG_RGBAQ(0x10, 0x10, 0x18, 0x80, 0)
 	light := gskit.GS_SETREG_RGBAQ(0xd8, 0xd8, 0xe0, 0x80, 0)
-	for pass, w := range [2]float32{7, 3.5} {
-		c := dark
-		if pass == 1 {
-			c = light
+	for i := 0; i < r.mapLines; i++ {
+		q := &r.mapQuads[i]
+		c := light
+		if i < r.mapDark {
+			c = dark
 		}
-		for i := 0; i < mapPoints; i++ {
-			a, b := r.mapRing[i], r.mapRing[(i+1)%mapPoints]
-			r.mapLine(cx+a[0], cy+a[1], cx+b[0], cy+b[1], w*s, c)
-		}
+		gskit.PrimQuad(r.gs, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], 4, c)
 	}
-	// The start line across the loop.
-	x, y, nx, ny := r.mapPoint(0)
-	r.mapLine(cx+x+nx*6*s, cy+y+ny*6*s, cx+x-nx*6*s, cy+y-ny*6*s, 3*s, light)
 	for i := range race.Karts {
 		if i != hero && (i >= bots || race.Position(i) == 1) {
 			r.mapDot(race, i, cx, cy, 5*s, false)
@@ -157,16 +195,4 @@ func (r *renderer) mapDot(race *gokart.Race, i int, cx, cy, s float32, own bool)
 // screen) with radius s, tinted.
 func (r *renderer) disc(x, y, s float32, c uint64) {
 	gskit.PrimSpriteTexture3D(r.gs, r.dotTex, x-s, (y-s)*r.sy, 4, 0.5, 0.5, x+s, (y+s)*r.sy, 4, dotSize-0.5, dotSize-0.5, c)
-}
-
-// mapLine draws a line of width w between two points given as on a
-// 448-line screen, scaled to the view's rows.
-func (r *renderer) mapLine(x1, y1, x2, y2, w float32, c uint64) {
-	dx, dy := x2-x1, y2-y1
-	l := hypot32(dx, dy)
-	if l == 0 {
-		return
-	}
-	nx, ny := -dy/l*w/2, dx/l*w/2
-	gskit.PrimQuad(r.gs, x1+nx, (y1+ny)*r.sy, x1-nx, (y1-ny)*r.sy, x2+nx, (y2+ny)*r.sy, x2-nx, (y2-ny)*r.sy, 4, c)
 }

@@ -70,6 +70,16 @@ func (r *reader) done() error   { return r.err }
 func (r *reader) count() int    { return r.u8() }
 func (w *writer) count(n int)   { w.u8(n) }
 
+// list reads a counted list of kart numbers back into l: a method, not
+// a closure, which the console would allocate on every snapshot.
+func (r *reader) list(l []int) []int {
+	l = fit(l, r.count())
+	for i := range l {
+		l[i] = r.u8()
+	}
+	return l
+}
+
 // name reads one back without its padding.
 func (r *reader) name() string {
 	b := r.take(gokart.NameLen)
@@ -400,6 +410,15 @@ func (s *Snapshot) Encode() []byte {
 	return w.b
 }
 
+// SnapshotTick is the tick of an encoded snapshot, read from the header
+// (kind, tick, ack) without decoding the rest.
+func SnapshotTick(b []byte) (uint32, bool) {
+	if len(b) < 5 {
+		return 0, false
+	}
+	return binary.LittleEndian.Uint32(b[1:5]), true
+}
+
 func (s *Snapshot) Decode(b []byte) error {
 	r := &reader{b: b}
 	r.u8()
@@ -477,16 +496,9 @@ func (s *Snapshot) Decode(b []byte) error {
 	for i := range s.Hits {
 		s.Hits[i] = gokart.Hit{Kart: r.u8(), Item: r.u8()}
 	}
-	list := func(l []int) []int {
-		l = fit(l, r.count())
-		for i := range l {
-			l[i] = r.u8()
-		}
-		return l
-	}
-	s.Pickups = list(s.Pickups)
-	s.CoinPicks = list(s.CoinPicks)
-	s.Stolen = list(s.Stolen)
+	s.Pickups = r.list(s.Pickups)
+	s.CoinPicks = r.list(s.CoinPicks)
+	s.Stolen = r.list(s.Stolen)
 	s.Explosions = fit(s.Explosions, r.count())
 	for i := range s.Explosions {
 		s.Explosions[i] = gokart.Explosion{Pos: r.f32(), X: r.f32()}

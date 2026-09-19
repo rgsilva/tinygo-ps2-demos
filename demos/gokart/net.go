@@ -34,6 +34,7 @@ const (
 	helloEvery    = 30      // frames between hellos
 	lobbyEvery    = 10      // frames between lobby requests
 	silentFrames  = 60 * 5  // frames without a datagram before giving up
+	addrEvery     = 60      // frames between readings of the console's address
 	inputHistory  = 3       // frames of inputs in every datagram
 	fallbackHost  = "host.ps2go"
 	pollsPerFrame = 4 // datagrams read in one frame at most
@@ -55,18 +56,48 @@ type netClient struct {
 	req      proto.Lobby
 	start    proto.Start
 	log      proto.InputLog
-	lastRecv int // frame of the last datagram from the server
-	snap     proto.Snapshot
-	clump    int  // snapshots read in the last frame
-	fresh    bool // a snapshot arrived this frame
+	lastRecv int               // frame of the last datagram from the server
+	snaps    [2]proto.Snapshot // the snapshot in use and the one a datagram decodes into
+	snap     *proto.Snapshot   // the newest snapshot accepted
+	lastTick int               // its tick; an older one is dropped
+	clump    int               // snapshots read in the last frame
+	fresh    bool              // a snapshot arrived this frame
 	predict  bool
 	sendBuf  []byte
 	ticks    int // snapshots applied
 	buf      []byte
+	addrLine string // the lobby's address line, built now and then
+	addrAt   int    // the frame it was built
+}
+
+// address is the lobby's line naming the server and this console.
+// Reading the configuration and formatting the addresses allocates, so
+// it is done once a second and not on every frame drawn.
+func (n *netClient) address(frame int) string {
+	if n.addrLine == "" || frame-n.addrAt >= addrEvery {
+		n.addrAt = frame
+		console := ""
+		if cfg, err := ps2ip.GetConfig(); err == nil {
+			console = "   CONSOLE " + cfg.IP.String()
+		}
+		n.addrLine = "SERVER " + n.server.Addr().String() + console
+	}
+	return n.addrLine
 }
 
 func newNetClient() *netClient {
-	return &netClient{fd: -1, beaconFd: -1, players: 1, predict: true, buf: make([]byte, 1024)}
+	n := &netClient{fd: -1, beaconFd: -1, players: 1, predict: true, buf: make([]byte, 1024), lastTick: -1}
+	n.snap = &n.snaps[0]
+	return n
+}
+
+// scratch is the Snapshot not in use, which the next datagram decodes
+// into: a half-decoded one must not replace the one being drawn.
+func (n *netClient) scratch() *proto.Snapshot {
+	if n.snap == &n.snaps[0] {
+		return &n.snaps[1]
+	}
+	return &n.snaps[0]
 }
 
 func (n *netClient) enter(state int, frame int, status string) {
@@ -133,6 +164,7 @@ func (n *netClient) connect(frame int) {
 	}
 	n.fd = fd
 	n.lastRecv = frame
+	n.addrLine = "" // another server: the line is built again
 	n.enter(netHello, frame, "JOINING "+n.server.Addr().String())
 	debug.Serialf("net server %s\n", n.server)
 	n.send((&proto.Hello{Players: n.players, Names: n.names}).Encode())
@@ -264,14 +296,19 @@ func (n *netClient) handle(b []byte, frame int) byte {
 			n.enter(netRacing, frame, "")
 			n.log = proto.InputLog{}
 			n.ticks = 0
+			n.lastTick = -1 // a new race counts from its own first tick
 			debug.Serialf("net start course %d kart %d of %d color %d\n", n.start.Course, n.start.Karts[0], len(n.start.Colors), n.start.Colors[n.start.Karts[0]])
 			return proto.KindStart
 		}
 	case proto.KindSnapshot:
-		if n.state == netRacing && n.snap.Decode(b) == nil {
-			n.fresh = true
-			n.clump++
-			n.ticks++
+		tick, ok := proto.SnapshotTick(b)
+		if n.state == netRacing && ok && int(tick) > n.lastTick {
+			if s := n.scratch(); s.Decode(b) == nil {
+				n.snap, n.lastTick = s, int(tick)
+				n.fresh = true
+				n.clump++
+				n.ticks++
+			}
 		}
 	case proto.KindEnd:
 		if n.state == netRacing {

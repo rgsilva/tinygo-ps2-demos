@@ -6,7 +6,6 @@ import (
 	"ps2go/lib/gokart/proto"
 	"ps2go/lib/gskit"
 	"ps2go/lib/libpad"
-	"ps2go/lib/ps2ip"
 )
 
 // stepLobby runs the local network screen: the connection, then the
@@ -118,11 +117,7 @@ func (g *game) drawLobby() {
 	y := 50 * r.sy
 	switch n.state {
 	case netLobby:
-		console := ""
-		if cfg, err := ps2ip.GetConfig(); err == nil {
-			console = "   CONSOLE " + cfg.IP.String()
-		}
-		hudText(r, 44, y, 2, "SERVER "+n.server.Addr().String()+console)
+		hudText(r, 44, y, 2, n.address(g.frame))
 		y += 30 * r.sy
 		hudText(r, 44, y, 2, "COURSE < "+gokart.Courses[n.lobby.Course].Name+" >")
 		y += 20 * r.sy

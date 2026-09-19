@@ -259,7 +259,18 @@ func (s *Snapshot) Apply(r *gokart.Race) {
 	r.Explosions = append(r.Explosions[:0], s.Explosions...)
 	r.PropHits = append(r.PropHits[:0], s.PropHits...)
 	r.ConeHits = append(r.ConeHits[:0], s.ConeHits...)
+	// Only a knockable prop goes down, as in the simulation; a hit
+	// naming a prop the track does not have is dropped.
 	for _, h := range s.PropHits {
-		r.Track.Segments[h.Seg].Props[h.Prop].Down = r.Tick + gokart.PropDown
+		if h.Seg < 0 || h.Seg >= len(r.Track.Segments) {
+			continue
+		}
+		props := r.Track.Segments[h.Seg].Props
+		if h.Prop < 0 || h.Prop >= len(props) {
+			continue
+		}
+		if props[h.Prop].Knock {
+			props[h.Prop].Down = r.Tick + gokart.PropDown
+		}
 	}
 }

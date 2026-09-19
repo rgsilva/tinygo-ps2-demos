@@ -104,13 +104,22 @@ type renderer struct {
 	dirtTex   *gskit.GSTexture
 	font      *gskit.GSFont
 
-	mapRing  [mapPoints][2]float32 // the course's shape on the minimap (setMap)
-	fog      [drawDistance]float32 // 1 near .. 0 far
-	fade     [drawDistance]float32 // sprite alpha: 1 until the far third, then 0
+	mapRing  [mapPoints][2]float32       // the course's shape on the minimap (setMap)
+	mapQuads [2*mapPoints + 1][8]float32 // the ring in two widths and the start line, as drawn
+	mapDark  int                         // the first this many quads are the dark pass
+	mapLines int                         // quads built
+	mapAtS   float32                     // the box scale they were built at
+	mapAtSy  float32                     // and the view's row scale
+	fog      [drawDistance]float32       // 1 near .. 0 far
+	fade     [drawDistance]float32       // sprite alpha: 1 until the far third, then 0
 	colors   [drawDistance][2][5]uint64
 	segX     [drawDistance + 1]float32 // curve offset of each drawn segment's near edge
-	segs     [drawDistance]segView     // the drawn segments this frame
-	camY     float32                   // camera height this frame
+	edgeZ    [drawDistance + 1]float32 // depth of each segment boundary this frame
+	edgeX    [drawDistance + 1]float32 // and where it projects: screen x, y and
+	edgeY    [drawDistance + 1]float32 // the road half-width in pixels there
+	edgeW    [drawDistance + 1]float32
+	segs     [drawDistance]segView // the drawn segments this frame
+	camY     float32               // camera height this frame
 	sprites  []sprite
 	lights   [24]light // the frame's lights, at night (setLights)
 	nLights  int
@@ -352,6 +361,7 @@ func (r *renderer) forView() *renderer {
 // shareTheme takes the theme from the renderer that uploaded it.
 func (r *renderer) shareTheme(from *renderer) {
 	r.theme, r.backdrop, r.scenery, r.colors, r.mapRing = from.theme, from.backdrop, from.scenery, from.colors, from.mapRing
+	r.buildMap() // the shape is this view's to draw at its own scale
 }
 
 // viewport aims the drawing at view i of a split screen: the window
@@ -464,20 +474,30 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 	r.segX[drawDistance] = x
 	r.camY = cameraHeight + t.Height(k.Pos)
 
-	// Near to far: project the segments and find which are hidden behind
-	// a crest (their far edge would be below the nearest road so far).
+	// Each boundary between segments projected once: the far edge of one
+	// segment is the near edge of the next. A boundary behind the camera
+	// is left alone, and so are the segments that would use it.
+	for n := 1; n <= drawDistance; n++ {
+		z := float32(base+n)*gokart.SegmentLength - camZ
+		r.edgeZ[n] = z
+		if z > 1 {
+			r.edgeX[n], r.edgeY[n], r.edgeW[n] = r.project(r.segX[n], segs[(base+n)%len(segs)].Y, z, camX)
+		}
+	}
+
+	// Near to far: the segments from their edges, and which are hidden
+	// behind a crest (their far edge would be below the nearest road so far).
 	maxy := r.h
 	for n := 1; n < drawDistance; n++ {
-		idx := (base + n) % len(segs)
 		sv := &r.segs[n]
-		sv.z1 = float32(base+n)*gokart.SegmentLength - camZ
+		sv.z1 = r.edgeZ[n]
 		sv.clip = maxy
 		sv.visible = false
 		if sv.z1 <= 1 {
 			continue
 		}
-		sv.x1, sv.y1, sv.w1 = r.project(r.segX[n], segs[idx].Y, sv.z1, camX)
-		sv.x2, sv.y2, sv.w2 = r.project(r.segX[n+1], segs[(idx+1)%len(segs)].Y, sv.z1+gokart.SegmentLength, camX)
+		sv.x1, sv.y1, sv.w1 = r.edgeX[n], r.edgeY[n], r.edgeW[n]
+		sv.x2, sv.y2, sv.w2 = r.edgeX[n+1], r.edgeY[n+1], r.edgeW[n+1]
 		sv.ax, sv.ay, sv.aw = sv.x1, sv.y1, sv.w1
 		if sv.y1 > r.h {
 			// Clip the near edge to the bottom of the screen.
@@ -550,11 +570,12 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			// so that its head always leans over the road.
 			flip := p.Kind == kindLamp && p.X > 0
 			sh := sw * d.h / d.w * r.sy
-			r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, flip, sx, sv.ay, sw, sh, r.fade[n])
-			r.clipLast(sv.clip)
-			// The emitters and the gantry keep their own colors.
-			if r.theme.beam && p.Kind != kindLamp && p.Kind != kindBoard && p.Kind != kindFinish {
-				r.tintLast(propTint(r.lightAt(t, float32(idx)*gokart.SegmentLength+gokart.SegmentLength/2, p.X)))
+			if r.addSprite(sv.z1, r.sheet(d.sheet), d.u, d.v, d.w, d.h, flip, sx, sv.ay, sw, sh, r.fade[n]) {
+				r.clipLast(sv.clip)
+				// The emitters and the gantry keep their own colors.
+				if r.theme.beam && p.Kind != kindLamp && p.Kind != kindBoard && p.Kind != kindFinish {
+					r.tintLast(propTint(r.lightAt(t, float32(idx)*gokart.SegmentLength+gokart.SegmentLength/2, p.X)))
+				}
 			}
 			if p.Kind == kindLamp {
 				r.addGlow(sv.z1, sx, sv.ay, sw, sh, flip, idx, frame, r.fade[n], sv.clip)
@@ -584,27 +605,31 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 			sw *= 0.75
 		}
 		fr, flip := kartFrame(o.Steer)
+		queued := false
 		if o.Bullet > 0 {
 			bw := sw * 1.5
-			r.addSprite(dz, r.bullet, 0, 0, bulletCell, bulletCell, false, sx, sy+bw*0.1*r.sy, bw, bw*r.sy, r.fade[n])
+			queued = r.addSprite(dz, r.bullet, 0, 0, bulletCell, bulletCell, false, sx, sy+bw*0.1*r.sy, bw, bw*r.sy, r.fade[n])
 			if frame%2 == 0 {
 				r.trail(o.Pos-150, o.X, frame)
 			}
 		} else {
-			r.addSprite(dz, r.karts[o.Color%gokart.Colors], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+			queued = r.addSprite(dz, r.karts[o.Color%gokart.Colors], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
 		}
-		r.clipLast(r.segs[n].clip)
-		if o.Star > 0 {
-			r.tintLast(starTint(frame))
-		} else if r.theme.beam && o.Bullet == 0 {
-			r.tintLast(r.kartLit(t, i, o))
+		if queued {
+			r.clipLast(r.segs[n].clip)
+			if o.Star > 0 {
+				r.tintLast(starTint(frame))
+			} else if r.theme.beam && o.Bullet == 0 {
+				r.tintLast(r.kartLit(t, i, o))
+			}
 		}
 		if i < len(r.kartAt) {
 			r.kartAt[i] = kartScreen{x: sx, y: sy, w: sw, visible: true}
 		}
 		if sc, al, show := r.shieldLook(i, o.Shield, frame); show {
-			r.addSprite(dz-1, r.items, 4*itemCell, 0, itemCell, itemCell, false, sx, sy+sw*0.2*r.sy, sw*1.4*sc, sw*1.4*sc*r.sy, r.fade[n]*0.55*al)
-			r.clipLast(r.segs[n].clip)
+			if r.addSprite(dz-1, r.items, 4*itemCell, 0, itemCell, itemCell, false, sx, sy+sw*0.2*r.sy, sw*1.4*sc, sw*1.4*sc*r.sy, r.fade[n]*0.55*al) {
+				r.clipLast(r.segs[n].clip)
+			}
 		}
 	}
 
@@ -747,9 +772,10 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		spin := absF(cosF(float32(frame+i*7) * 0.08))
 		w := hw * boxWorldW
 		bob := hw * 0.03 * sinF(float32(frame+i*5)*0.1)
-		r.addSprite(t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ), r.road, 0, 0, roadCell, roadCell, false,
-			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
+		if r.addSprite(t.Wrap(float32(b.Seg)*gokart.SegmentLength-camZ), r.road, 0, 0, roadCell, roadCell, false,
+			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+		}
 	}
 	for i := range race.Missiles {
 		m := &race.Missiles[i]
@@ -762,8 +788,9 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		if m.Dir < 0 {
 			cell = roadMissileFront
 		}
-		r.addSprite(t.Wrap(m.Pos-camZ), r.road, float32(cell*roadCell), 0, roadCell, roadCell, false, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
+		if r.addSprite(t.Wrap(m.Pos-camZ), r.road, float32(cell*roadCell), 0, roadCell, roadCell, false, sx, sy-hw*0.05*r.sy, w, w*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+		}
 		if frame%2 == 0 {
 			r.trail(m.Pos-m.Dir*80, m.X, frame)
 		}
@@ -775,8 +802,9 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 			continue
 		}
 		w := hw * oilWorldW
-		r.addSprite(t.Wrap(o.Pos-camZ), r.road, roadOil*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
+		if r.addSprite(t.Wrap(o.Pos-camZ), r.road, roadOil*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*0.5*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+		}
 	}
 	for i := range race.Fakes {
 		f := &race.Fakes[i]
@@ -787,9 +815,10 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		spin := absF(cosF(float32(frame+i*7) * 0.08))
 		w := hw * boxWorldW
 		bob := hw * 0.03 * sinF(float32(frame+i*5)*0.1)
-		r.addSprite(t.Wrap(f.Pos-camZ), r.road, roadFakeBox*roadCell, 0, roadCell, roadCell, false,
-			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
+		if r.addSprite(t.Wrap(f.Pos-camZ), r.road, roadFakeBox*roadCell, 0, roadCell, roadCell, false,
+			sx, sy-hw*0.08*r.sy-bob*r.sy, w*(0.6+0.4*spin), w*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+		}
 	}
 	for i := range race.RoadCoins {
 		c := &race.RoadCoins[i]
@@ -803,9 +832,10 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		spin := absF(cosF(float32(frame+i*9) * 0.1))
 		w := hw * 0.13
 		bob := hw * 0.02 * sinF(float32(frame+i*5)*0.12)
-		r.addSprite(t.Wrap(c.Pos-camZ), r.items, cellCoin*itemCell, 0, itemCell, itemCell, false,
-			sx, sy-hw*0.04*r.sy-bob*r.sy, w*(0.25+0.75*spin), w*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
+		if r.addSprite(t.Wrap(c.Pos-camZ), r.items, cellCoin*itemCell, 0, itemCell, itemCell, false,
+			sx, sy-hw*0.04*r.sy-bob*r.sy, w*(0.25+0.75*spin), w*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+		}
 	}
 	for i := range race.Cones {
 		c := &race.Cones[i]
@@ -815,10 +845,11 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		}
 		d := &r.theme.sprites[kindCone]
 		w := hw * d.worldW
-		r.addSprite(t.Wrap(c.Pos-camZ), r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
-		if r.theme.beam {
-			r.tintLast(propTint(r.lightAt(t, c.Pos, c.X)))
+		if r.addSprite(t.Wrap(c.Pos-camZ), r.scenery, d.u, d.v, d.w, d.h, false, sx, sy, w, w*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+			if r.theme.beam {
+				r.tintLast(propTint(r.lightAt(t, c.Pos, c.X)))
+			}
 		}
 	}
 	r.addTrails(race, camZ, camX, frame)
@@ -836,22 +867,24 @@ func (r *renderer) addRoadItems(race *gokart.Race, camZ, camX float32, frame int
 		}
 		if okFar {
 			pulse := 0.5 + 0.5*sinF(float32(frame)*0.25)
-			r.addSprite(t.Wrap(b.Pos-camZ)+1, r.puffTex, 0, 0, puffSize, puffSize, false,
-				sx, yNear, hw*2.4, yNear-yFar, r.fade[n]*(0.55+0.45*pulse))
-			r.clipLast(r.segs[n].clip)
-			r.tintLast([3]uint8{0xff, 0x20, 0x20})
+			if r.addSprite(t.Wrap(b.Pos-camZ)+1, r.puffTex, 0, 0, puffSize, puffSize, false,
+				sx, yNear, hw*2.4, yNear-yFar, r.fade[n]*(0.55+0.45*pulse)) {
+				r.clipLast(r.segs[n].clip)
+				r.tintLast([3]uint8{0xff, 0x20, 0x20})
+			}
 		}
 		// The bomb swells and reddens as the fuse burns, blinking at the end.
 		burn := 1 - float32(b.Fuse)/gokart.BombFuse
 		w := hw * boxWorldW * (1 + 0.5*burn)
-		r.addSprite(t.Wrap(b.Pos-camZ), r.road, roadBomb*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
-		red := uint8(0x80 + 0x7f*burn)
-		low := uint8(0x80 - 0x50*burn)
-		if b.Fuse < 60 && frame%6 < 3 {
-			red, low = 0x80, 0x80
+		if r.addSprite(t.Wrap(b.Pos-camZ), r.road, roadBomb*roadCell, 0, roadCell, roadCell, false, sx, sy, w, w*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+			red := uint8(0x80 + 0x7f*burn)
+			low := uint8(0x80 - 0x50*burn)
+			if b.Fuse < 60 && frame%6 < 3 {
+				red, low = 0x80, 0x80
+			}
+			r.tintLast([3]uint8{red, low, low})
 		}
-		r.tintLast([3]uint8{red, low, low})
 	}
 	r.addExplosions(race, camZ, camX, frame)
 }
@@ -939,9 +972,8 @@ func (r *renderer) addBursts(race *gokart.Race, camZ, camX float32, frame int) {
 		}
 		p := float32(age) / burstFrames
 		w := hw * boxWorldW * (1 + 1.2*p)
-		r.addSprite(z, r.road, 0, 0, roadCell, roadCell, false,
-			sx, sy-hw*0.08*r.sy+w*0.6*p*r.sy, w, w*r.sy, fade*(1-p))
-		if !fx.onHero {
+		if r.addSprite(z, r.road, 0, 0, roadCell, roadCell, false,
+			sx, sy-hw*0.08*r.sy+w*0.6*p*r.sy, w, w*r.sy, fade*(1-p)) && !fx.onHero {
 			r.clipLast(clip)
 		}
 		for j := 0; j < 6; j++ {
@@ -1093,12 +1125,15 @@ func (r *renderer) sheet(i int) *gskit.GSTexture {
 	return r.scenery
 }
 
-func (r *renderer) addSprite(z float32, tex *gskit.GSTexture, u, v, w, h float32, flip bool, x, y, sw, sh, fog float32) {
+// addSprite queues a sprite and reports whether it went in: a full queue
+// drops it, and clipLast and tintLast would then change the one before.
+func (r *renderer) addSprite(z float32, tex *gskit.GSTexture, u, v, w, h float32, flip bool, x, y, sw, sh, fog float32) bool {
 	if len(r.sprites) == cap(r.sprites) {
-		return
+		return false
 	}
 	r.sprites = append(r.sprites, sprite{z: z, tex: tex, u: u, v: v, w: w, h: h, flip: flip,
 		x: x, y: y, sw: sw, sh: sh, alpha: uint8(0x80 * fog), tint: [3]uint8{0x80, 0x80, 0x80}, clip: r.h})
+	return true
 }
 
 // clipLast hides the sprite just added below y.
@@ -1375,10 +1410,11 @@ func (r *renderer) addTrails(race *gokart.Race, camZ, camX float32, frame int) {
 		}
 		p := float32(age) / trailFrames
 		w := hw * 0.12 * (0.5 + p)
-		r.addSprite(race.Track.Wrap(tr.pos-camZ), r.puffTex, 0, 0, puffSize, puffSize, false,
-			sx, sy-hw*0.06*r.sy+w*r.sy/2, w, w*r.sy, r.fade[n]*0.7*(1-p))
-		r.clipLast(r.segs[n].clip)
-		r.tintLast([3]uint8{0x60, 0x60, 0x60})
+		if r.addSprite(race.Track.Wrap(tr.pos-camZ), r.puffTex, 0, 0, puffSize, puffSize, false,
+			sx, sy-hw*0.06*r.sy+w*r.sy/2, w, w*r.sy, r.fade[n]*0.7*(1-p)) {
+			r.clipLast(r.segs[n].clip)
+			r.tintLast([3]uint8{0x60, 0x60, 0x60})
+		}
 	}
 	r.trails = live
 }
@@ -1432,9 +1468,10 @@ func (r *renderer) addExplosions(race *gokart.Race, camZ, camX float32, frame in
 		}
 		cell := age * explCells / boomFrames
 		w := hw * (0.8 + 0.6*float32(age)/boomFrames)
-		r.addSprite(race.Track.Wrap(b.pos-camZ), r.explosion, float32(cell*explCell), 0, explCell, explCell, false,
-			sx, sy+hw*0.05*r.sy, w, w*r.sy, r.fade[n])
-		r.clipLast(r.segs[n].clip)
+		if r.addSprite(race.Track.Wrap(b.pos-camZ), r.explosion, float32(cell*explCell), 0, explCell, explCell, false,
+			sx, sy+hw*0.05*r.sy, w, w*r.sy, r.fade[n]) {
+			r.clipLast(r.segs[n].clip)
+		}
 	}
 	r.booms = live
 }
@@ -1639,6 +1676,12 @@ func (r *renderer) drawPads(t *gokart.Track, camZ, camX float32, frame int) {
 		w := (p.X1 - p.X0) / float32(across)
 		start := float32(p.From) * gokart.SegmentLength
 		length := float32(p.To-p.From) * gokart.SegmentLength
+		// Behind the camera or past the draw distance: the chevrons
+		// reach margin before the first row and past the last.
+		margin := absF(tip)*(1+padGrow) + padEdge + padThick
+		if d := t.Wrap(start - margin - camZ); d > drawDistance*gokart.SegmentLength && d+length+2*margin < t.Length() {
+			continue
+		}
 		shine := float32(frame%shineTime)/shineTime*(length+2*shineSpan) - shineSpan
 		for pos := start; pos < start+length; pos += padGap {
 			d := pos - start
@@ -1756,13 +1799,15 @@ func (r *renderer) beamAt(t *gokart.Track, k *gokart.Kart, camZ, camX float32, i
 	d := k.Pos + beamNear + (beamFar-beamNear)*p
 	x := k.X + k.Steer*beamSwing*p
 	hw := beamWide + beamSpan*p
-	var ok1, ok2, ok3 bool
-	e.lx, e.ly, e.n, ok1 = r.roadAt(d, x-hw, camZ, camX, t)
-	e.cx, e.cy, _, ok2 = r.roadAt(d, x, camZ, camX, t)
-	e.rx, e.ry, _, ok3 = r.roadAt(d, x+hw, camZ, camX, t)
+	// The three points share a depth: the middle is projected and the
+	// edges are hw road half-widths either side of it, in pixels.
+	sx, sy, pw, n, _ := r.roadPoint(d, x, camZ, camX, t)
+	e.cx, e.cy, e.n = sx, sy, n
+	e.lx, e.ly = sx-pw*hw, sy
+	e.rx, e.ry = sx+pw*hw, sy
 	// The light falls away down the road, not just at its edges.
 	e.a = uint8(beamAlpha * (1 - p) * (1 - p))
-	e.ok = ok1 && ok2 && ok3
+	e.ok = n >= 1 && n < drawDistance
 	return e
 }
 
@@ -1803,10 +1848,11 @@ func (r *renderer) addGlow(z, sx, ay, sw, sh float32, flip bool, seg, frame int,
 	// one over it, so the line of them never blinks together.
 	wave := 0.82 + 0.12*sinTable[(frame*2+seg*37)&255] + 0.06*sinTable[(frame*5+seg*91)&255]
 	g := sw * glowSize * wave
-	r.addSprite(z-1, r.puffTex, 0, 0, puffSize, puffSize, false,
-		sx+sw*side, ay-sh*glowUp+g*r.sy, 2*g, 2*g*r.sy, fade*glowAlpha*wave)
-	r.tintLast([3]uint8{0xff, 0xd8, 0x80})
-	r.clipLast(clip)
+	if r.addSprite(z-1, r.puffTex, 0, 0, puffSize, puffSize, false,
+		sx+sw*side, ay-sh*glowUp+g*r.sy, 2*g, 2*g*r.sy, fade*glowAlpha*wave) {
+		r.tintLast([3]uint8{0xff, 0xd8, 0x80})
+		r.clipLast(clip)
+	}
 }
 
 // The lights that fall on the karts and the scenery at night: one cone

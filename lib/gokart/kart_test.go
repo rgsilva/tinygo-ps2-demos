@@ -1,6 +1,7 @@
 package gokart
 
 import (
+	"math"
 	"math/rand/v2"
 	"testing"
 )
@@ -1057,4 +1058,83 @@ func TestCoursePadsAreOnTheRoad(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The road holds only so many oils and fake boxes: one more drops the
+// oldest.
+func TestOilAndFakeCapsDropTheOldest(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(400)
+	r := NewRace(tr, 1, 3, 1)
+	k := &r.Karts[0]
+	const drops = MaxOils + 3
+	for i := 0; i < drops; i++ {
+		k.Pos = float32(i+1) * 5 * SegmentLength
+		k.Item, k.Uses = ItemOil, 1
+		r.use(0)
+		k.Item, k.Uses = ItemFakeBox, 1
+		r.use(0)
+	}
+	if len(r.Oils) != MaxOils || len(r.Fakes) != MaxFakes {
+		t.Fatalf("%d oils and %d fakes after %d drops of each", len(r.Oils), len(r.Fakes), drops)
+	}
+	for i := range r.Oils {
+		want := tr.Wrap(float32(drops-MaxOils+i+1)*5*SegmentLength - KartLength)
+		if r.Oils[i].Pos != want {
+			t.Errorf("oil %d at %.0f, want the drop at %.0f", i, r.Oils[i].Pos, want)
+		}
+	}
+	for i := range r.Fakes {
+		want := tr.Wrap(float32(drops-MaxFakes+i+1)*5*SegmentLength - KartLength)
+		if r.Fakes[i].Pos != want {
+			t.Errorf("fake %d at %.0f, want the drop at %.0f", i, r.Fakes[i].Pos, want)
+		}
+	}
+}
+
+// The spin table holds the formula it was built from.
+func TestSpinWobbleTable(t *testing.T) {
+	for i := 0; i <= SpinFrames; i++ {
+		if want := float32(math.Sin(float64(i) * 0.35)); spinWobble(i) != want {
+			t.Fatalf("spin %d: %v, want %v", i, spinWobble(i), want)
+		}
+	}
+	// Out of range (a snapshot carries a spin in a byte) is clamped.
+	if spinWobble(-1) != spinWobble(0) || spinWobble(SpinFrames+50) != spinWobble(SpinFrames) {
+		t.Fatal("the index is not bounded")
+	}
+}
+
+// A dropped oil lets the kart that dropped it go: at the top class a
+// step is as long as a kart, and the sweep would catch the dropper on
+// the tick it dropped it. The kart behind still slips on it.
+func TestADroppedOilSparesItsOwner(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(600)
+	r := NewRace(tr, 2, 3, 1)
+	r.SetClass(Classes - 1)
+	top := r.Karts[0].top()
+	r.Karts[0].Pos, r.Karts[0].X, r.Karts[0].Speed = 20000, 0, top
+	r.Karts[0].Item, r.Karts[0].Uses = ItemOil, 1
+	r.Karts[1].Pos, r.Karts[1].X, r.Karts[1].Speed = 20000-3*SegmentLength, 0, top
+	in := []Input{{Accel: true, Use: true}, {Accel: true}}
+	r.Step(in)
+	if len(r.Oils) != 1 {
+		t.Fatal("the oil was not dropped")
+	}
+	in[0].Use = false
+	hit := 0
+	for i := 0; i <= ItemArm; i++ {
+		if r.Karts[0].Spin > 0 {
+			t.Fatalf("the dropper slipped on its own oil after %d ticks", i)
+		}
+		if hit == 0 && r.Karts[1].Spin > 0 {
+			hit = i
+		}
+		r.Step(in)
+	}
+	if hit == 0 {
+		t.Fatal("the kart behind never hit the oil")
+	}
+	t.Logf("the kart behind hit the oil after %d ticks", hit)
 }

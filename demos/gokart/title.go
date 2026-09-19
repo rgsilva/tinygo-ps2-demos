@@ -623,7 +623,7 @@ func (g *game) drawScene() {
 	r := g.r
 	t := &g.title
 	white := gskit.GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0)
-	pan := 12 * float32(math.Sin(float64(g.frame)*0.004))
+	pan := 12 * sinF(float32(g.frame)*0.004)
 	gskit.PrimSpriteTexture3D(r.gs, t.scene, -16+pan, -8*r.sy, 1, 0.5, 0.5, r.w+16+pan, r.h+8*r.sy, 1, titleW-0.5, titleH-0.5, white)
 	lw := float32(logoSmallW)
 	lh := lw * logoSmallH / logoSmallW * r.sy
@@ -665,26 +665,10 @@ func (r *renderer) drawLogo(tex *gskit.GSTexture, x, y, w, h float32, frame int)
 			shine = x + w*float32(t)/60
 		}
 	}
-	wave := func(i int) float32 {
-		if !logoWave {
-			return 0
-		}
-		return 2.5 * r.sy * sinTable[(frame*4+i)&255]
-	}
-	slice := func(i int, dx, dy float32, c uint64) {
-		u1, u2 := du*float32(i), du*float32(i+1)
-		if i == 0 {
-			u1 += 0.5
-		}
-		if i == logoSlices-1 {
-			u2 -= 0.5
-		}
-		gskit.PrimSpriteTexture3D(r.gs, tex, x+sw*float32(i)+dx, y+dy, 2, u1, 0.5, x+sw*float32(i+1)+dx, y+h+dy, 2, u2, logoH-0.5, c)
-	}
 	if logoShadow {
 		dark := gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x50, 0)
 		for i := 0; i < logoSlices; i++ {
-			slice(i, 4, 5*r.sy+wave(i), dark)
+			r.logoSlice(tex, x, y, h, sw, du, i, 4, 5*r.sy+logoWaveAt(r.sy, i, frame), dark)
 		}
 	}
 	for i := 0; i < logoSlices; i++ {
@@ -698,6 +682,27 @@ func (r *renderer) drawLogo(tex *gskit.GSTexture, x, y, w, h float32, frame int)
 				v += uint8(0x60 * (1 - d))
 			}
 		}
-		slice(i, 0, wave(i), gskit.GS_SETREG_RGBAQ(v, v, v, 0x80, 0))
+		r.logoSlice(tex, x, y, h, sw, du, i, 0, logoWaveAt(r.sy, i, frame), gskit.GS_SETREG_RGBAQ(v, v, v, 0x80, 0))
 	}
+}
+
+// logoWaveAt is the ripple's offset at slice i.
+func logoWaveAt(sy float32, i, frame int) float32 {
+	if !logoWave {
+		return 0
+	}
+	return 2.5 * sy * sinTable[(frame*4+i)&255]
+}
+
+// logoSlice draws slice i of the logo: sw wide, h tall, from (x, y) and
+// offset by (dx, dy), reading du texels of the sheet.
+func (r *renderer) logoSlice(tex *gskit.GSTexture, x, y, h, sw, du float32, i int, dx, dy float32, c uint64) {
+	u1, u2 := du*float32(i), du*float32(i+1)
+	if i == 0 {
+		u1 += 0.5
+	}
+	if i == logoSlices-1 {
+		u2 -= 0.5
+	}
+	gskit.PrimSpriteTexture3D(r.gs, tex, x+sw*float32(i)+dx, y+dy, 2, u1, 0.5, x+sw*float32(i+1)+dx, y+h+dy, 2, u2, logoH-0.5, c)
 }

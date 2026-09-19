@@ -20,6 +20,22 @@ func init() {
 	}
 }
 
+// The directions of the editor, each with its own repeat.
+const (
+	dirUp = iota
+	dirDown
+	dirLeft
+	dirRight
+	dirs
+)
+
+// A held direction repeats: the first after repeatFirst frames, then one
+// every repeatEvery.
+const (
+	repeatFirst = 18
+	repeatEvery = 5
+)
+
 // editor is the name entry, arcade style: NameLen slots of one
 // character, spun with up and down and stepped through with left and
 // right. The setup screen and the lobby share the one editor.
@@ -30,11 +46,29 @@ type editor struct {
 	slot int                 // the slot being spun
 	idx  [gokart.NameLen]int // each slot's character, into nameChars
 	old  string              // the name before the edit
+	held [dirs]int           // frames each direction has been held
+}
+
+// step reports whether direction d acts this frame: the press itself,
+// then the repeats while it is held.
+func (e *editor) step(d int, down bool) bool {
+	if !down {
+		e.held[d] = 0
+		return false
+	}
+	e.held[d]++
+	if n := e.held[d]; n == 1 {
+		return true
+	} else if n > repeatFirst {
+		return (n-1-repeatFirst)%repeatEvery == 0
+	}
+	return false
 }
 
 // open starts editing player who's name, driven by pad.
 func (e *editor) open(who, pad int, name string) {
 	e.on, e.who, e.pad, e.slot, e.old = true, who, pad, 0, name
+	e.held = [dirs]int{}
 	for i := range e.idx {
 		e.idx[i] = 0
 		if i < len(name) {
@@ -78,20 +112,21 @@ func (g *game) stepEditor(p libpad.ReadResult, ok bool) {
 }
 
 // stepName runs the editor for a frame on its pad's input: up and down
-// spin the slot, left and right move between slots, X or Start confirm,
-// Triangle cancels. The screen's own controls are left alone meanwhile.
+// spin the slot, left and right move between slots, held down they keep
+// going, X or Start confirm, Triangle cancels. The screen's own controls
+// are left alone meanwhile.
 func (g *game) stepName(p, held libpad.ReadResult) {
 	e := &g.editor
-	if p.Up && !held.Up {
+	if e.step(dirUp, p.Up) {
 		e.idx[e.slot] = (e.idx[e.slot] + 1) % len(nameChars)
 	}
-	if p.Down && !held.Down {
+	if e.step(dirDown, p.Down) {
 		e.idx[e.slot] = (e.idx[e.slot] + len(nameChars) - 1) % len(nameChars)
 	}
-	if p.Right && !held.Right {
+	if e.step(dirRight, p.Right) {
 		e.slot = (e.slot + 1) % gokart.NameLen
 	}
-	if p.Left && !held.Left {
+	if e.step(dirLeft, p.Left) {
 		e.slot = (e.slot + gokart.NameLen - 1) % gokart.NameLen
 	}
 	if (p.Cross && !held.Cross) || (p.Start && !held.Start) {

@@ -272,8 +272,6 @@ type game struct {
 	held2     libpad.ReadResult
 	lastMark  int  // the last race marker printed, in fifties of frames
 	netTick   int  // the console's own count of the server's ticks
-	minLead   int  // how far the clock ran ahead of the snapshots this second
-	slack     int  // frames the clock still owes back
 	green     bool // the start lights have gone green
 	was       [proto.MaxKarts]float32
 
@@ -330,7 +328,7 @@ func (g *game) restart() {
 		g.race.SetClass(st.Class)
 		g.p[0].hero = st.Karts[0]
 		g.pred = g.race.Karts[g.p[0].hero]
-		g.netTick, g.minLead, g.slack = 0, 1<<30, 0
+		g.netTick = 0
 	} else {
 		seed = uint64(g.course)*7 + uint64(g.races)
 		g.track = gokart.Courses[g.course].Build()
@@ -559,10 +557,6 @@ func (g *game) stepLocal(in [2]gokart.Input) bool {
 // maxCatchUp bounds the frames a late snapshot is carried forward by.
 const maxCatchUp = 120
 
-// clockLead is how far ahead of the newest snapshot the console's clock
-// may sit before it starts giving frames back.
-const clockLead = 3
-
 // signedGap is d along the track, negative when it points backwards.
 func signedGap(t *gokart.Track, d float32) float32 {
 	d = t.Wrap(d)
@@ -630,10 +624,13 @@ func (g *game) smoothStep(in gokart.Input) {
 		if int(n.snap.Tick) > g.netTick {
 			g.netTick = int(n.snap.Tick)
 		}
-		if lead := g.netTick - int(n.snap.Tick); lead < g.minLead {
-			g.minLead = lead
+		// A snapshot older than the clock is carried forward to it, by
+		// maxCatchUp frames at most.
+		lead := g.netTick - int(n.snap.Tick)
+		if lead > maxCatchUp {
+			lead = maxCatchUp
 		}
-		for i := g.netTick - int(n.snap.Tick); i > 0 && i <= maxCatchUp; i-- {
+		for i := 0; i < lead; i++ {
 			g.race.Coast(hero)
 		}
 		if n.predict {
@@ -653,12 +650,6 @@ func (g *game) smoothStep(in gokart.Input) {
 		if n.predict {
 			g.pred.Update(g.track, in)
 		}
-	}
-	if g.netTick%60 == 0 {
-		if g.minLead > clockLead {
-			g.slack = g.minLead - clockLead
-		}
-		g.minLead = 1 << 30
 	}
 	g.raceFrame = g.netTick - 1
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"math/rand/v2"
@@ -89,34 +90,46 @@ type server struct {
 	loss     float64           // testing: drop this share of them
 	startMsg map[string][]byte // the Start for each console, resent until it answers
 	page     *spectator        // the audience's page, nil without one
+	done     chan struct{}     // closed when the socket is gone and read has stopped
 }
 
 func newServer(conn *net.UDPConn, minKarts int) *server {
 	s := &server{conn: conn, packets: make(chan packet, 256), clients: map[string]*client{},
 		minKarts: minKarts, skill: gokart.SkillNormal, class: gokart.ClassNormal,
-		rng: rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 1))}
+		rng:  rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 1)),
+		done: make(chan struct{})}
 	go s.read()
 	return s
 }
 
-// read hands the datagrams to the loop.
+// read hands the datagrams to the loop, one buffer for all of them: the
+// loop keeps what it is given (a stall holds it), so each is copied to
+// its own length. It stops when the socket is closed, which run waits on.
 func (s *server) read() {
+	defer close(s.done)
+	buf := make([]byte, 1500)
 	for {
-		buf := make([]byte, 1500)
 		n, from, err := s.conn.ReadFromUDP(buf)
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
 			log.Print(err)
 			continue
 		}
-		s.packets <- packet{from: from, data: buf[:n]}
+		s.packets <- packet{from: from, data: append([]byte(nil), buf[:n]...)}
 	}
 }
 
-// run is the loop: packets as they come, a tick every 1/60 s.
+// run is the loop: packets as they come, a tick every 1/60 s. It returns
+// once the socket is closed.
 func (s *server) run() {
 	ticker := time.NewTicker(tickEvery)
+	defer ticker.Stop()
 	for {
 		select {
+		case <-s.done:
+			return
 		case p := <-s.packets:
 			if s.stalling() {
 				s.inbox = append(s.inbox, p) // a stall holds both ways

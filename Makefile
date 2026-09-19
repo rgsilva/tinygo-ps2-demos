@@ -152,12 +152,25 @@ PS2TEST = PS2GO_PCSX2_DIR=$(PCSX2_DIR) $(PYTHON) tools/pcsx2/ps2test.py --timeou
 check: $(BUILD)/tests.elf
 	$(PS2TEST) $<
 
+# A stripped copy of a program, for a disc or a memory card: the debug
+# information is most of the file and the console does not read it.
+# build/<name>.elf keeps its symbols, which the harness resolves addresses
+# with. The ps2sdk strip runs in the image unless one is on PATH.
+STRIP ?= $(if $(shell command -v mips64r5900el-ps2-elf-strip 2>/dev/null),mips64r5900el-ps2-elf-strip,$(DOCKER) mips64r5900el-ps2-elf-strip)
+$(BUILD)/%.strip.elf: $(BUILD)/%.elf
+	@echo "  STRIP   $@"
+	$(Q)cp $< $@
+	$(Q)$(STRIP) --strip-debug $@
+strip-%: $(BUILD)/%.strip.elf ;
+
 # Disc images of the demos, and a boot of two of them from the disc in PCSX2
-# (the BIOS reads SYSTEM.CNF and loads the ELF through the CD driver).
-$(BUILD)/%.iso: $(BUILD)/%.elf tools/mkiso.py
+# (the BIOS reads SYSTEM.CNF and loads the ELF through the CD driver). The
+# disc carries the stripped ELF.
+$(BUILD)/%.iso: $(BUILD)/%.strip.elf tools/mkiso.py
 	@echo "  MKISO   $@"
 	$(Q)$(PYTHON) tools/mkiso.py -n $(call iso_name,$*) -v $* $@ $<
 iso-%: $(BUILD)/%.iso ;
+.SECONDARY: $(patsubst %,$(BUILD)/%.strip.elf,$(DEMOS))
 iso: $(patsubst %,$(BUILD)/%.iso,$(DEMOS))
 check-iso: $(BUILD)/flappygopher.iso $(BUILD)/cube.iso
 	$(PS2TEST) --until 'Game start' --timeout 60 --elf $(BUILD)/flappygopher.elf $(BUILD)/flappygopher.iso

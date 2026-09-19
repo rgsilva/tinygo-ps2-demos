@@ -64,6 +64,9 @@ const (
 	CoinBurstGap = 90              // frames after a kick before the next one
 	CoinBurstMin = 1.01            // the kick, rolled ...
 	CoinBurstMax = 1.03            // ... between these
+	ItemArm      = 60              // ticks a dropped item ignores the kart that dropped it
+	MaxOils      = 10              // oil puddles on the road at once, the oldest dropped first
+	MaxFakes     = 10              // and fake boxes
 	PropReach    = 0.2             // |dX| to drive into an obstacle
 	PropDown     = 900             // frames a knocked obstacle stays away
 	ConeReach    = KartWidth / 2   // |dX| for a kart's bumper to touch a cone
@@ -117,10 +120,12 @@ type Missile struct {
 	Dir    float32
 }
 
-// An Oil puddle waits on the road until a kart drives over it.
+// An Oil puddle waits on the road until a kart drives over it. Arm is
+// the ticks left of the arming time, in which it lets its owner go.
 type Oil struct {
 	Pos, X float32
 	Owner  int
+	Arm    int
 	gone   bool
 }
 
@@ -130,13 +135,16 @@ type Bomb struct {
 	Pos, X float32
 	Owner  int
 	Fuse   int
+	Arm    int // ticks left before it can go off for its owner
 	gone   bool
 }
 
-// A Fake is a fake item box on the road: it spins whoever takes it.
+// A Fake is a fake item box on the road: it spins whoever takes it,
+// except its owner while Arm ticks are left.
 type Fake struct {
 	Pos, X float32
 	Owner  int
+	Arm    int
 	gone   bool
 }
 
@@ -293,6 +301,9 @@ func (r *Race) items(prev []float32, inputs []Input) {
 		}
 		for o := range r.Oils {
 			oil := &r.Oils[o]
+			if oil.Arm > 0 && oil.Owner == i {
+				continue // it was just dropped by this kart
+			}
 			dx := k.X - oil.X
 			if !oil.gone && dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, oil.Pos) {
 				r.strike(i, ItemOil)
@@ -301,6 +312,9 @@ func (r *Race) items(prev []float32, inputs []Input) {
 		}
 		for f := range r.Fakes {
 			fake := &r.Fakes[f]
+			if fake.Arm > 0 && fake.Owner == i {
+				continue // it was just dropped by this kart
+			}
 			dx := k.X - fake.X
 			if !fake.gone && dx < BoxReach && dx > -BoxReach && r.passed(prev[i], moved, fake.Pos) {
 				r.strike(i, ItemFakeBox)
@@ -316,6 +330,9 @@ func (r *Race) items(prev []float32, inputs []Input) {
 	live := r.Oils[:0]
 	for _, o := range r.Oils {
 		if !o.gone {
+			if o.Arm > 0 {
+				o.Arm--
+			}
 			live = append(live, o)
 		}
 	}
@@ -323,6 +340,9 @@ func (r *Race) items(prev []float32, inputs []Input) {
 	fakes := r.Fakes[:0]
 	for _, f := range r.Fakes {
 		if !f.gone {
+			if f.Arm > 0 {
+				f.Arm--
+			}
 			fakes = append(fakes, f)
 		}
 	}
@@ -335,8 +355,16 @@ func (r *Race) tickBombs() {
 	for b := range r.Bombs {
 		bomb := &r.Bombs[b]
 		bomb.Fuse--
+		if bomb.Arm > 0 {
+			bomb.Arm--
+		}
 		near := bomb.Fuse <= 0
 		for i := range r.Karts {
+			// The kart that dropped it neither sets it off nor is hit
+			// by it while it is arming.
+			if bomb.Arm > 0 && bomb.Owner == i {
+				continue
+			}
 			d := r.Track.Wrap(r.Karts[i].Pos - bomb.Pos)
 			if d > r.Track.Length()/2 {
 				d = r.Track.Length() - d
@@ -351,6 +379,9 @@ func (r *Race) tickBombs() {
 		bomb.gone = true
 		r.Explosions = append(r.Explosions, Explosion{Pos: bomb.Pos, X: bomb.X})
 		for i := range r.Karts {
+			if bomb.Arm > 0 && bomb.Owner == i {
+				continue
+			}
 			d := r.Track.Wrap(r.Karts[i].Pos - bomb.Pos)
 			if d > r.Track.Length()/2 {
 				d = r.Track.Length() - d
@@ -380,11 +411,19 @@ func (r *Race) use(i int) {
 	case ItemRearMissile:
 		r.Missiles = append(r.Missiles, Missile{Pos: r.Track.Wrap(k.Pos - 20), X: k.X, Owner: i, Life: MissileLife, Dir: -1})
 	case ItemOil:
-		r.Oils = append(r.Oils, Oil{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
+		if len(r.Oils) >= MaxOils {
+			copy(r.Oils, r.Oils[1:])
+			r.Oils = r.Oils[:len(r.Oils)-1]
+		}
+		r.Oils = append(r.Oils, Oil{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Arm: ItemArm})
 	case ItemBomb:
-		r.Bombs = append(r.Bombs, Bomb{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Fuse: BombFuse})
+		r.Bombs = append(r.Bombs, Bomb{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Fuse: BombFuse, Arm: ItemArm})
 	case ItemFakeBox:
-		r.Fakes = append(r.Fakes, Fake{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i})
+		if len(r.Fakes) >= MaxFakes {
+			copy(r.Fakes, r.Fakes[1:])
+			r.Fakes = r.Fakes[:len(r.Fakes)-1]
+		}
+		r.Fakes = append(r.Fakes, Fake{Pos: r.Track.Wrap(k.Pos - KartLength), X: k.X, Owner: i, Arm: ItemArm})
 	case ItemShield:
 		k.Shield = ShieldFrames
 	case ItemCoin:
@@ -524,9 +563,23 @@ func (r *Race) nearestAhead(pos, x float32, owner int, dir float32) int {
 	return best
 }
 
+// spinTable is the wobble of every spin frame, filled once: math.Sin is
+// float64, which the console does in software.
+var spinTable = func() (t [SpinFrames + 1]float32) {
+	for i := range t {
+		t[i] = float32(math.Sin(float64(i) * 0.35))
+	}
+	return
+}()
+
 // spinWobble is the steering shown by a spinning kart.
 func spinWobble(spin int) float32 {
-	return float32(math.Sin(float64(spin) * 0.35))
+	if spin < 0 {
+		spin = 0
+	} else if spin > SpinFrames {
+		spin = SpinFrames
+	}
+	return spinTable[spin]
 }
 
 // pop bursts kart i's shield.

@@ -140,6 +140,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	}
 	for i := range r.Oils {
 		r.Oils[i].X = quantized(r.Oils[i].X)
+		r.Oils[i].Arm = 0 // not sent: the server resolves the hits
 	}
 	for i := range r.Missiles {
 		r.Missiles[i].X = quantized(r.Missiles[i].X)
@@ -172,6 +173,13 @@ func TestSnapshotRoundTrip(t *testing.T) {
 			t.Fatalf("the applied race differs in %s:\n%+v\n%+v", c.name, c.a, c.b)
 		}
 	}
+	// The prop hit names a barrier, which stays up: only a knockable
+	// prop is hidden, as in the simulation.
+	if r2.Track.Segments[29].Props[0].Down != 0 {
+		t.Fatal("a prop that is not knocked away was hidden by the hit")
+	}
+	r2.Track.Segments[29].Props[0].Knock = true
+	s2.Apply(r2)
 	if r2.Track.Segments[29].Props[0].Down != r.Tick+gokart.PropDown {
 		t.Fatal("the prop hit was not applied to the track")
 	}
@@ -200,12 +208,17 @@ func TestSnapshotFitsADatagram(t *testing.T) {
 		r := busyRace(course, MaxKarts)
 		for i := 0; i < 6; i++ {
 			r.Missiles = append(r.Missiles, gokart.Missile{Life: 100, Dir: 1})
-			r.Oils = append(r.Oils, gokart.Oil{})
 			r.Bombs = append(r.Bombs, gokart.Bomb{Fuse: 100})
-			r.Fakes = append(r.Fakes, gokart.Fake{})
 			r.Bumps = append(r.Bumps, gokart.Bump{})
 			r.Hits = append(r.Hits, gokart.Hit{})
 			r.Explosions = append(r.Explosions, gokart.Explosion{})
+		}
+		// The road carries as many oils and fake boxes as the race allows.
+		for len(r.Oils) < gokart.MaxOils {
+			r.Oils = append(r.Oils, gokart.Oil{})
+		}
+		for len(r.Fakes) < gokart.MaxFakes {
+			r.Fakes = append(r.Fakes, gokart.Fake{})
 		}
 		// The worst case: every cone knocked out of its place, as they
 		// are by the end of a race.
