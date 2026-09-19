@@ -9,9 +9,13 @@ halved; an RGB PNG gets 0x80 everywhere. 8-bit RGB/RGBA, non-interlaced.
 pattern, which a smooth gradient needs (a sky bands without it); art of
 flat colors does not.
 
+--t8 writes one index byte per pixel to out.raw and a CSM1-swizzled CT32
+palette to the path given by --clut.
+
 Usage: png2raw.py [--ct16] [--dither] in.png out.raw
+       png2raw.py --t8 --clut out.clut.raw in.png out.t8.raw
 """
-import struct, sys, zlib
+import collections, struct, sys, zlib
 
 
 def decode(data):
@@ -65,14 +69,89 @@ def decode(data):
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
+def csm1_swizzle(entries):
+    """Return 256 CT32 entries in the GS CSM1 storage order."""
+    out = list(entries)
+    for base in range(0, 256, 32):
+        out[base + 8:base + 24] = entries[base + 16:base + 24] + entries[base + 8:base + 16]
+    return out
+
+
+def median_cut(colors, count):
+    """Make count RGBA representatives from a {color: pixel count} map."""
+    boxes = [list(colors.items())]
+    while len(boxes) < count:
+        best, axis, spread = -1, 0, 0
+        for i, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            ranges = [max(c[0][n] for c in box) - min(c[0][n] for c in box) for n in range(4)]
+            a = max(range(4), key=lambda n: ranges[n])
+            if ranges[a] > spread:
+                best, axis, spread = i, a, ranges[a]
+        if best < 0:
+            break
+        box = sorted(boxes.pop(best), key=lambda c: c[0][axis])
+        half, total = sum(n for _, n in box) / 2, 0
+        cut = 1
+        for cut, (_, n) in enumerate(box, 1):
+            total += n
+            if total >= half:
+                break
+        cut = min(max(cut, 1), len(box) - 1)
+        boxes.extend((box[:cut], box[cut:]))
+    palette = []
+    for box in boxes:
+        total = sum(n for _, n in box)
+        palette.append(tuple(sum(c[k] * n for c, n in box) // total for k in range(4)))
+    return palette
+
+
+def t8(px, bpp):
+    pixels = []
+    for i in range(len(px) // bpp):
+        r, g, b = px[i * bpp:i * bpp + 3]
+        a = (px[i * bpp + 3] + 1) // 2 if bpp == 4 else 0x80
+        pixels.append((r, g, b, a) if a else (0, 0, 0, 0))
+    colors = collections.Counter(pixels)
+    colors.pop((0, 0, 0, 0), None)
+    palette = [(0, 0, 0, 0)] + median_cut(colors, 255)
+    palette += [(0, 0, 0, 0)] * (256 - len(palette))
+    indices = bytearray(len(pixels))
+    for i, p in enumerate(pixels):
+        if p[3] == 0:
+            continue
+        indices[i] = min(range(1, len(palette)), key=lambda j: (p[0] - palette[j][0]) ** 2 + (p[1] - palette[j][1]) ** 2 + (p[2] - palette[j][2]) ** 2 + 4 * (p[3] - palette[j][3]) ** 2)
+    return indices, palette
+
+
 def main():
     args = sys.argv[1:]
     ct16 = "--ct16" in args
     dither = "--dither" in args
+    indexed = "--t8" in args
+    clut = None
+    if "--clut" in args:
+        n = args.index("--clut")
+        try:
+            clut = args[n + 1]
+        except IndexError:
+            raise SystemExit("--clut needs a path")
+        del args[n:n + 2]
     args = [a for a in args if not a.startswith("--")]
     src, dst = args
     w, h, bpp, px = decode(open(src, "rb").read())
-    if ct16:
+    if indexed:
+        if not clut:
+            raise SystemExit("--t8 needs --clut")
+        out, palette = t8(px, bpp)
+        while len(out) & 15:
+            out.append(0)
+        raw = bytearray()
+        for r, g, b, a in csm1_swizzle(palette):
+            raw += bytes((r, g, b, a))
+        open(clut, "wb").write(raw)
+    elif ct16:
         out = bytearray(w * h * 2)
         for i in range(w * h):
             d = BAYER[i // w % 4][i % w % 4] // 2 if dither else 0

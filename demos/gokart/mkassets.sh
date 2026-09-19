@@ -1,14 +1,22 @@
 #!/bin/sh
 # Sprite sheets for gokart from the source PNGs (not in git): mkassets.sh SRC_DIR
-# *.16.png become 16-bit textures (1-bit alpha): the big opaque sheets.
 set -e
 src=${1:?source directory}
 out=$(dirname "$0")/assets
 mk="python3 $(dirname "$0")/../../tools/mksheet.py"
+png2raw="python3 $(dirname "$0")/../../tools/png2raw.py"
+recolor="python3 $(dirname "$0")/../../tools/recolor.py"
 tmp=$(mktemp -d)
-for c in red green yellow orange pink blue purple white; do
-	$mk --frames 3 --cell 128x128 "$src/kart-$c.png" "$out/kart_$c.16.png"
-	$mk --frames 3 --cell 160x160 "$src/kart-$c.png" "$out/hero_$c.png"
+for s in kart hero; do
+	case $s in
+	kart) cell=128 ;;
+	hero) cell=160 ;;
+	esac
+	$mk --frames 3 --cell ${cell}x${cell} "$src/kart-red.png" "$out/$s.t8.png"
+	$png2raw --t8 --clut "$out/${s}_red.clut.raw" "$out/$s.t8.png" "$out/$s.t8.raw"
+	for c in green yellow orange pink blue purple white; do
+		$recolor "$src/kart-red.png" "$src/kart-$c.png" "$out/${s}_red.clut.raw" "$out/${s}_${c}.clut.raw"
+	done
 done
 icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox coin bullet"
 for i in $icons; do

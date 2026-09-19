@@ -324,27 +324,15 @@ func (g *game) enter(mode int) {
 	case modeRace:
 		split := g.players > 1
 		g.setScreen(split)
-		// The players' sheets in the colors the race gives them, and a
-		// kart sheet slot for every color on the grid.
-		colors := g.localColors()
+		// The players' sheets are selected by their race colors.
 		if g.online {
 			g.p[0].color = g.net.start.Colors[g.net.start.Karts[0]]
-			colors = g.net.start.Colors
 		}
-		g.r.fillKartSlots(colors)
-		if split {
-			// Each view's player comes from its color's kart slot.
-			for i := range g.p {
-				g.p[i].r.hero = g.r.karts[g.r.kartSlot[g.p[i].color]]
-				g.p[i].r.heroCellPx = kartCell
-			}
-		} else {
-			g.r.heroTex.SetData(heroSheets[g.p[0].color])
-			g.p[0].r.hero = g.r.heroTex
-			g.p[0].r.heroCellPx = heroCell
+		for i := range g.p {
+			g.p[i].r.hero = g.r.heroes[g.p[i].color]
 		}
 		if from != modeScore {
-			g.r.loadRace(split)
+			g.r.loadRace()
 		}
 		g.restart()
 		if from != modeScore {

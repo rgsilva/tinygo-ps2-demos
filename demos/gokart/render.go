@@ -82,30 +82,27 @@ type renderer struct {
 	depth   float32 // camera depth, 1/tan(fov/2)
 	playerZ float32 // distance from the camera to the player's kart
 
-	theme      *theme
-	baseMark   uint32                              // VRAM after the base set (font, discs)
-	vramMark   uint32                              // VRAM after the race set; a course's come after
-	raceSet    []*gskit.GSTexture                  // the textures every race needs, uploaded by loadRace
-	karts      [gokart.ColorSlots]*gskit.GSTexture // the colors this race shows (fillKartSlots)
-	kartSlot   [gokart.Colors]int                  // the slot each color was given
-	kartsUsed  int                                 // slots the race fills, the only ones uploaded
-	hero       *gskit.GSTexture                    // the view's player: heroTex, or its color's kart slot in a split view
-	heroTex    *gskit.GSTexture                    // CT32, for one view
-	heroCellPx float32                             // the hero texture's cell: heroCell, or kartCell from a slot
-	scenery    *gskit.GSTexture
-	finish     *gskit.GSTexture
-	backdrop   *gskit.GSTexture
-	lamps      *gskit.GSTexture
-	banners    *gskit.GSTexture
-	items      *gskit.GSTexture // HUD icons and the shield bubble
-	road       *gskit.GSTexture // box, missile, oil, bomb on the road
-	explosion  *gskit.GSTexture
-	bullet     *gskit.GSTexture
-	trophy     *gskit.GSTexture // the gopher on the podium, uploaded by the standings screen
-	trophyIn   bool             // the trophy is in VRAM
-	ink        *gskit.GSTexture
-	dirtTex    *gskit.GSTexture
-	font       *gskit.GSFont
+	theme     *theme
+	baseMark  uint32             // VRAM after the base set (font, discs)
+	vramMark  uint32             // VRAM after the race set; a course's come after
+	raceSet   []*gskit.GSTexture // the textures every race needs, uploaded by loadRace
+	karts     [gokart.Colors]*gskit.GSTexture
+	heroes    [gokart.Colors]*gskit.GSTexture
+	hero      *gskit.GSTexture
+	scenery   *gskit.GSTexture
+	finish    *gskit.GSTexture
+	backdrop  *gskit.GSTexture
+	lamps     *gskit.GSTexture
+	banners   *gskit.GSTexture
+	items     *gskit.GSTexture // HUD icons and the shield bubble
+	road      *gskit.GSTexture // box, missile, oil, bomb on the road
+	explosion *gskit.GSTexture
+	bullet    *gskit.GSTexture
+	trophy    *gskit.GSTexture // the gopher on the podium, uploaded by the standings screen
+	trophyIn  bool             // the trophy is in VRAM
+	ink       *gskit.GSTexture
+	dirtTex   *gskit.GSTexture
+	font      *gskit.GSFont
 
 	mapRing  [mapPoints][2]float32 // the course's shape on the minimap (setMap)
 	fog      [drawDistance]float32 // 1 near .. 0 far
@@ -311,29 +308,6 @@ func (r *renderer) loadBase() {
 	debug.Serialf("vram base %d KB\n", r.baseMark/1024)
 }
 
-// fillKartSlots hands the race's colors a kart sheet slot each, in the
-// order they appear on the grid; a color the race does not show keeps
-// slot 0. The slots it leaves over stay out of VRAM. Call it before
-// loadRace, which uploads the filled ones.
-func (r *renderer) fillKartSlots(colors []int) {
-	for i := range r.kartSlot {
-		r.kartSlot[i] = 0
-	}
-	var filled [gokart.Colors]bool
-	n := 0
-	for _, c := range colors {
-		if c < 0 || c >= gokart.Colors || filled[c] || n >= len(r.karts) {
-			continue
-		}
-		filled[c] = true
-		r.kartSlot[c] = n
-		r.karts[n].SetData(kartSheets[c])
-		n++
-	}
-	r.kartsUsed = n
-	debug.Serialf("kart slots %d\n", n)
-}
-
 // uploadTrophy puts the trophy in VRAM past the race's textures, for the
 // standings screen; loadRace and loadTitle take the room back.
 func (r *renderer) uploadTrophy() {
@@ -353,22 +327,12 @@ func (r *renderer) upload(tex *gskit.GSTexture) {
 }
 
 // loadRace puts the race set in VRAM after the base set (over whatever
-// the title screens had there), then the player's sheet on a screen of
-// its own; the course's textures follow.
-func (r *renderer) loadRace(split bool) {
+// the title screens had there); the course's textures follow.
+func (r *renderer) loadRace() {
 	gskit.VRAMRelease(r.gs, r.baseMark)
 	r.trophyIn = false
-	// The kart sheets first, only the slots the race fills.
-	for _, tex := range r.karts[:r.kartsUsed] {
-		r.upload(tex)
-	}
 	for _, tex := range r.raceSet {
 		r.upload(tex)
-	}
-	// The player's own sheet; a split view draws its player from the
-	// kart slots instead, small as it is there.
-	if !split {
-		r.upload(r.heroTex)
 	}
 	r.vramMark = gskit.VRAMMark(r.gs)
 	r.theme = nil
@@ -627,7 +591,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 				r.trail(o.Pos-150, o.X, frame)
 			}
 		} else {
-			r.addSprite(dz, r.karts[r.kartSlot[o.Color]], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+			r.addSprite(dz, r.karts[o.Color%gokart.Colors], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
 		}
 		r.clipLast(r.segs[n].clip)
 		if o.Star > 0 {
@@ -1263,8 +1227,7 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 	y := r.h - 12*r.sy + bob*r.sy
 	// A soft elliptical shadow: the puff disc, black, squashed.
 	gskit.PrimSpriteTexture3D(r.gs, r.puffTex, x-sw*0.46, y-sh*0.16, 2, 0, 0, x+sw*0.46, y+sh*0.06, 2, puffSize, puffSize, colHeroShadow)
-	cell := r.heroCellPx
-	u1, u2 := float32(fr)*cell+0.5, float32(fr+1)*cell-0.5
+	u1, u2 := float32(fr)*heroCell+0.5, float32(fr+1)*heroCell-0.5
 	if flip {
 		u1, u2 = u2, u1
 	}
@@ -1287,7 +1250,7 @@ func (r *renderer) drawHero(k *gokart.Kart, frame int) {
 		}
 		return
 	}
-	gskit.PrimSpriteTexture3D(r.gs, r.hero, x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, cell, white)
+	gskit.PrimSpriteTexture3D(r.gs, r.hero, x-sw/2, y-sh, 3, u1, 0, x+sw/2, y, 3, u2, heroCell, white)
 	if r.heroIndex < len(r.kartAt) {
 		r.kartAt[r.heroIndex] = kartScreen{x: x, y: y, w: sw, visible: true}
 	}

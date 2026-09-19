@@ -4,7 +4,7 @@ package gokart
 // show: the console holds that many kart sheets in VRAM.
 const (
 	Colors     = 8
-	ColorSlots = 6
+	ColorSlots = 8
 )
 
 // ColorNames names the colors on the screens that choose one.

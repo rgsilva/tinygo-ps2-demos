@@ -13,8 +13,11 @@ import (
 
 // GSTexture is a gsKit texture (GSTEXTURE) in C memory.
 type GSTexture struct {
-	native *C.struct_gsTexture
-	data   []byte // keeps the pixel data alive while the native struct points at it
+	native   *C.struct_gsTexture
+	data     []byte // keeps the pixel data alive while the native struct points at it
+	clut     []byte // keeps the palette alive while the native struct points at it
+	base     *GSTexture
+	variants []*GSTexture
 }
 
 // NewTexture allocates a texture of the given size, pixel format (GS_PSM_*)
@@ -37,12 +40,42 @@ func (t *GSTexture) VRAM() uint32         { return uint32(t.native.Vram) }
 // Size is the texture's size in VRAM.
 func (t *GSTexture) Size() int { return TextureSize(t.Width(), t.Height(), t.PSM()) }
 
+// SetPalette attaches a 256-entry CT32 CSM1 palette to an indexed texture.
+func (t *GSTexture) SetPalette(clut []byte) {
+	if len(clut) != 256*4 {
+		panic("gskit: palette is not 1024 bytes")
+	}
+	t.clut = clut
+	t.native.Clut = (*C.uint)(unsafe.Pointer(&clut[0]))
+	t.native.ClutPSM = C.uchar(GS_PSM_CT32)
+	t.native.ClutStorageMode = C.uchar(C.GS_CLUT_STORAGE_CSM1)
+}
+
+// Variant returns a palette variant of t. Reupload the base to upload its
+// pixels and every variant's palette after a VRAMRelease.
+func (t *GSTexture) Variant(clut []byte) *GSTexture {
+	if t.base != nil {
+		panic("gskit: variants cannot have variants")
+	}
+	native := (*C.struct_gsTexture)(C.calloc(1, C.size_t(unsafe.Sizeof(C.struct_gsTexture{}))))
+	*native = *t.native
+	v := &GSTexture{native: native, data: t.data, base: t}
+	v.SetPalette(clut)
+	t.variants = append(t.variants, v)
+	return v
+}
+
 // Upload sends the pixel data (raw, in the texture's format, 16-byte
 // aligned) to VRAM, allocating the VRAM on the first call.
 func (t *GSTexture) Upload(gs GSGlobal, data []byte) error {
+	if t.base != nil {
+		return t.base.Upload(gs, data)
+	}
 	if len(data) == 0 {
 		return fmt.Errorf("gskit: empty texture data")
 	}
+	t.data = data
+	t.native.Mem = (*C.uint)(unsafe.Pointer(&data[0]))
 	if t.native.Vram == 0 {
 		vram, err := VRAMAlloc(gs, t.Size(), GSKIT_ALLOC_USERBUFFER)
 		if err != nil {
@@ -50,8 +83,34 @@ func (t *GSTexture) Upload(gs GSGlobal, data []byte) error {
 		}
 		t.native.Vram = C.uint(vram)
 	}
-	t.native.Mem = (*C.uint)(unsafe.Pointer(&data[0]))
-	t.data = data
+	if err := t.uploadSelf(gs); err != nil {
+		return err
+	}
+	for _, v := range t.variants {
+		v.native.Vram = t.native.Vram
+		v.native.VramClut = 0
+		v.data = t.data
+		v.native.Mem = t.native.Mem
+		if err := v.uploadSelf(gs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *GSTexture) uploadSelf(gs GSGlobal) error {
+	if t.PSM() == GS_PSM_T8 {
+		if len(t.clut) != 256*4 {
+			return fmt.Errorf("gskit: T8 texture has no 1024-byte palette")
+		}
+		if t.native.VramClut == 0 {
+			vram, err := VRAMAlloc(gs, 256*4, GSKIT_ALLOC_USERBUFFER)
+			if err != nil {
+				return err
+			}
+			t.native.VramClut = C.uint(vram)
+		}
+	}
 	C.gsKit_texture_upload(gs.toNative(), t.native)
 	return nil
 }
@@ -62,7 +121,11 @@ func (t *GSTexture) SetData(data []byte) { t.data = data }
 // Reupload sends the texture's data into newly allocated VRAM, after a
 // VRAMRelease, or for the first time after SetData.
 func (t *GSTexture) Reupload(gs GSGlobal) error {
+	if t.base != nil {
+		return t.base.Reupload(gs)
+	}
 	t.native.Vram = 0
+	t.native.VramClut = 0
 	return t.Upload(gs, t.data)
 }
 
@@ -72,6 +135,7 @@ func (t *GSTexture) Free() {
 	C.free(unsafe.Pointer(t.native))
 	t.native = nil
 	t.data = nil
+	t.clut = nil
 }
 
 func TextureSize(width, height, psm int) int {

@@ -98,14 +98,21 @@ func main() {
 		return t
 	}
 	ct16 := gskit.GS_PSM_CT16
-	// The kart sheets of the race's colors: filled in by fillKartSlots
-	// and uploaded by loadRace, which skips the slots the race leaves.
-	for i := range r.karts {
-		r.karts[i] = gskit.NewTexture(kartFrames*kartCell, kartCell, ct16, gskit.GS_FILTER_LINEAR)
+	kartBase := gskit.NewTexture(kartFrames*kartCell, kartCell, gskit.GS_PSM_T8, gskit.GS_FILTER_LINEAR)
+	kartBase.SetData(texKart)
+	kartBase.SetPalette(kartPalettes[0])
+	r.karts[0] = kartBase
+	for i := 1; i < gokart.Colors; i++ {
+		r.karts[i] = kartBase.Variant(kartPalettes[i])
 	}
-	// The players' sheets come after the set, in the colors of the race
-	// (see enter).
-	r.heroTex = gskit.NewTexture(kartFrames*heroCell, heroCell, gskit.GS_PSM_CT32, gskit.GS_FILTER_LINEAR)
+	heroBase := gskit.NewTexture(kartFrames*heroCell, heroCell, gskit.GS_PSM_T8, gskit.GS_FILTER_LINEAR)
+	heroBase.SetData(texHero)
+	heroBase.SetPalette(heroPalettes[0])
+	r.heroes[0] = heroBase
+	for i := 1; i < gokart.Colors; i++ {
+		r.heroes[i] = heroBase.Variant(heroPalettes[i])
+	}
+	r.raceSet = append(r.raceSet, kartBase, heroBase)
 	r.dirtTex = load(dirtSize, dirtSize, ct16, texDirt)
 	r.finish = load(finishW, finishH, ct16, texFinish)
 	// The courses' own textures go after the shared ones and are swapped

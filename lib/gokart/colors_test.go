@@ -25,14 +25,14 @@ func TestAssignColors(t *testing.T) {
 		distinct int // colors in the race
 		twice    int // colors on two karts
 	}{
-		{"one player", []int{0}, 7, 6, 2},
-		{"two players", []int{0, 1}, 6, 6, 2},
-		{"four players", []int{0, 1, 2, 3}, 4, 6, 2},
+		{"one player", []int{0}, 7, 8, 0},
+		{"two players", []int{0, 1}, 6, 8, 0},
+		{"four players", []int{0, 1, 2, 3}, 4, 8, 0},
 		{"short field", []int{0}, 3, 4, 0},
-		{"late colors", []int{7, 5}, 6, 6, 2},
+		{"late colors", []int{7, 5}, 6, 8, 0},
 		{"no bots", []int{2, 4}, 0, 2, 0},
-		{"no players", nil, 8, 6, 2},
-		{"crowded", []int{0, 1, 2, 3, 4, 5}, 2, 6, 2},
+		{"no players", nil, 8, 8, 0},
+		{"crowded", []int{0, 1, 2, 3, 4, 5}, 2, 8, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -57,7 +57,8 @@ dir_net = tests/net
 IRX = freesio2 freepad ps2dev9 netman smap ps2ip-nm ps2ip ps2ips
 IRX_FILES = $(addprefix lib/iop/,$(addsuffix .irx,$(IRX)))
 # Raw GS textures made from the demos' PNGs (rule below).
-RAW_FILES = $(patsubst %.png,%.raw,$(wildcard demos/*/assets/*.png))
+RAW_FILES = $(patsubst %.png,%.raw,$(wildcard demos/*/assets/*.png)) \
+	$(wildcard demos/gokart/assets/kart_*.clut.raw demos/gokart/assets/hero_*.clut.raw)
 
 # ---------------------------------------------------------------------------
 # Tools and flags
@@ -122,6 +123,14 @@ $(BUILD)/%.elf: $(GO_SOURCES) $(IRX_FILES) $(RAW_FILES) $(MAKEFILES_) | $(BUILD)
 %.16.raw: %.16.png tools/png2raw.py
 	@echo "  PNG2RAW $@ (CT16)"
 	$(Q)$(PYTHON) tools/png2raw.py --ct16 $< $@
+# GoKart's kart sheets are 8-bit indices with their red palette made at the
+# same time. mkassets.sh writes the other color palettes.
+demos/gokart/assets/kart.t8.raw: demos/gokart/assets/kart.t8.png tools/png2raw.py
+	@echo "  PNG2RAW $@ (T8)"
+	$(Q)$(PYTHON) tools/png2raw.py --t8 --clut demos/gokart/assets/kart_red.clut.raw $< $@
+demos/gokart/assets/hero.t8.raw: demos/gokart/assets/hero.t8.png tools/png2raw.py
+	@echo "  PNG2RAW $@ (T8)"
+	$(Q)$(PYTHON) tools/png2raw.py --t8 --clut demos/gokart/assets/hero_red.clut.raw $< $@
 # The cover fills the screen with a sky: it needs the dither.
 demos/gokart/assets/cover.16.raw: demos/gokart/assets/cover.16.png tools/png2raw.py
 	@echo "  PNG2RAW $@ (CT16, dithered)"

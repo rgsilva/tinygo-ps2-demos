@@ -6,58 +6,62 @@ import (
 	"ps2go/lib/gokart"
 )
 
-// Sprite sheets (raw, 16-byte aligned for the GS DMA; *.16 are CT16, the
-// rest CT32 with smooth alpha), made from the PNGs next to them by
-// tools/png2raw.py (make); the PNGs come from mkassets.sh.
+// Sprite sheets and CSM1 palettes, made from the PNGs by mkassets.sh.
 var (
 	//go:align 16
-	//go:embed assets/kart_red.16.raw
-	texKartRed []byte
+	//go:embed assets/kart.t8.raw
+	texKart []byte
 	//go:align 16
-	//go:embed assets/kart_green.16.raw
-	texKartGreen []byte
+	//go:embed assets/hero.t8.raw
+	texHero []byte
 	//go:align 16
-	//go:embed assets/kart_yellow.16.raw
-	texKartYellow []byte
+	//go:embed assets/kart_red.clut.raw
+	kartRed []byte
 	//go:align 16
-	//go:embed assets/kart_orange.16.raw
-	texKartOrange []byte
+	//go:embed assets/kart_green.clut.raw
+	kartGreen []byte
 	//go:align 16
-	//go:embed assets/kart_pink.16.raw
-	texKartPink []byte
+	//go:embed assets/kart_yellow.clut.raw
+	kartYellow []byte
 	//go:align 16
-	//go:embed assets/kart_blue.16.raw
-	texKartBlue []byte
+	//go:embed assets/kart_orange.clut.raw
+	kartOrange []byte
 	//go:align 16
-	//go:embed assets/kart_purple.16.raw
-	texKartPurple []byte
+	//go:embed assets/kart_pink.clut.raw
+	kartPink []byte
 	//go:align 16
-	//go:embed assets/kart_white.16.raw
-	texKartWhite []byte
+	//go:embed assets/kart_blue.clut.raw
+	kartBlue []byte
 	//go:align 16
-	//go:embed assets/hero_red.raw
-	texHeroRed []byte
+	//go:embed assets/kart_purple.clut.raw
+	kartPurple []byte
 	//go:align 16
-	//go:embed assets/hero_green.raw
-	texHeroGreen []byte
+	//go:embed assets/kart_white.clut.raw
+	kartWhite []byte
 	//go:align 16
-	//go:embed assets/hero_yellow.raw
-	texHeroYellow []byte
+	//go:embed assets/hero_red.clut.raw
+	heroRed []byte
 	//go:align 16
-	//go:embed assets/hero_orange.raw
-	texHeroOrange []byte
+	//go:embed assets/hero_green.clut.raw
+	heroGreen []byte
 	//go:align 16
-	//go:embed assets/hero_pink.raw
-	texHeroPink []byte
+	//go:embed assets/hero_yellow.clut.raw
+	heroYellow []byte
 	//go:align 16
-	//go:embed assets/hero_blue.raw
-	texHeroBlue []byte
+	//go:embed assets/hero_orange.clut.raw
+	heroOrange []byte
 	//go:align 16
-	//go:embed assets/hero_purple.raw
-	texHeroPurple []byte
+	//go:embed assets/hero_pink.clut.raw
+	heroPink []byte
 	//go:align 16
-	//go:embed assets/hero_white.raw
-	texHeroWhite []byte
+	//go:embed assets/hero_blue.clut.raw
+	heroBlue []byte
+	//go:align 16
+	//go:embed assets/hero_purple.clut.raw
+	heroPurple []byte
+	//go:align 16
+	//go:embed assets/hero_white.clut.raw
+	heroWhite []byte
 	//go:align 16
 	//go:embed assets/scenery.16.raw
 	texScenery []byte
@@ -126,11 +130,10 @@ const (
 	heroCell   = 160 // pixels per frame in the hero sheets (the player's kart)
 )
 
-// The kart sheets by color (gokart.ColorNames), opponent and hero size;
-// a split view draws its player from the opponent sheets.
+// The kart palettes by color (gokart.ColorNames).
 var (
-	kartSheets = [gokart.Colors][]byte{texKartRed, texKartGreen, texKartYellow, texKartOrange, texKartPink, texKartBlue, texKartPurple, texKartWhite}
-	heroSheets = [gokart.Colors][]byte{texHeroRed, texHeroGreen, texHeroYellow, texHeroOrange, texHeroPink, texHeroBlue, texHeroPurple, texHeroWhite}
+	kartPalettes = [gokart.Colors][]byte{kartRed, kartGreen, kartYellow, kartOrange, kartPink, kartBlue, kartPurple, kartWhite}
+	heroPalettes = [gokart.Colors][]byte{heroRed, heroGreen, heroYellow, heroOrange, heroPink, heroBlue, heroPurple, heroWhite}
 )
 
 // Sheet sizes in pixels.
