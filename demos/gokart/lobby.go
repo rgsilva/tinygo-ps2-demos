@@ -139,29 +139,31 @@ func (g *game) drawLobby() {
 	gskit.PrimSpriteTexture3D(r.gs, t.scene, -16, -8*r.sy, 1, 0.5, 0.5, r.w+16, r.h+8*r.sy, 1, titleW-0.5, titleH-0.5, white)
 	gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 2, gskit.GS_SETREG_RGBAQ(0, 0, 0, 0x50, 0))
 	hudGold(r, 44, 20*r.sy, 2, "LOCAL NETWORK")
-	// The column the lines' values start in, past their labels.
-	const valueX = 168
-	y := 50 * r.sy
+	// The column the lines' values start in, past their labels, and the
+	// pitch of the lines: eight players, two names of this console's
+	// own and the help below them all have to fit on the screen.
+	const valueX, row, gap = 168, 18, 6
+	y := 44 * r.sy
 	switch n.state {
 	case netLobby:
 		hudText(r, 44, y, 2, n.address(g.frame))
-		y += 30 * r.sy
+		y += (row + 6) * r.sy
 		hudText(r, 44, y, 2, "COURSE < "+gokart.Courses[n.lobby.Course].Name+" >")
-		y += 20 * r.sy
+		y += row * r.sy
 		skill := n.lobby.Skill
 		if n.req.Skill >= 0 {
 			skill = n.req.Skill
 		}
 		hudText(r, 44, y, 2, "BOTS   < "+gokart.SkillNames[skill%gokart.Skills]+" >")
-		y += 20 * r.sy
+		y += row * r.sy
 		class := n.lobby.Class
 		if n.req.Class >= 0 {
 			class = n.req.Class
 		}
 		hudText(r, 44, y, 2, "CLASS  < "+gokart.ClassNames[class%gokart.Classes]+" >")
-		y += 20 * r.sy
+		y += row * r.sy
 		hudText(r, 44, y, 2, "LAPS     "+countText[clamp(n.laps(), len(countText)-1)])
-		y += 20 * r.sy
+		y += row * r.sy
 		// This console's names, edited in place.
 		for i := 0; i < n.players; i++ {
 			label := "NAME"
@@ -182,9 +184,9 @@ func (g *game) drawLobby() {
 			} else {
 				hudText(r, valueX, y, 2, name)
 			}
-			y += 20 * r.sy
+			y += row * r.sy
 		}
-		y += 6 * r.sy
+		y += gap * r.sy
 		// In columns: the name, then the color, then READY, so that
 		// nothing has to be formatted on every frame.
 		const colorX, gopherX, readyX = 200, 340, 460 // past an eight-letter name, a six-letter color
@@ -203,13 +205,13 @@ func (g *game) drawLobby() {
 			if ready {
 				hudGold(r, readyX, y, 2, "READY")
 			}
-			y += 20 * r.sy
+			y += row * r.sy
 		}
 		for i := len(n.lobby.Slots); i < 5; i++ {
 			hudText(r, 44, y, 2, "\x03 BOT")
-			y += 20 * r.sy
+			y += row * r.sy
 		}
-		y += 10 * r.sy
+		y += gap * r.sy
 		switch {
 		case n.lobby.Racing:
 			hudGold(r, 44, y, 2, "A RACE IS ON, WAIT FOR IT TO END")

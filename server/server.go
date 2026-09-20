@@ -14,14 +14,50 @@ import (
 
 const (
 	tickEvery    = time.Second / 60
-	lobbyEvery   = 6               // ticks between lobby states
-	startAfter   = 180             // countdown ticks once everyone is ready
-	endAfter     = 600             // ticks after the last player finishes before the lobby
-	raceLimit    = 60 * 60 * 5     // ticks a race may last
-	silence      = 5 * time.Second // without a datagram, a console is gone
-	inputBacklog = 3               // queued inputs beyond which the oldest are dropped
-	endRepeats   = 60              // ticks the End is repeated
+	lobbyEvery   = 6                    // ticks between lobby states
+	startAfter   = 180                  // countdown ticks once everyone is ready
+	endAfter     = 600                  // ticks after the last player finishes before the lobby
+	raceLimit    = 60 * 60 * 5          // ticks a race may last
+	silence      = 5 * time.Second      // without a datagram, a console is gone
+	inputBacklog = 3                    // queued inputs beyond which the oldest are dropped
+	endRepeats   = 60                   // ticks the End is repeated
+	lateTick     = 2 * time.Millisecond // a ticker event later than this is counted late
+	statsEvery   = 60 * 10              // ticks between the loop's reports during a race
 )
+
+// loopStats is what the tick loop costs: the work of a tick (the race
+// and the sends) and the ticker events that came late.
+type loopStats struct {
+	n    int
+	sum  time.Duration
+	max  time.Duration
+	late int
+}
+
+func (l *loopStats) add(work, late time.Duration) {
+	l.n++
+	l.sum += work
+	if work > l.max {
+		l.max = work
+	}
+	if late > lateTick {
+		l.late++
+	}
+}
+
+// report is the summary of the window, which it then clears.
+func (l *loopStats) report() string {
+	var mean time.Duration
+	if l.n > 0 {
+		mean = l.sum / time.Duration(l.n)
+	}
+	s := fmt.Sprintf("%d ticks, work mean %.2f ms max %.2f ms, %d late (>%s)",
+		l.n, millis(mean), millis(l.max), l.late, lateTick)
+	*l = loopStats{}
+	return s
+}
+
+func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 
 // A packet is a datagram with its sender.
 type packet struct {
@@ -90,6 +126,8 @@ type server struct {
 	held     [][]byte      // and on the way out
 	heldTo   []*net.UDPAddr
 	loss     float64           // testing: drop this share of them
+	window   loopStats         // the loop's cost since the last report
+	total    loopStats         // and over the whole race
 	startMsg map[string][]byte // the Start for each console, resent until it answers
 	page     *spectator        // the audience's page, nil without one
 	done     chan struct{}     // closed when the socket is gone and read has stopped
@@ -142,8 +180,13 @@ func (s *server) run() {
 			}
 			s.inbox = s.inbox[:0]
 			s.handle(p)
-		case <-ticker.C:
+		case t := <-ticker.C:
+			late := time.Since(t)
+			at := time.Now()
 			s.step()
+			work := time.Since(at)
+			s.window.add(work, late)
+			s.total.add(work, late)
 		}
 	}
 }
@@ -534,6 +577,9 @@ func (s *server) raceStep() {
 	if s.tick%lobbyEvery == 0 {
 		s.sendLobby() // for consoles waiting the race out
 	}
+	if s.tick%statsEvery == 0 {
+		log.Printf("race %d tick %d, %d consoles: %s", s.races, s.tick, len(s.clients), s.window.report())
+	}
 
 	humans := 0
 	done := true
@@ -557,6 +603,9 @@ func (s *server) raceStep() {
 
 // end closes the race: End is repeated for a while, then the lobby.
 func (s *server) end() {
+	if s.ending == 0 {
+		log.Printf("race %d over the wire: %s", s.races, s.total.report())
+	}
 	data := (&proto.End{}).Encode()
 	for _, c := range s.clients {
 		if c.karts[0] >= 0 {
