@@ -56,9 +56,9 @@ type Hello struct {
 }
 
 // Lobby is a console's lobby choices: whether its players are ready,
-// their colors and names, and a course and a bot skill it asks for (-1
-// for no change). The names come with every Lobby, so that an edit
-// reaches the server.
+// their colors and names, and a course, a bot skill, an engine class
+// and a lap count it asks for (-1 for no change). The names come with
+// every Lobby, so that an edit reaches the server.
 type Lobby struct {
 	Ready   bool
 	Colors  [MaxLocal]int
@@ -66,6 +66,7 @@ type Lobby struct {
 	Course  int
 	Skill   int
 	Class   int // the engine class, -1 for no change
+	Laps    int // the laps of the next race, -1 for no change
 	Names   [MaxLocal]string
 }
 

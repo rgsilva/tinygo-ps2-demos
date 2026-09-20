@@ -99,7 +99,24 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 		if p.Select && !g.held.Select {
 			n.req.Class = cycle(n.req.Class, n.lobby.Class, 1, gokart.Classes)
 		}
+		if p.Circle && !g.held.Circle {
+			n.req.Laps = stepLaps(n.laps(), 1)
+		}
 	}
+}
+
+// laps is the lap count the lobby stands at: what this console has
+// asked for if it has, else what the server last said, the default
+// until one of them is in range.
+func (n *netClient) laps() int {
+	v := n.lobby.Laps
+	if n.req.Laps >= 0 {
+		v = n.req.Laps
+	}
+	if v < gokart.MinLaps || v > gokart.MaxLaps {
+		return gokart.Laps
+	}
+	return v
 }
 
 // cycle steps a lobby choice by step: from asked (what this console has
@@ -143,6 +160,8 @@ func (g *game) drawLobby() {
 		}
 		hudText(r, 44, y, 2, "CLASS  < "+gokart.ClassNames[class%gokart.Classes]+" >")
 		y += 20 * r.sy
+		hudText(r, 44, y, 2, "LAPS     "+countText[clamp(n.laps(), len(countText)-1)])
+		y += 20 * r.sy
 		// This console's names, edited in place.
 		for i := 0; i < n.players; i++ {
 			label := "NAME"
@@ -168,7 +187,7 @@ func (g *game) drawLobby() {
 		y += 6 * r.sy
 		// In columns: the name, then the color, then READY, so that
 		// nothing has to be formatted on every frame.
-		const colorX, gopherX, readyX = 170, 265, 360
+		const colorX, gopherX, readyX = 200, 340, 460 // past an eight-letter name, a six-letter color
 		for i, s := range n.lobby.Slots {
 			color, gopher, ready := gokart.ColorNames[s.Color%gokart.Colors], gokart.ColorNames[s.Gopher%gokart.Colors], s.Ready
 			mine := i == n.slots[0]
@@ -176,7 +195,7 @@ func (g *game) drawLobby() {
 				hudText(r, 20, y, 2, ">")
 				color, gopher, ready = gokart.ColorNames[n.req.Colors[0]], gokart.ColorNames[n.req.Gophers[0]], n.req.Ready
 				hudText(r, colorX-20, y, 2, "<")
-				hudText(r, colorX+90, y, 2, ">")
+				hudText(r, colorX+108, y, 2, ">")
 			}
 			hudText(r, 44, y, 2, s.Name)
 			hudText(r, colorX, y, 2, color)
@@ -203,8 +222,9 @@ func (g *game) drawLobby() {
 		if g.editor.on {
 			drawNameHints(r, 44, r.h-54*r.sy)
 		} else {
-			hudText(r, 44, r.h-74*r.sy, 2, "X READY   < > COLOR   L1 R1 GOPHER   SQUARE NAME")
-			hudText(r, 44, r.h-54*r.sy, 2, "L2 R2 COURSE    UP DOWN BOTS    SELECT CLASS")
+			hudText(r, 44, r.h-94*r.sy, 2, "X READY   < > COLOR   SQUARE NAME")
+			hudText(r, 44, r.h-74*r.sy, 2, "L1 R1 GOPHER   L2 R2 COURSE   UP DOWN BOTS")
+			hudText(r, 44, r.h-54*r.sy, 2, "SELECT CLASS   CIRCLE LAPS")
 		}
 	case netFailed:
 		hudText(r, 44, y, 2, n.status)

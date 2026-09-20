@@ -159,7 +159,7 @@ func (sp *spectator) stream(w http.ResponseWriter, r *http.Request) {
 
 // frame is the server's state as the page shows it.
 func (s *server) frame() *frame {
-	f := &frame{State: "lobby", Course: s.course, Name: gokart.Courses[s.course].Name, Laps: gokart.Laps,
+	f := &frame{State: "lobby", Course: s.course, Name: gokart.Courses[s.course].Name, Laps: s.laps,
 		Class: gokart.ClassNames[s.class], Bots: gokart.SkillNames[s.skill], Tick: s.tick,
 		Slots: []frameSlot{}, Karts: []frameKart{}}
 	for i, sl := range s.slots {

@@ -149,6 +149,7 @@ func (l *Lobby) Encode() []byte {
 	w.i8(l.Course)
 	w.i8(l.Skill)
 	w.i8(l.Class)
+	w.i8(l.Laps)
 	for _, n := range l.Names {
 		w.name(n)
 	}
@@ -168,6 +169,7 @@ func (l *Lobby) Decode(b []byte) error {
 	l.Course = r.i8()
 	l.Skill = r.i8()
 	l.Class = r.i8()
+	l.Laps = r.i8()
 	for i := range l.Names {
 		l.Names[i] = r.name()
 	}

@@ -26,7 +26,8 @@ const (
 	bannerSlices = 16   // vertical slices of the art, for the shine
 )
 
-// Texts with word art, by cell of the banners sheet.
+// Texts with word art, by cell of the banners sheet: a lap past the
+// fourth has none and its banner is drawn letter by letter.
 var bannerArt = map[string]int{"GO!": 0, "LAP 2": 1, "LAP 3": 2, "LAP 4": 3, "FINAL LAP": 4, "FINISH": 5}
 
 var (

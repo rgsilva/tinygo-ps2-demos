@@ -35,6 +35,7 @@ const (
 	setupCourse = iota
 	setupBots
 	setupClass
+	setupLaps
 	setupPlayers
 	setupColor1
 	setupColor2
@@ -78,10 +79,10 @@ var nameLabel = [...]string{"NAME 1", "NAME 2"}
 // screen. The two-player lists run down one player's column, then the
 // other's.
 var (
-	campaignSetup  = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupGopher1, setupName1}
-	campaignSetup2 = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupGopher1, setupName1, setupColor2, setupGopher2, setupName2}
-	raceSetup      = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupGopher1, setupName1}
-	raceSetup2     = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupGopher1, setupName1, setupColor2, setupGopher2, setupName2}
+	campaignSetup  = [...]int{setupBots, setupClass, setupLaps, setupPlayers, setupColor1, setupGopher1, setupName1}
+	campaignSetup2 = [...]int{setupBots, setupClass, setupLaps, setupPlayers, setupColor1, setupGopher1, setupName1, setupColor2, setupGopher2, setupName2}
+	raceSetup      = [...]int{setupCourse, setupBots, setupClass, setupLaps, setupColor1, setupGopher1, setupName1}
+	raceSetup2     = [...]int{setupCourse, setupBots, setupClass, setupLaps, setupColor1, setupGopher1, setupName1, setupColor2, setupGopher2, setupName2}
 )
 
 // racePoints are the points for each finishing place.
@@ -252,6 +253,8 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 				g.skill = (g.skill + step + gokart.Skills) % gokart.Skills
 			case setupClass:
 				g.class = (g.class + step + gokart.Classes) % gokart.Classes
+			case setupLaps:
+				g.laps = stepLaps(g.laps, step)
 			case setupPlayers:
 				if g.pad2Ready() {
 					s.players = 3 - s.players
@@ -284,6 +287,13 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 			g.fade(modeMenu)
 		}
 	}
+}
+
+// stepLaps moves a lap count by step, wrapping inside the range the
+// game allows.
+func stepLaps(laps, step int) int {
+	n := gokart.MaxLaps - gokart.MinLaps + 1
+	return (laps-gokart.MinLaps+step+n)%n + gokart.MinLaps
 }
 
 // stepColor moves a player's color choice along the roster, past the
@@ -574,6 +584,8 @@ func (g *game) drawTitle() {
 				text = "BOTS     < " + gokart.SkillNames[g.skill] + " >"
 			case setupClass:
 				text = "CLASS    < " + gokart.ClassNames[g.class] + " >"
+			case setupLaps:
+				text = "LAPS     < " + countText[clamp(g.laps, len(countText)-1)] + " >"
 			case setupPlayers:
 				text = "PLAYERS  < " + countText[s.players] + " >"
 			case setupColor1:

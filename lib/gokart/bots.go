@@ -5,7 +5,9 @@ import "math/rand/v2"
 // Race timing shared by every side.
 const (
 	Countdown = 180 // frames of start lights before the race
-	Laps      = 3
+	Laps      = 3   // the default lap count
+	MinLaps   = 3   // the range a chosen lap count is kept in
+	MaxLaps   = 10
 )
 
 // Lane held by each bot, so they do not all drive the same line.

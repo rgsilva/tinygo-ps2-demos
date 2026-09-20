@@ -22,7 +22,7 @@ func TestSmallMessagesRoundTrip(t *testing.T) {
 		t.Fatalf("hello %v %v", h2, err)
 	}
 	l := Lobby{Ready: true, Colors: [MaxLocal]int{3, 4}, Gophers: [MaxLocal]int{5, 6}, Course: -1, Skill: gokart.SkillHard,
-		Names: [MaxLocal]string{"BART", "LISA"}}
+		Class: -1, Laps: gokart.MaxLaps, Names: [MaxLocal]string{"BART", "LISA"}}
 	var l2 Lobby
 	if err := l2.Decode(l.Encode()); err != nil || l2 != l {
 		t.Fatalf("lobby %v %v", l2, err)
@@ -37,13 +37,13 @@ func TestSmallMessagesRoundTrip(t *testing.T) {
 	if err := w2.Decode(w.Encode()); err != nil || w2 != w {
 		t.Fatalf("welcome %v %v", w2, err)
 	}
-	ls := LobbyState{Course: 1, Skill: gokart.SkillCrazy, Laps: 3, Countdown: 180,
+	ls := LobbyState{Course: 1, Skill: gokart.SkillCrazy, Laps: gokart.MaxLaps, Countdown: 180,
 		Slots: []Slot{{Color: 2, Gopher: 5, Ready: true, Name: "PLAYER 1"}, {Color: 5, Gopher: 1, Bot: true, Name: "KRUSTY"}}}
 	var ls2 LobbyState
 	if err := ls2.Decode(ls.Encode()); err != nil || !reflect.DeepEqual(ls2, ls) {
 		t.Fatalf("lobby state %v %v", ls2, err)
 	}
-	s := Start{Course: 1, Laps: 3, Seed: 1 << 40, Colors: []int{0, 1, 2, 3, 4}, Gophers: []int{5, 6, 7, 0, 1}, Karts: [MaxLocal]int{0, -1},
+	s := Start{Course: 1, Laps: gokart.MaxLaps, Seed: 1 << 40, Colors: []int{0, 1, 2, 3, 4}, Gophers: []int{5, 6, 7, 0, 1}, Karts: [MaxLocal]int{0, -1},
 		Names: []string{"HOMER", "MARGE", "BART", "LISA", "PLAYER 1"}}
 	var s2 Start
 	if err := s2.Decode(s.Encode()); err != nil || !reflect.DeepEqual(s2, s) {
@@ -66,8 +66,8 @@ func TestSmallMessagesRoundTrip(t *testing.T) {
 
 // The biggest lobby and the biggest grid fit a datagram with room over.
 func TestLobbyAndStartFitADatagram(t *testing.T) {
-	ls := LobbyState{Course: 2, Skill: gokart.SkillCrazy, Laps: 3, Countdown: 180}
-	st := Start{Course: 2, Laps: 3, Seed: ^uint64(0)}
+	ls := LobbyState{Course: 2, Skill: gokart.SkillCrazy, Laps: gokart.MaxLaps, Countdown: 180}
+	st := Start{Course: 2, Laps: gokart.MaxLaps, Seed: ^uint64(0)}
 	for i := 0; i < MaxKarts; i++ {
 		ls.Slots = append(ls.Slots, Slot{Color: i % 5, Gopher: (i + 1) % 5, Ready: true, Name: "SCRATCHY"})
 		st.Colors = append(st.Colors, i%5)

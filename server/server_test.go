@@ -70,9 +70,15 @@ func TestLobbyToRaceAndBack(t *testing.T) {
 	if st.Slots[0].Color == st.Slots[1].Color || st.Slots[1].Color == st.Slots[2].Color {
 		t.Fatalf("colors clash: %+v", st.Slots)
 	}
-	// Everyone ready, b asking for the second course: the countdown runs.
-	a.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{3, 0}, Gophers: [proto.MaxLocal]int{5, 6}, Course: -1}).Encode())
-	b.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{1, 2}, Gophers: [proto.MaxLocal]int{7, 0}, Course: 1}).Encode())
+	if st.Laps != gokart.Laps {
+		t.Fatalf("lobby laps %d", st.Laps)
+	}
+	// Everyone ready, b asking for the second course and seven laps, a
+	// for more laps than the game allows: the countdown runs.
+	a.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{3, 0}, Gophers: [proto.MaxLocal]int{5, 6}, Course: -1,
+		Laps: gokart.MaxLaps + 1}).Encode())
+	b.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{1, 2}, Gophers: [proto.MaxLocal]int{7, 0}, Course: 1,
+		Laps: 7}).Encode())
 	deadline := time.Now().Add(2 * time.Second)
 	for st.Countdown == 0 {
 		if time.Now().After(deadline) {
@@ -80,7 +86,7 @@ func TestLobbyToRaceAndBack(t *testing.T) {
 		}
 		st.Decode(a.recv(proto.KindLobbyState))
 	}
-	if st.Course != 1 || st.Slots[0].Color != 3 || !st.Slots[2].Ready {
+	if st.Course != 1 || st.Slots[0].Color != 3 || !st.Slots[2].Ready || st.Laps != 7 {
 		t.Fatalf("lobby %+v", st)
 	}
 	var start proto.Start
@@ -89,6 +95,9 @@ func TestLobbyToRaceAndBack(t *testing.T) {
 	}
 	if start.Course != 1 || len(start.Colors) != 5 || len(start.Gophers) != 5 || start.Karts != [proto.MaxLocal]int{2, -1} {
 		t.Fatalf("start %+v", start)
+	}
+	if start.Laps != 7 || s.race.Laps != 7 {
+		t.Fatalf("start laps %d, race laps %d", start.Laps, s.race.Laps)
 	}
 	var startB proto.Start
 	startB.Decode(b.recv(proto.KindStart))
@@ -135,7 +144,7 @@ func TestLobbyToRaceAndBack(t *testing.T) {
 	}
 	// The race ends when every human has finished: make it so.
 	for i := range s.race.Karts {
-		s.race.Karts[i].Lap = gokart.Laps + 1
+		s.race.Karts[i].Lap = s.race.Laps + 1
 	}
 	s.humanEnd = 0
 	s.tick = endAfter
@@ -157,7 +166,7 @@ func TestLateJoinerWaits(t *testing.T) {
 	a := dial(t, addr)
 	a.send((&proto.Hello{Players: 1}).Encode())
 	a.recv(proto.KindWelcome)
-	a.send((&proto.Lobby{Ready: true, Course: -1}).Encode())
+	a.send((&proto.Lobby{Ready: true, Course: -1, Skill: -1, Class: -1, Laps: -1}).Encode())
 	a.recv(proto.KindStart)
 	b := dial(t, addr)
 	b.send((&proto.Hello{Players: 1}).Encode())
@@ -194,7 +203,7 @@ func TestNamesReachTheLobbyAndTheRace(t *testing.T) {
 		t.Fatalf("lobby names %+v", st.Slots)
 	}
 	// An edit reaches the server with the next Lobby.
-	a.send((&proto.Lobby{Ready: true, Course: -1, Skill: -1, Class: -1,
+	a.send((&proto.Lobby{Ready: true, Course: -1, Skill: -1, Class: -1, Laps: -1,
 		Names: [proto.MaxLocal]string{"lisa simpson"}}).Encode())
 	deadline = time.Now().Add(2 * time.Second)
 	for st.Slots[0].Name != "LISA SIM" {
@@ -203,7 +212,7 @@ func TestNamesReachTheLobbyAndTheRace(t *testing.T) {
 		}
 		st.Decode(a.recv(proto.KindLobbyState))
 	}
-	b.send((&proto.Lobby{Ready: true, Course: -1, Skill: -1, Class: -1}).Encode())
+	b.send((&proto.Lobby{Ready: true, Course: -1, Skill: -1, Class: -1, Laps: -1}).Encode())
 	var start proto.Start
 	if err := start.Decode(a.recv(proto.KindStart)); err != nil {
 		t.Fatal(err)

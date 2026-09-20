@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	laps      = gokart.Laps
 	countdown = gokart.Countdown
 	bots      = 4
 	viewH     = 224 // lines of a view: the screen, or half of it
@@ -146,7 +145,7 @@ func main() {
 	themeCity.scenery.SetData(texSceneryCity)
 
 	g := &game{r: r, pad: pad, pad2: pad2, players: 1, netOK: netOK, net: newNetClient(),
-		skill: gokart.SkillNormal, class: gokart.ClassNormal}
+		skill: gokart.SkillNormal, class: gokart.ClassNormal, laps: gokart.Laps}
 	g.p[0].r = r
 	g.p[1].r = r.forView()
 	// The players' colors, theirs to change on the setup screen.
@@ -246,6 +245,7 @@ type game struct {
 	course    int
 	skill     int // how hard the bots are
 	class     int // the engine class
+	laps      int // the laps of a local race
 	setup     setup
 	campaign  bool   // the courses in order, with the points added up
 	round     int    // the campaign's course
@@ -337,7 +337,7 @@ func (g *game) restart() {
 	} else {
 		seed = uint64(g.course)*7 + uint64(g.races)
 		g.track = gokart.Courses[g.course].Build()
-		g.race = gokart.NewRace(g.track, bots+g.players, laps, seed)
+		g.race = gokart.NewRace(g.track, bots+g.players, g.laps, seed)
 		// The players behind the bots, which take the colors the players
 		// do not.
 		for i := 0; i < g.players; i++ {
@@ -504,7 +504,7 @@ func (g *game) step(p libpad.ReadResult, ok bool) {
 		case k.Lap != pl.lastLap && k.Lap == g.race.Laps:
 			pl.msg.show("FINAL LAP", bannerHoldLap, colBannerRed, g.frame)
 		case k.Lap != pl.lastLap && k.Lap > 1:
-			pl.msg.show(fmt.Sprintf("LAP %d", k.Lap), bannerHoldLap, colBannerGold, g.frame)
+			pl.msg.show(bannerLapText[clamp(k.Lap, gokart.MaxLaps)], bannerHoldLap, colBannerGold, g.frame)
 		}
 		pl.lastLap = k.Lap
 	}
@@ -846,10 +846,11 @@ var ordinals = [...]string{"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH
 // allocates, and on the console the collector runs in the middle of a
 // frame once enough has piled up.
 var (
-	countText  [16]string   // the coin counter
-	usesText   [8]string    // "X2", "X3"
-	playerText [8]string    // the default names and the lobby's rows
-	lapText    [8][8]string // "LAP n/m"
+	countText     [16]string                                     // the coin counter
+	usesText      [8]string                                      // "X2", "X3"
+	playerText    [8]string                                      // the default names and the lobby's rows
+	lapText       [gokart.MaxLaps + 1][gokart.MaxLaps + 1]string // "LAP n/m"
+	bannerLapText [gokart.MaxLaps + 1]string                     // the banner of a lap begun, art up to "LAP 4"
 )
 
 func init() {
@@ -866,6 +867,9 @@ func init() {
 		for j := range lapText[i] {
 			lapText[i][j] = fmt.Sprintf("LAP %d/%d", i, j)
 		}
+	}
+	for i := range bannerLapText {
+		bannerLapText[i] = fmt.Sprintf("LAP %d", i)
 	}
 }
 
@@ -888,7 +892,7 @@ func drawHUD(r *renderer, k *gokart.Kart, laps, position, frame int, perfText st
 	if lap > laps {
 		lap = laps
 	}
-	hudText(r, 12, 10*r.sy, 2, lapText[clamp(lap, 7)][clamp(laps, 7)])
+	hudText(r, 12, 10*r.sy, 2, lapText[clamp(lap, gokart.MaxLaps)][clamp(laps, gokart.MaxLaps)])
 	hudText(r, 12, 30*r.sy, 3, ordinals[(position-1)%len(ordinals)])
 	hudText(r, 12, r.h-20*r.sy, 1, perfText)
 }

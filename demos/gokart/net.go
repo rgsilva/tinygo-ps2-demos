@@ -106,7 +106,7 @@ func (n *netClient) enter(state int, frame int, status string) {
 
 // begin starts the connection: an address, then the server.
 func (n *netClient) begin(frame int) {
-	n.req = proto.Lobby{Course: -1, Skill: -1, Class: -1, Colors: [proto.MaxLocal]int{-1, -1}, Gophers: [proto.MaxLocal]int{-1, -1}}
+	n.req = proto.Lobby{Course: -1, Skill: -1, Class: -1, Laps: -1, Colors: [proto.MaxLocal]int{-1, -1}, Gophers: [proto.MaxLocal]int{-1, -1}}
 	n.ticks = 0
 	cfg, err := ps2ip.GetConfig()
 	if err == nil && cfg.Bound {
@@ -239,7 +239,7 @@ func (n *netClient) poll(frame int) byte {
 	case netLobby:
 		if (frame-n.since)%lobbyEvery == 0 {
 			n.send(n.req.Encode())
-			n.req.Course, n.req.Skill, n.req.Class = -1, -1, -1
+			n.req.Course, n.req.Skill, n.req.Class, n.req.Laps = -1, -1, -1, -1
 		}
 	}
 	if n.fd < 0 {
