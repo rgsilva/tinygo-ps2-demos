@@ -144,7 +144,7 @@ type renderer struct {
 	booms     []boomFX
 	trails    []trailFX
 	flashAt   int  // frame of the last lightning flash; -1 for none
-	flashHero bool // the flash is on the hero (full) or in the distance
+	flashHero bool // the hero was struck (flash and tint) or another kart
 	launchAt  int  // frame of the rear missile launch; -1 for none
 	ghostAt   int  // frame of the steal effect; -1 for none
 	ghostGain bool // the hero stole (else was robbed)
@@ -1478,30 +1478,49 @@ func (r *renderer) addExplosions(race *gokart.Race, camZ, camX float32, frame in
 	r.booms = live
 }
 
-// flash starts the lightning flash: over the whole screen when the hero
-// is struck, a glimmer otherwise.
+// The lightning strike: a white flash, then, on the hero, a blue-grey
+// tint fading to nothing.
+const (
+	flashFrames         = 2    // frames of white
+	flashAlpha          = 0x80 // white at full strength
+	distantFade         = 0.3  // the flash of a strike on another kart
+	tintFrames          = 30   // frames the tint takes to fade
+	tintAlpha           = 0x60
+	tintR, tintG, tintB = 0x30, 0x40, 0x60
+)
+
+// flash starts the lightning effect: the flash and the tint when the
+// hero is struck, the flash alone otherwise.
 func (r *renderer) flash(hero bool, frame int) {
 	if r.flashAt < 0 || hero {
 		r.flashAt, r.flashHero = frame, hero
 	}
 }
 
-// drawFlash draws the lightning flash fading out.
+// drawFlash draws the white flash, then the tint fading out.
 func (r *renderer) drawFlash(frame int) {
 	if r.flashAt < 0 {
 		return
 	}
 	age := frame - r.flashAt
-	const life = 12
+	life := flashFrames
+	if r.flashHero {
+		life += tintFrames
+	}
 	if age >= life {
 		r.flashAt = -1
 		return
 	}
-	a := float32(0x80) * (1 - float32(age)/life)
-	if !r.flashHero {
-		a *= 0.3
+	if age < flashFrames {
+		a := float32(flashAlpha)
+		if !r.flashHero {
+			a *= distantFade
+		}
+		gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 5, gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, uint8(a), 0))
+		return
 	}
-	gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 5, gskit.GS_SETREG_RGBAQ(0xff, 0xff, 0xff, uint8(a), 0))
+	a := float32(tintAlpha) * (1 - float32(age-flashFrames)/tintFrames)
+	gskit.PrimSprite(r.gs, 0, 0, r.w, r.h, 5, gskit.GS_SETREG_RGBAQ(tintR, tintG, tintB, uint8(a), 0))
 }
 
 // drawInk covers the screen with splats while the hero is inked: they
