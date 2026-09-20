@@ -486,6 +486,23 @@ func TestStealTakesTheItemAhead(t *testing.T) {
 	if len(r.Stolen) != 1 || len(r.Hits) != 1 || r.Hits[0].Item != ItemSteal {
 		t.Fatalf("events: stolen %v hits %v", r.Stolen, r.Hits)
 	}
+	if r.Karts[0].Coins != 0 {
+		t.Fatalf("a steal paid a coin: %d", r.Karts[0].Coins)
+	}
+}
+
+func TestStealWithNothingToTakeGivesACoin(t *testing.T) {
+	tr := &Track{}
+	tr.Straight(100)
+	r := NewRace(tr, 1, 3, 1)
+	r.Karts[0] = Kart{Pos: 1000, Item: ItemSteal, Uses: 1}
+	r.Step([]Input{{Use: true}})
+	if r.Karts[0].Coins != 1 || r.Karts[0].Item != ItemNone {
+		t.Fatalf("after the ghost: %d coins, item %d", r.Karts[0].Coins, r.Karts[0].Item)
+	}
+	if len(r.CoinPickups) != 1 || r.CoinPickups[0] != 0 || len(r.Stolen) != 0 {
+		t.Fatalf("events: coins %v stolen %v", r.CoinPickups, r.Stolen)
+	}
 }
 
 func TestLastPlaceOnlyItems(t *testing.T) {

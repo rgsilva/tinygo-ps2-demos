@@ -460,6 +460,7 @@ func (r *Race) use(i int) {
 			r.Stolen = append(r.Stolen, i)
 			return
 		}
+		r.giveCoin(i) // nothing to steal: a coin instead
 	}
 	k.Uses--
 	if k.Uses <= 0 {

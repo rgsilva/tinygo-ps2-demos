@@ -43,8 +43,14 @@ const (
 	setupLines
 )
 
-// setupValueX is where a setup line's value starts, past the labels.
-const setupValueX = 185
+// The setup screen's geometry: where a line's value starts past the
+// labels, and, with two players, the second player's column and the
+// value's offset inside a column.
+const (
+	setupValueX   = 185
+	setupCol2X    = 330
+	setupColValue = 90
+)
 
 const (
 	fadeFrames   = 20  // frames of the black fade between screens
@@ -67,12 +73,13 @@ var nameLabel = [...]string{"NAME 1", "NAME 2"}
 
 // The lines of the two kinds of setup screen, with and without the
 // second player's: a slice of these allocates nothing on the way to the
-// screen.
+// screen. The two-player lists run down one player's column, then the
+// other's.
 var (
 	campaignSetup  = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupName1}
-	campaignSetup2 = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupColor2, setupName1, setupName2}
+	campaignSetup2 = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupName1, setupColor2, setupName2}
 	raceSetup      = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupName1}
-	raceSetup2     = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupColor2, setupName1, setupName2}
+	raceSetup2     = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupName1, setupColor2, setupName2}
 )
 
 // racePoints are the points for each finishing place.
@@ -540,11 +547,14 @@ func (g *game) drawTitle() {
 		hudGold(r, 44, 110*r.sy, 2, menuNames[s.kind])
 		y := 150 * r.sy
 		for i, line := range s.lines() {
+			if s.players > 1 && line >= setupColor1 {
+				continue // drawn in the players' columns below
+			}
 			if i == s.cursor {
 				hudText(r, 20, y, 2, ">")
 			}
 			if line >= setupName1 {
-				g.drawNameLine(line-setupName1, y, i == s.cursor)
+				g.drawNameLine(line-setupName1, 44, setupValueX, y, i == s.cursor)
 				y += 26 * r.sy
 				continue
 			}
@@ -560,11 +570,6 @@ func (g *game) drawTitle() {
 				text = "PLAYERS  < " + countText[s.players] + " >"
 			case setupColor1:
 				text = "COLOR    < " + gokart.ColorNames[g.p[0].color] + " >"
-				if s.players > 1 {
-					text = "COLOR 1  < " + gokart.ColorNames[g.p[0].color] + " >"
-				}
-			case setupColor2:
-				text = "COLOR 2  < " + gokart.ColorNames[g.p[1].color] + " >"
 			}
 			if i == s.cursor {
 				hudGold(r, 44, y, 2, text)
@@ -572,6 +577,9 @@ func (g *game) drawTitle() {
 				hudText(r, 44, y, 2, text)
 			}
 			y += 26 * r.sy
+		}
+		if s.players > 1 {
+			y = g.drawSetupColumns(y)
 		}
 		if s.kind == menuCampaign {
 			text := "COURSES  "
@@ -595,25 +603,62 @@ func (g *game) drawTitle() {
 	drawFade(g)
 }
 
-// drawNameLine draws a player's name line: the label, then the name or
-// the editor's slots in its place.
-func (g *game) drawNameLine(who int, y float32, cursor bool) {
+// drawSetupColumns draws the two players' color and name lines side by
+// side, a blank line under the shared ones, each column headed by whose
+// it is. It returns the y past them.
+func (g *game) drawSetupColumns(y float32) float32 {
 	r := g.r
-	label := "NAME"
-	if g.setup.players > 1 {
-		label = nameLabel[who]
+	s := &g.setup
+	y += 26 * r.sy
+	hudText(r, 44, y, 2, "PLAYER 1")
+	hudText(r, setupCol2X, y, 2, "PLAYER 2")
+	for i, line := range s.lines() {
+		if line < setupColor1 {
+			continue
+		}
+		who := 0
+		x := float32(44)
+		if line == setupColor2 || line == setupName2 {
+			who, x = 1, setupCol2X
+		}
+		row := float32(1)
+		if line >= setupName1 {
+			row = 2
+		}
+		ly := y + row*26*r.sy
+		cursor := i == s.cursor
+		if cursor {
+			hudText(r, x-24, ly, 2, ">")
+		}
+		if line >= setupName1 {
+			g.drawNameLine(who, x, x+setupColValue, ly, cursor)
+			continue
+		}
+		print := hudText
+		if cursor {
+			print = hudGold
+		}
+		print(r, x, ly, 2, "COLOR")
+		print(r, x+setupColValue, ly, 2, "< "+gokart.ColorNames[g.p[who].color]+" >")
 	}
+	return y + 3*26*r.sy
+}
+
+// drawNameLine draws a player's name line from x: the label, then the
+// name or the editor's slots in its place at valueX.
+func (g *game) drawNameLine(who int, x, valueX, y float32, cursor bool) {
+	r := g.r
 	if cursor {
-		hudGold(r, 44, y, 2, label)
+		hudGold(r, x, y, 2, "NAME")
 	} else {
-		hudText(r, 44, y, 2, label)
+		hudText(r, x, y, 2, "NAME")
 	}
 	if e := &g.editor; e.on && e.who == who {
-		e.draw(r, setupValueX, y, g.frame)
+		e.draw(r, valueX, y, g.frame)
 	} else if cursor {
-		hudGold(r, setupValueX, y, 2, g.playerName(who))
+		hudGold(r, valueX, y, 2, g.playerName(who))
 	} else {
-		hudText(r, setupValueX, y, 2, g.playerName(who))
+		hudText(r, valueX, y, 2, g.playerName(who))
 	}
 }
 
