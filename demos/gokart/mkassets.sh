@@ -14,9 +14,7 @@ for s in kart hero; do
 	esac
 	$mk --frames 3 --cell ${cell}x${cell} "$src/kart-red.png" "$out/$s.t8.png"
 	$png2raw --t8 --clut "$out/${s}_red.clut.raw" "$out/$s.t8.png" "$out/$s.t8.raw"
-	for c in green yellow orange pink blue purple white; do
-		$recolor "$src/kart-red.png" "$src/kart-$c.png" "$out/${s}_red.clut.raw" "$out/${s}_${c}.clut.raw"
-	done
+	$recolor --mask "$out/${s}_red.clut.raw" "$out/${s}.mask.raw"
 done
 icons="question boost rocket oil shield lightning star reverse-missile bomb ink ghost fakebox coin bullet"
 for i in $icons; do

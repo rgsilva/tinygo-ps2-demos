@@ -72,12 +72,22 @@ func (g *game) stepLobby(p libpad.ReadResult, ok bool) {
 		if p.Left && !g.held.Left {
 			n.req.Colors[0] = (n.req.Colors[0] + gokart.Colors - 1) % gokart.Colors
 		}
-		// From what was asked for if the server has not said so yet,
-		// so that two presses in a row count twice.
+		gopher := 5
+		if slot := n.slots[0]; slot >= 0 && slot < len(n.lobby.Slots) {
+			gopher = n.lobby.Slots[slot].Gopher
+		}
 		if p.R1 && !g.held.R1 {
-			n.req.Course = cycle(n.req.Course, n.lobby.Course, 1, len(gokart.Courses))
+			n.req.Gophers[0] = cycle(n.req.Gophers[0], gopher, 1, gokart.Colors)
 		}
 		if p.L1 && !g.held.L1 {
+			n.req.Gophers[0] = cycle(n.req.Gophers[0], gopher, -1, gokart.Colors)
+		}
+		// From what was asked for if the server has not said so yet,
+		// so that two presses in a row count twice.
+		if p.R2 && !g.held.R2 {
+			n.req.Course = cycle(n.req.Course, n.lobby.Course, 1, len(gokart.Courses))
+		}
+		if p.L2 && !g.held.L2 {
 			n.req.Course = cycle(n.req.Course, n.lobby.Course, -1, len(gokart.Courses))
 		}
 		if p.Down && !g.held.Down {
@@ -158,18 +168,19 @@ func (g *game) drawLobby() {
 		y += 6 * r.sy
 		// In columns: the name, then the color, then READY, so that
 		// nothing has to be formatted on every frame.
-		const colorX, readyX = 190, 300
+		const colorX, gopherX, readyX = 170, 265, 360
 		for i, s := range n.lobby.Slots {
-			color, ready := gokart.ColorNames[s.Color%gokart.Colors], s.Ready
+			color, gopher, ready := gokart.ColorNames[s.Color%gokart.Colors], gokart.ColorNames[s.Gopher%gokart.Colors], s.Ready
 			mine := i == n.slots[0]
 			if mine && n.req.Colors[0] >= 0 {
 				hudText(r, 20, y, 2, ">")
-				color, ready = gokart.ColorNames[n.req.Colors[0]], n.req.Ready
+				color, gopher, ready = gokart.ColorNames[n.req.Colors[0]], gokart.ColorNames[n.req.Gophers[0]], n.req.Ready
 				hudText(r, colorX-20, y, 2, "<")
 				hudText(r, colorX+90, y, 2, ">")
 			}
 			hudText(r, 44, y, 2, s.Name)
 			hudText(r, colorX, y, 2, color)
+			hudText(r, gopherX, y, 2, gopher)
 			if ready {
 				hudGold(r, readyX, y, 2, "READY")
 			}
@@ -192,8 +203,8 @@ func (g *game) drawLobby() {
 		if g.editor.on {
 			drawNameHints(r, 44, r.h-54*r.sy)
 		} else {
-			hudText(r, 44, r.h-74*r.sy, 2, "X READY   < > COLOR   SQUARE NAME")
-			hudText(r, 44, r.h-54*r.sy, 2, "L1 R1 COURSE    UP DOWN BOTS    SELECT CLASS")
+			hudText(r, 44, r.h-74*r.sy, 2, "X READY   < > COLOR   L1 R1 GOPHER   SQUARE NAME")
+			hudText(r, 44, r.h-54*r.sy, 2, "L2 R2 COURSE    UP DOWN BOTS    SELECT CLASS")
 		}
 	case netFailed:
 		hudText(r, 44, y, 2, n.status)

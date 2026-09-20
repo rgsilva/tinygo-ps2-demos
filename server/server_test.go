@@ -71,8 +71,8 @@ func TestLobbyToRaceAndBack(t *testing.T) {
 		t.Fatalf("colors clash: %+v", st.Slots)
 	}
 	// Everyone ready, b asking for the second course: the countdown runs.
-	a.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{3, 0}, Course: -1}).Encode())
-	b.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{1, 2}, Course: 1}).Encode())
+	a.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{3, 0}, Gophers: [proto.MaxLocal]int{5, 6}, Course: -1}).Encode())
+	b.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{1, 2}, Gophers: [proto.MaxLocal]int{7, 0}, Course: 1}).Encode())
 	deadline := time.Now().Add(2 * time.Second)
 	for st.Countdown == 0 {
 		if time.Now().After(deadline) {
@@ -87,7 +87,7 @@ func TestLobbyToRaceAndBack(t *testing.T) {
 	if err := start.Decode(a.recv(proto.KindStart)); err != nil {
 		t.Fatal(err)
 	}
-	if start.Course != 1 || len(start.Colors) != 5 || start.Karts != [proto.MaxLocal]int{2, -1} {
+	if start.Course != 1 || len(start.Colors) != 5 || len(start.Gophers) != 5 || start.Karts != [proto.MaxLocal]int{2, -1} {
 		t.Fatalf("start %+v", start)
 	}
 	var startB proto.Start
@@ -106,6 +106,9 @@ func TestLobbyToRaceAndBack(t *testing.T) {
 	}
 	if len(snap.Karts) != 5 || snap.Karts[2].Color != 3 {
 		t.Fatalf("snapshot %d karts, kart 2 color %d", len(snap.Karts), snap.Karts[2].Color)
+	}
+	if start.Gophers[2] != 5 {
+		t.Fatalf("human gopher %d", start.Gophers[2])
 	}
 	// Inputs 2..4 in one datagram, 3 repeated: applied once each, in order.
 	frames := [][proto.MaxLocal]byte{{1}, {1}, {5}}

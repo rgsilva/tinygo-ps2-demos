@@ -2,6 +2,11 @@
 """Recolour a CSM1 CT32 palette from matching red and target kart art.
 
 Usage: recolor.py base.png target.png base.clut.raw out.clut.raw
+       recolor.py --mask base.clut.raw out.mask.raw
+
+--mask classifies the CSM1 entries: 1 is red kart paint and 2 is the
+light-blue gopher. Regenerate the masks after png2raw has made the red
+palettes; mkassets.sh does this for the tracked GoKart assets.
 """
 import colorsys
 import statistics
@@ -25,6 +30,11 @@ def red_paint(c):
     return c[3] and s >= 0.35 and (h < 0.08 or h > 0.94)
 
 
+def gopher(c):
+    h, _, s = hls(c)
+    return c[3] and s >= 0.35 and 0.50 <= h <= 0.60
+
+
 def unswizzle(entries):
     out = list(entries)
     for base in range(0, 256, 32):
@@ -33,6 +43,17 @@ def unswizzle(entries):
 
 
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "--mask":
+        src, dst = sys.argv[2:]
+        raw = open(src, "rb").read()
+        if len(raw) != 1024:
+            raise SystemExit("palette must be 1024 bytes")
+        mask = bytearray()
+        for i in range(0, 1024, 4):
+            p = tuple(raw[i:i + 4])
+            mask.append(1 if red_paint(p) else 2 if gopher(p) else 0)
+        open(dst, "wb").write(mask)
+        return
     if len(sys.argv) != 5:
         raise SystemExit(__doc__)
     base, target, src, dst = sys.argv[1:]

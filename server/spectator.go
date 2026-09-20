@@ -37,14 +37,16 @@ type frame struct {
 }
 
 type frameSlot struct {
-	Name  string `json:"name"`
-	Color int    `json:"color"`
-	Ready bool   `json:"ready"`
+	Name   string `json:"name"`
+	Color  int    `json:"color"`
+	Gopher int    `json:"gopher"`
+	Ready  bool   `json:"ready"`
 }
 
 type frameKart struct {
 	Name     string  `json:"name"`
 	Color    int     `json:"color"`
+	Gopher   int     `json:"gopher"`
 	Progress float32 `json:"progress"` // 0..1 of the way around the track
 	Lane     float32 `json:"lane"`     // road half-widths, positive to the right
 	Lap      int     `json:"lap"`
@@ -161,7 +163,7 @@ func (s *server) frame() *frame {
 		Class: gokart.ClassNames[s.class], Bots: gokart.SkillNames[s.skill], Tick: s.tick,
 		Slots: []frameSlot{}, Karts: []frameKart{}}
 	for i, sl := range s.slots {
-		f.Slots = append(f.Slots, frameSlot{Name: s.slotName(i), Color: sl.color, Ready: sl.ready})
+		f.Slots = append(f.Slots, frameSlot{Name: s.slotName(i), Color: sl.color, Gopher: sl.gopher, Ready: sl.ready})
 	}
 	if s.countdown > 0 {
 		f.State = "countdown"
@@ -179,7 +181,7 @@ func (s *server) frame() *frame {
 			name = s.names[i]
 		}
 		bot := i < s.botKarts
-		f.Karts = append(f.Karts, frameKart{Name: name, Color: k.Color, Progress: r.Track.Wrap(k.Pos) / r.Track.Length(),
+		f.Karts = append(f.Karts, frameKart{Name: name, Color: k.Color, Gopher: k.Gopher, Progress: r.Track.Wrap(k.Pos) / r.Track.Length(),
 			Lane: k.X, Lap: k.Lap, Place: r.Position(i), Item: k.Item, Coins: k.Coins, Bot: bot, Finished: r.Finished(i)})
 	}
 	return f

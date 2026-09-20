@@ -17,7 +17,7 @@ import (
 func TestSpectatorServesTheState(t *testing.T) {
 	sp := newSpectator()
 	s := &server{course: 1, skill: 2, class: 3}
-	s.slots = []*slot{{color: 4, ready: true}}
+	s.slots = []*slot{{color: 4, gopher: 5, ready: true}}
 	sp.publish(s.frame())
 
 	mux := http.NewServeMux()
@@ -41,7 +41,7 @@ func TestSpectatorServesTheState(t *testing.T) {
 	if f.State != "lobby" || f.Name != "HILL CLIMB" || f.Class != "200CC" || f.Bots != "HARD" {
 		t.Errorf("frame %+v", f)
 	}
-	if len(f.Slots) != 1 || f.Slots[0].Name != "PLAYER 1" || f.Slots[0].Color != 4 || !f.Slots[0].Ready {
+	if len(f.Slots) != 1 || f.Slots[0].Name != "PLAYER 1" || f.Slots[0].Color != 4 || f.Slots[0].Gopher != 5 || !f.Slots[0].Ready {
 		t.Errorf("slots %+v", f.Slots)
 	}
 	var pts [][2]float32
@@ -67,7 +67,7 @@ func TestSpectatorFrameOfARace(t *testing.T) {
 	c := dial(t, addr)
 	c.send((&proto.Hello{Players: 1}).Encode())
 	c.recv(proto.KindWelcome)
-	c.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{2, -1}, Course: -1, Skill: -1, Class: -1}).Encode())
+	c.send((&proto.Lobby{Ready: true, Colors: [proto.MaxLocal]int{2, -1}, Gophers: [proto.MaxLocal]int{6, -1}, Course: -1, Skill: -1, Class: -1}).Encode())
 	c.recv(proto.KindStart)
 	var f frame
 	deadline := time.Now().Add(2 * time.Second)
@@ -85,6 +85,9 @@ func TestSpectatorFrameOfARace(t *testing.T) {
 	}
 	if len(f.Karts) != 5 {
 		t.Fatalf("frame %+v", f)
+	}
+	if f.Karts[4].Gopher != 6 {
+		t.Fatalf("human gopher %d", f.Karts[4].Gopher)
 	}
 	places := map[int]bool{}
 	for _, k := range f.Karts {

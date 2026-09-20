@@ -65,6 +65,17 @@ func (t *GSTexture) Variant(clut []byte) *GSTexture {
 	return v
 }
 
+// SendPalette sends the palette again to where it is in VRAM, after its
+// bytes changed; a base sends its variants' palettes too.
+func (t *GSTexture) SendPalette() {
+	if t.native.VramClut != 0 && len(t.clut) == 256*4 {
+		C.gsKit_texture_send((*C.uint)(unsafe.Pointer(&t.clut[0])), 16, 16, t.native.VramClut, C.uint(GS_PSM_CT32), 1, C.GS_CLUT_PALLETE)
+	}
+	for _, v := range t.variants {
+		v.SendPalette()
+	}
+}
+
 // Upload sends the pixel data (raw, in the texture's format, 16-byte
 // aligned) to VRAM, allocating the VRAM on the first call.
 func (t *GSTexture) Upload(gs GSGlobal, data []byte) error {

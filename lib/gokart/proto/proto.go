@@ -60,12 +60,13 @@ type Hello struct {
 // for no change). The names come with every Lobby, so that an edit
 // reaches the server.
 type Lobby struct {
-	Ready  bool
-	Colors [MaxLocal]int
-	Course int
-	Skill  int
-	Class  int // the engine class, -1 for no change
-	Names  [MaxLocal]string
+	Ready   bool
+	Colors  [MaxLocal]int
+	Gophers [MaxLocal]int
+	Course  int
+	Skill   int
+	Class   int // the engine class, -1 for no change
+	Names   [MaxLocal]string
 }
 
 // Inputs are a console's inputs for the frames up to Seq, oldest first,
@@ -83,10 +84,11 @@ type Welcome struct {
 
 // A Slot is a place in the lobby.
 type Slot struct {
-	Color int
-	Ready bool
-	Bot   bool
-	Name  string
+	Color  int
+	Gopher int
+	Ready  bool
+	Bot    bool
+	Name   string
 }
 
 // LobbyState is the lobby as the server sees it; Countdown is the
@@ -107,14 +109,15 @@ type LobbyState struct {
 // players on some console). Names is one name per kart, as long as
 // Colors.
 type Start struct {
-	Course int
-	Class  int
-	Laps   int
-	Seed   uint64
-	Colors []int
-	Karts  [MaxLocal]int
-	Bots   int
-	Names  []string
+	Course  int
+	Class   int
+	Laps    int
+	Seed    uint64
+	Colors  []int
+	Gophers []int
+	Karts   [MaxLocal]int
+	Bots    int
+	Names   []string
 }
 
 // A ConeMove is a cone that has been knocked out of the place the track

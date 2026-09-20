@@ -106,7 +106,7 @@ func (n *netClient) enter(state int, frame int, status string) {
 
 // begin starts the connection: an address, then the server.
 func (n *netClient) begin(frame int) {
-	n.req = proto.Lobby{Course: -1, Skill: -1, Class: -1, Colors: [proto.MaxLocal]int{-1, -1}}
+	n.req = proto.Lobby{Course: -1, Skill: -1, Class: -1, Colors: [proto.MaxLocal]int{-1, -1}, Gophers: [proto.MaxLocal]int{-1, -1}}
 	n.ticks = 0
 	cfg, err := ps2ip.GetConfig()
 	if err == nil && cfg.Bound {
@@ -278,6 +278,7 @@ func (n *netClient) handle(b []byte, frame int) byte {
 		if w.Decode(b) == nil && n.state == netHello {
 			n.slots = w.Slots
 			n.req.Colors = [proto.MaxLocal]int{-1, -1}
+			n.req.Gophers = [proto.MaxLocal]int{-1, -1}
 			n.enter(netLobby, frame, "")
 			debug.Serialf("net lobby slot %d\n", w.Slots[0])
 		}
@@ -288,6 +289,7 @@ func (n *netClient) handle(b []byte, frame int) byte {
 			for i := 0; i < n.players; i++ {
 				if s := n.slots[i]; n.req.Colors[i] < 0 && s >= 0 && s < len(n.lobby.Slots) {
 					n.req.Colors[i] = n.lobby.Slots[s].Color
+					n.req.Gophers[i] = n.lobby.Slots[s].Gopher
 				}
 			}
 		}

@@ -16,52 +16,16 @@ var (
 	texHero []byte
 	//go:align 16
 	//go:embed assets/kart_red.clut.raw
-	kartRed []byte
+	kartPalette []byte
 	//go:align 16
-	//go:embed assets/kart_green.clut.raw
-	kartGreen []byte
-	//go:align 16
-	//go:embed assets/kart_yellow.clut.raw
-	kartYellow []byte
-	//go:align 16
-	//go:embed assets/kart_orange.clut.raw
-	kartOrange []byte
-	//go:align 16
-	//go:embed assets/kart_pink.clut.raw
-	kartPink []byte
-	//go:align 16
-	//go:embed assets/kart_blue.clut.raw
-	kartBlue []byte
-	//go:align 16
-	//go:embed assets/kart_purple.clut.raw
-	kartPurple []byte
-	//go:align 16
-	//go:embed assets/kart_white.clut.raw
-	kartWhite []byte
+	//go:embed assets/kart.mask.raw
+	kartMask []byte
 	//go:align 16
 	//go:embed assets/hero_red.clut.raw
-	heroRed []byte
+	heroPalette []byte
 	//go:align 16
-	//go:embed assets/hero_green.clut.raw
-	heroGreen []byte
-	//go:align 16
-	//go:embed assets/hero_yellow.clut.raw
-	heroYellow []byte
-	//go:align 16
-	//go:embed assets/hero_orange.clut.raw
-	heroOrange []byte
-	//go:align 16
-	//go:embed assets/hero_pink.clut.raw
-	heroPink []byte
-	//go:align 16
-	//go:embed assets/hero_blue.clut.raw
-	heroBlue []byte
-	//go:align 16
-	//go:embed assets/hero_purple.clut.raw
-	heroPurple []byte
-	//go:align 16
-	//go:embed assets/hero_white.clut.raw
-	heroWhite []byte
+	//go:embed assets/hero.mask.raw
+	heroMask []byte
 	//go:align 16
 	//go:embed assets/scenery.16.raw
 	texScenery []byte
@@ -128,12 +92,6 @@ const (
 	kartFrames = 3   // straight, slight turn, hard turn (turning left; mirrored for right)
 	kartCell   = 128 // pixels per frame in the kart sheets (the other karts)
 	heroCell   = 160 // pixels per frame in the hero sheets (the player's kart)
-)
-
-// The kart palettes by color (gokart.ColorNames).
-var (
-	kartPalettes = [gokart.Colors][]byte{kartRed, kartGreen, kartYellow, kartOrange, kartPink, kartBlue, kartPurple, kartWhite}
-	heroPalettes = [gokart.Colors][]byte{heroRed, heroGreen, heroYellow, heroOrange, heroPink, heroBlue, heroPurple, heroWhite}
 )
 
 // Sheet sizes in pixels.

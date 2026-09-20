@@ -88,6 +88,8 @@ type renderer struct {
 	raceSet   []*gskit.GSTexture // the textures every race needs, uploaded by loadRace
 	karts     [gokart.Colors]*gskit.GSTexture
 	heroes    [gokart.Colors]*gskit.GSTexture
+	kartCLUT  [gokart.Colors][]byte // one palette per kart, 16-byte aligned for the DMA
+	heroCLUT  [gokart.Colors][]byte
 	hero      *gskit.GSTexture
 	scenery   *gskit.GSTexture
 	finish    *gskit.GSTexture
@@ -613,7 +615,7 @@ func (r *renderer) drawFrame(race *gokart.Race, hero int, frame int) {
 				r.trail(o.Pos-150, o.X, frame)
 			}
 		} else {
-			queued = r.addSprite(dz, r.karts[o.Color%gokart.Colors], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
+			queued = r.addSprite(dz, r.karts[i], float32(fr*kartCell), 0, kartCell, kartCell, flip, sx, sy, sw, sw*r.sy, r.fade[n])
 		}
 		if queued {
 			r.clipLast(r.segs[n].clip)

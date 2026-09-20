@@ -143,6 +143,9 @@ func (l *Lobby) Encode() []byte {
 	for _, c := range l.Colors {
 		w.u8(c)
 	}
+	for _, c := range l.Gophers {
+		w.u8(c)
+	}
 	w.i8(l.Course)
 	w.i8(l.Skill)
 	w.i8(l.Class)
@@ -158,6 +161,9 @@ func (l *Lobby) Decode(b []byte) error {
 	l.Ready = r.flag()
 	for i := range l.Colors {
 		l.Colors[i] = r.u8()
+	}
+	for i := range l.Gophers {
+		l.Gophers[i] = r.u8()
 	}
 	l.Course = r.i8()
 	l.Skill = r.i8()
@@ -221,6 +227,7 @@ func (l *LobbyState) Encode() []byte {
 	w.count(len(l.Slots))
 	for _, s := range l.Slots {
 		w.u8(s.Color)
+		w.u8(s.Gopher)
 		w.flag(s.Ready)
 		w.flag(s.Bot)
 		w.name(s.Name)
@@ -239,7 +246,7 @@ func (l *LobbyState) Decode(b []byte) error {
 	l.Racing = r.flag()
 	l.Slots = make([]Slot, r.count())
 	for i := range l.Slots {
-		l.Slots[i] = Slot{Color: r.u8(), Ready: r.flag(), Bot: r.flag(), Name: r.name()}
+		l.Slots[i] = Slot{Color: r.u8(), Gopher: r.u8(), Ready: r.flag(), Bot: r.flag(), Name: r.name()}
 	}
 	return r.done()
 }
@@ -253,6 +260,10 @@ func (s *Start) Encode() []byte {
 	w.u64(s.Seed)
 	w.count(len(s.Colors))
 	for _, c := range s.Colors {
+		w.u8(c)
+	}
+	w.count(len(s.Gophers))
+	for _, c := range s.Gophers {
 		w.u8(c)
 	}
 	for _, k := range s.Karts {
@@ -276,6 +287,10 @@ func (s *Start) Decode(b []byte) error {
 	s.Colors = make([]int, r.count())
 	for i := range s.Colors {
 		s.Colors[i] = r.u8()
+	}
+	s.Gophers = make([]int, r.count())
+	for i := range s.Gophers {
+		s.Gophers[i] = r.u8()
 	}
 	for i := range s.Karts {
 		s.Karts[i] = r.i8()

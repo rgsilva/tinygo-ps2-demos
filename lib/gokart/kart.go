@@ -55,6 +55,7 @@ type Kart struct {
 	Steer          float32 // -1 (left) .. 1 (right), ramped from the input
 	Lap            int     // completed laps
 	Color          int     // kart sheet
+	Gopher         int     // driver sheet
 	Item           int     // held item (Item*)
 	Uses           int     // uses left of the held item
 	Rolling        int     // frames left of the item roll after a pickup

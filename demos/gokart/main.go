@@ -98,19 +98,22 @@ func main() {
 		return t
 	}
 	ct16 := gskit.GS_PSM_CT16
+	for i := range r.kartCLUT {
+		r.kartCLUT[i], r.heroCLUT[i] = alignedBytes(1024), alignedBytes(1024)
+	}
 	kartBase := gskit.NewTexture(kartFrames*kartCell, kartCell, gskit.GS_PSM_T8, gskit.GS_FILTER_LINEAR)
 	kartBase.SetData(texKart)
-	kartBase.SetPalette(kartPalettes[0])
+	kartBase.SetPalette(r.kartCLUT[0])
 	r.karts[0] = kartBase
 	for i := 1; i < gokart.Colors; i++ {
-		r.karts[i] = kartBase.Variant(kartPalettes[i])
+		r.karts[i] = kartBase.Variant(r.kartCLUT[i])
 	}
 	heroBase := gskit.NewTexture(kartFrames*heroCell, heroCell, gskit.GS_PSM_T8, gskit.GS_FILTER_LINEAR)
 	heroBase.SetData(texHero)
-	heroBase.SetPalette(heroPalettes[0])
+	heroBase.SetPalette(r.heroCLUT[0])
 	r.heroes[0] = heroBase
 	for i := 1; i < gokart.Colors; i++ {
-		r.heroes[i] = heroBase.Variant(heroPalettes[i])
+		r.heroes[i] = heroBase.Variant(r.heroCLUT[i])
 	}
 	r.raceSet = append(r.raceSet, kartBase, heroBase)
 	r.dirtTex = load(dirtSize, dirtSize, ct16, texDirt)
@@ -148,6 +151,7 @@ func main() {
 	g.p[1].r = r.forView()
 	// The players' colors, theirs to change on the setup screen.
 	g.p[0].color, g.p[1].color = 0, 1
+	g.p[0].gopher, g.p[1].gopher = 5, 5
 	g.lampsPos.start = -1
 	for i := range g.p {
 		g.p[i].msg.start = -1
@@ -217,6 +221,7 @@ func main() {
 type player struct {
 	hero     int // the kart
 	color    int // its kart's, chosen on the setup screen or the lobby
+	gopher   int // its driver's, chosen on the setup screen or the lobby
 	r        *renderer
 	msg      banner
 	finished int // raceFrame the kart finished at
@@ -320,10 +325,10 @@ func (g *game) restart() {
 		seed = st.Seed
 		g.course = st.Course
 		g.track = gokart.Courses[g.course].Build()
-		g.r.setTheme(themes[g.course])
 		g.race = gokart.NewRace(g.track, len(st.Colors), st.Laps, st.Seed)
 		for i := range g.race.Karts {
 			g.race.Karts[i].Color = st.Colors[i]
+			g.race.Karts[i].Gopher = st.Gophers[i]
 		}
 		g.race.SetClass(st.Class)
 		g.p[0].hero = st.Karts[0]
@@ -332,7 +337,6 @@ func (g *game) restart() {
 	} else {
 		seed = uint64(g.course)*7 + uint64(g.races)
 		g.track = gokart.Courses[g.course].Build()
-		g.r.setTheme(themes[g.course])
 		g.race = gokart.NewRace(g.track, bots+g.players, laps, seed)
 		// The players behind the bots, which take the colors the players
 		// do not.
@@ -343,12 +347,15 @@ func (g *game) restart() {
 		for i, c := range g.localColors() {
 			g.race.Karts[i].Color = c
 		}
+		for i := 0; i < bots; i++ {
+			g.race.Karts[i].Gopher = gokart.BotGopher(seed, i)
+		}
+		for i := 0; i < g.players; i++ {
+			g.race.Karts[g.p[i].hero].Gopher = g.p[i].gopher
+		}
 	}
 	g.setNames(seed)
 	g.r.setMap(g.track)
-	if g.players > 1 {
-		g.p[1].r.shareTheme(g.r)
-	}
 	g.races++
 	g.autoSince = 0
 	if g.campaign {
@@ -621,6 +628,11 @@ func (g *game) smoothStep(in gokart.Input) {
 	if n.fresh {
 		g.perf.snapshot(int(n.snap.Tick), g.frame, n.clump)
 		n.snap.Apply(g.race)
+		for i := range g.race.Karts {
+			if i < len(n.start.Gophers) {
+				g.race.Karts[i].Gopher = n.start.Gophers[i]
+			}
+		}
 		if int(n.snap.Tick) > g.netTick {
 			g.netTick = int(n.snap.Tick)
 		}

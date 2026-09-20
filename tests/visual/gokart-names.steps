@@ -1,4 +1,4 @@
-# GoKart names: the setup screen's NAME line (four down, past the color
+# GoKart names: the setup screen's NAME line (five down, past color and gopher
 # line), X to open the editor, a few letters spun in and confirmed (the
 # console prints the name), then the race with the autopilot driving
 # (Select) and the results, whose rows carry the names the karts race
@@ -10,6 +10,7 @@ until screen 1 ready
 pad down
 pad cross
 until screen 4 ready
+pad down
 pad down
 pad down
 pad down

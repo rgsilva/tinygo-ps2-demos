@@ -56,3 +56,9 @@ func AssignColors(players []int, bots int) []int {
 	}
 	return out
 }
+
+// BotGopher is the driver colour of bot kart in a race with seed: any of
+// the eight, the same on the server and the console.
+func BotGopher(seed uint64, kart int) int {
+	return int((seed + uint64(kart)*0x9e3779b97f4a7c15) % Colors)
+}

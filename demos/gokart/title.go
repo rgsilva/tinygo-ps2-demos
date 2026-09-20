@@ -38,6 +38,8 @@ const (
 	setupPlayers
 	setupColor1
 	setupColor2
+	setupGopher1
+	setupGopher2
 	setupName1
 	setupName2
 	setupLines
@@ -49,7 +51,7 @@ const (
 const (
 	setupValueX   = 185
 	setupCol2X    = 330
-	setupColValue = 90
+	setupColValue = 106
 )
 
 const (
@@ -76,10 +78,10 @@ var nameLabel = [...]string{"NAME 1", "NAME 2"}
 // screen. The two-player lists run down one player's column, then the
 // other's.
 var (
-	campaignSetup  = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupName1}
-	campaignSetup2 = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupName1, setupColor2, setupName2}
-	raceSetup      = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupName1}
-	raceSetup2     = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupName1, setupColor2, setupName2}
+	campaignSetup  = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupGopher1, setupName1}
+	campaignSetup2 = [...]int{setupBots, setupClass, setupPlayers, setupColor1, setupGopher1, setupName1, setupColor2, setupGopher2, setupName2}
+	raceSetup      = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupGopher1, setupName1}
+	raceSetup2     = [...]int{setupCourse, setupBots, setupClass, setupColor1, setupGopher1, setupName1, setupColor2, setupGopher2, setupName2}
 )
 
 // racePoints are the points for each finishing place.
@@ -105,8 +107,8 @@ type setup struct {
 	players int // for the campaign
 }
 
-// lines are the choices a setup screen offers: the second player's color
-// and name only with a second player.
+// lines are the choices a setup screen offers: the second player's choices
+// only with a second player.
 func (s *setup) lines() []int {
 	switch {
 	case s.kind == menuCampaign && s.players > 1:
@@ -257,6 +259,9 @@ func (g *game) stepTitle(p libpad.ReadResult, ok bool) {
 				}
 			case setupColor1, setupColor2:
 				g.stepColor(lines[s.cursor]-setupColor1, step)
+			case setupGopher1, setupGopher2:
+				who := lines[s.cursor] - setupGopher1
+				g.p[who].gopher = (g.p[who].gopher + step + gokart.Colors) % gokart.Colors
 			}
 		}
 		if p.Cross && !g.held.Cross && lines[s.cursor] >= setupName1 {
@@ -331,17 +336,20 @@ func (g *game) enter(mode int) {
 	case modeRace:
 		split := g.players > 1
 		g.setScreen(split)
-		// The players' sheets are selected by their race colors.
-		if g.online {
-			g.p[0].color = g.net.start.Colors[g.net.start.Karts[0]]
-		}
-		for i := range g.p {
-			g.p[i].r.hero = g.r.heroes[g.p[i].color]
-		}
+		g.restart()
+		g.r.buildRacePalettes(g.race)
 		if from != modeScore {
 			g.r.loadRace()
+		} else {
+			g.r.sendPalettes()
 		}
-		g.restart()
+		g.r.setTheme(themes[g.course])
+		if g.players > 1 {
+			g.p[1].r.shareTheme(g.r)
+		}
+		for i := 0; i < g.players; i++ {
+			g.p[i].r.hero = g.r.heroes[g.p[i].hero]
+		}
 		if from != modeScore {
 			g.perf.race(true, g.frame)
 		}
@@ -570,6 +578,8 @@ func (g *game) drawTitle() {
 				text = "PLAYERS  < " + countText[s.players] + " >"
 			case setupColor1:
 				text = "COLOR    < " + gokart.ColorNames[g.p[0].color] + " >"
+			case setupGopher1:
+				text = "GOPHER   < " + gokart.ColorNames[g.p[0].gopher] + " >"
 			}
 			if i == s.cursor {
 				hudGold(r, 44, y, 2, text)
@@ -603,7 +613,7 @@ func (g *game) drawTitle() {
 	drawFade(g)
 }
 
-// drawSetupColumns draws the two players' color and name lines side by
+// drawSetupColumns draws the two players' choices side by
 // side, a blank line under the shared ones, each column headed by whose
 // it is. It returns the y past them.
 func (g *game) drawSetupColumns(y float32) float32 {
@@ -612,18 +622,22 @@ func (g *game) drawSetupColumns(y float32) float32 {
 	y += 26 * r.sy
 	hudText(r, 44, y, 2, "PLAYER 1")
 	hudText(r, setupCol2X, y, 2, "PLAYER 2")
+	y += 8 * r.sy // a little air under the headings
 	for i, line := range s.lines() {
 		if line < setupColor1 {
 			continue
 		}
 		who := 0
 		x := float32(44)
-		if line == setupColor2 || line == setupName2 {
+		if line == setupColor2 || line == setupGopher2 || line == setupName2 {
 			who, x = 1, setupCol2X
 		}
 		row := float32(1)
-		if line >= setupName1 {
+		if line == setupGopher1 || line == setupGopher2 {
 			row = 2
+		}
+		if line >= setupName1 {
+			row = 3
 		}
 		ly := y + row*26*r.sy
 		cursor := i == s.cursor
@@ -638,10 +652,15 @@ func (g *game) drawSetupColumns(y float32) float32 {
 		if cursor {
 			print = hudGold
 		}
-		print(r, x, ly, 2, "COLOR")
-		print(r, x+setupColValue, ly, 2, "< "+gokart.ColorNames[g.p[who].color]+" >")
+		if line == setupGopher1 || line == setupGopher2 {
+			print(r, x, ly, 2, "GOPHER")
+			print(r, x+setupColValue, ly, 2, "< "+gokart.ColorNames[g.p[who].gopher]+" >")
+		} else {
+			print(r, x, ly, 2, "COLOR")
+			print(r, x+setupColValue, ly, 2, "< "+gokart.ColorNames[g.p[who].color]+" >")
+		}
 	}
-	return y + 3*26*r.sy
+	return y + 4*26*r.sy
 }
 
 // drawNameLine draws a player's name line from x: the label, then the

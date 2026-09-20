@@ -53,11 +53,12 @@ type queued struct {
 
 // A slot is a human in the lobby.
 type slot struct {
-	c     *client
-	local int
-	color int
-	ready bool
-	name  string // empty for the default
+	c      *client
+	local  int
+	color  int
+	gopher int
+	ready  bool
+	name   string // empty for the default
 }
 
 type server struct {
@@ -186,6 +187,9 @@ func (s *server) handle(p packet) {
 			if l.Colors[i] >= 0 && l.Colors[i] < gokart.Colors {
 				sl.color = l.Colors[i]
 			}
+			if l.Gophers[i] >= 0 && l.Gophers[i] < gokart.Colors {
+				sl.gopher = l.Gophers[i]
+			}
 			if n := gokart.CleanName(l.Names[i]); n != "" {
 				sl.name = n
 			}
@@ -239,7 +243,7 @@ func (s *server) join(from *net.UDPAddr, players int, names [proto.MaxLocal]stri
 	}
 	for i := 0; i < players; i++ {
 		c.slots[i] = len(s.slots)
-		s.slots = append(s.slots, &slot{c: c, local: i, color: s.freeColor(), name: gokart.CleanName(names[i])})
+		s.slots = append(s.slots, &slot{c: c, local: i, color: s.freeColor(), gopher: 5, name: gokart.CleanName(names[i])})
 	}
 	s.clients[c.key] = c
 	log.Printf("%s joined with %d player(s)", c.key, players)
@@ -378,7 +382,7 @@ func (s *server) lobbyState() *proto.LobbyState {
 	st := &proto.LobbyState{Course: s.course, Skill: s.skill, Class: s.class, Laps: gokart.Laps,
 		Countdown: s.countdown, Racing: s.race != nil}
 	for i, sl := range s.slots {
-		st.Slots = append(st.Slots, proto.Slot{Color: sl.color, Ready: sl.ready, Name: s.slotName(i)})
+		st.Slots = append(st.Slots, proto.Slot{Color: sl.color, Gopher: sl.gopher, Ready: sl.ready, Name: s.slotName(i)})
 	}
 	return st
 }
@@ -424,6 +428,13 @@ func (s *server) start() {
 		humans[i] = sl.color
 	}
 	colors := gokart.AssignColors(humans, s.botKarts)
+	gophers := make([]int, n)
+	for i := 0; i < s.botKarts; i++ {
+		gophers[i] = gokart.BotGopher(seed, i)
+	}
+	for i, sl := range s.slots {
+		gophers[s.botKarts+i] = sl.gopher
+	}
 	for i := 0; i < s.botKarts; i++ {
 		s.bots = append(s.bots, gokart.NewBot(s.rng, i, s.botKarts, s.skill))
 	}
@@ -434,6 +445,7 @@ func (s *server) start() {
 	}
 	for i := range s.race.Karts {
 		s.race.Karts[i].Color = colors[i]
+		s.race.Karts[i].Gopher = gophers[i]
 	}
 	s.race.SetClass(s.class)
 	for _, c := range s.clients {
@@ -452,7 +464,7 @@ func (s *server) start() {
 	for _, c := range s.clients {
 		if c.karts[0] >= 0 {
 			s.startMsg[c.key] = (&proto.Start{Course: s.course, Class: s.class, Laps: gokart.Laps, Seed: seed,
-				Colors: colors, Karts: c.karts, Bots: s.botKarts, Names: s.names}).Encode()
+				Colors: colors, Gophers: gophers, Karts: c.karts, Bots: s.botKarts, Names: s.names}).Encode()
 		}
 	}
 	log.Printf("race %d on %s: %d karts, %d %s bots, %s, colors %v, names %v",
