@@ -102,3 +102,86 @@ func TestAssignColorsIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// Every grid AssignGophers lays out: the players keep the gophers they
+// chose, no bot drives a gopher of its own color, and the bots' gophers
+// differ from one another while the colors last.
+func TestAssignGophers(t *testing.T) {
+	cases := []struct {
+		name     string
+		players  []int // the kart colors the players chose
+		gophers  []int // the gophers they chose
+		bots     int
+		distinct int  // gophers among the bots
+		free     bool // and none of them a player's gopher
+	}{
+		{"seven bots", []int{0}, []int{3}, 7, 7, true},
+		{"gopher of its own color", []int{4}, []int{4}, 7, 7, true},
+		{"two players", []int{0, 1}, []int{4, 5}, 6, 6, true},
+		{"two players, one gopher", []int{2, 5}, []int{7, 7}, 6, 6, true},
+		{"short field", []int{0}, []int{1}, 3, 3, true},
+		{"no players", nil, nil, 8, 8, false},
+		{"no bots", []int{1, 2}, []int{3, 4}, 0, 0, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			paints := AssignColors(c.players, c.bots)
+			for seed := uint64(0); seed < 3*Colors; seed++ {
+				got := AssignGophers(paints, c.gophers, c.bots, seed)
+				if len(got) != c.bots+len(c.gophers) {
+					t.Fatalf("%d karts, want %d", len(got), c.bots+len(c.gophers))
+				}
+				for i, want := range c.gophers {
+					if got[c.bots+i] != want {
+						t.Errorf("seed %d: player %d drives %d, want %d", seed, i, got[c.bots+i], want)
+					}
+				}
+				var seen [Colors]bool
+				distinct := 0
+				for i := 0; i < c.bots; i++ {
+					if got[i] == paints[i] {
+						t.Errorf("seed %d: bot %d drives its own color %d: %v on %v", seed, i, got[i], got, paints)
+					}
+					if !seen[got[i]] {
+						seen[got[i]] = true
+						distinct++
+					}
+					for _, g := range c.gophers {
+						if c.free && got[i] == g {
+							t.Errorf("seed %d: bot %d drives a player's gopher %d: %v", seed, i, g, got)
+						}
+					}
+				}
+				if distinct != c.distinct {
+					t.Errorf("seed %d: %d gophers on %d bots %v, want %d", seed, distinct, c.bots, got, c.distinct)
+				}
+			}
+		})
+	}
+}
+
+// One seed lays out one grid, for the server and the console alike;
+// another seed lays out another.
+func TestAssignGophersSeeds(t *testing.T) {
+	players := []int{4, 5}
+	paints := AssignColors([]int{0, 1}, 6)
+	a := AssignGophers(paints, players, 6, 9)
+	b := AssignGophers(paints, players, 6, 9)
+	for i := range a {
+		if a[i] != b[i] {
+			t.Fatalf("%v then %v", a, b)
+		}
+	}
+	moved := false
+	for seed := uint64(0); seed < Colors; seed++ {
+		c := AssignGophers(paints, players, 6, seed)
+		for i := 0; i < 6; i++ {
+			if c[i] != a[i] {
+				moved = true
+			}
+		}
+	}
+	if !moved {
+		t.Errorf("every seed lays out %v", a)
+	}
+}

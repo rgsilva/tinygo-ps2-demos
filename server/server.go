@@ -428,13 +428,11 @@ func (s *server) start() {
 		humans[i] = sl.color
 	}
 	colors := gokart.AssignColors(humans, s.botKarts)
-	gophers := make([]int, n)
-	for i := 0; i < s.botKarts; i++ {
-		gophers[i] = gokart.BotGopher(seed, i)
-	}
+	humanGophers := make([]int, len(s.slots))
 	for i, sl := range s.slots {
-		gophers[s.botKarts+i] = sl.gopher
+		humanGophers[i] = sl.gopher
 	}
+	gophers := gokart.AssignGophers(colors, humanGophers, s.botKarts, seed)
 	for i := 0; i < s.botKarts; i++ {
 		s.bots = append(s.bots, gokart.NewBot(s.rng, i, s.botKarts, s.skill))
 	}

@@ -344,14 +344,11 @@ func (g *game) restart() {
 			g.p[i].hero = bots + i
 		}
 		g.race.SetClass(g.class)
-		for i, c := range g.localColors() {
-			g.race.Karts[i].Color = c
-		}
-		for i := 0; i < bots; i++ {
-			g.race.Karts[i].Gopher = gokart.BotGopher(seed, i)
-		}
-		for i := 0; i < g.players; i++ {
-			g.race.Karts[g.p[i].hero].Gopher = g.p[i].gopher
+		colors := g.localColors()
+		gophers := [2]int{g.p[0].gopher, g.p[1].gopher}
+		for i, gopher := range gokart.AssignGophers(colors, gophers[:g.players], bots, seed) {
+			g.race.Karts[i].Color = colors[i]
+			g.race.Karts[i].Gopher = gopher
 		}
 	}
 	g.setNames(seed)
