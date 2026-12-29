@@ -42,6 +42,8 @@ $(foreach d,$(DEMOS),$(eval dir_$d = demos/$d))
 $(foreach c,$(CONTROLS),$(eval dir_$c = tests/controls/$c))
 dir_tests = tests/suite
 dir_net = tests/net
+# The kart's network measuring tool lives with the kart.
+dir_netping = demos/gokart/netping
 
 # Raw GS textures made from the demos' PNGs (rule below).
 RAW_FILES = $(patsubst %.png,%.raw,$(wildcard demos/*/assets/*.png)) \

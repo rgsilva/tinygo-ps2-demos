@@ -12,8 +12,9 @@ This is a hobby project and I'm not a game developer. This project was created f
 * `demos/` — the programs, one directory each: `flappygopher`, `blend` (a blending check), `cube`
   (a textured, semi-transparent 3D cube), `httpclient`, `httpserver` and `imagestream` (network; the
   last one talks to ps2go's `tools/imageserver.py`), `gokart` (a kart racing game for one or two
-  players or the local network) and `netping` (what talking to its server costs a frame).
-  The kart keeps everything of its own in `demos/gokart/`: `sim/` is the simulation, the bots and
+  players or the local network).
+  The kart keeps everything of its own in `demos/gokart/`: `netping/` measures what talking to its
+  server costs a frame (its own program, `make netping`), `sim/` is the simulation, the bots and
   the network protocol, shared by the console and the server, and `server/` is the server, a
   normal Go program for the host (`make build/gokart-server`); `mkassets.sh` and `tools/` make its
   art.
