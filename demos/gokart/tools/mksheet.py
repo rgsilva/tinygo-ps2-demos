@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make sprite sheets for the demos from large PNGs.
+"""Make sprite sheets for the kart from large PNGs.
 
 Cuts a source PNG into equal columns (frames), trims the transparent margin
 of each frame, scales all frames by one factor so they fit a cell, and packs

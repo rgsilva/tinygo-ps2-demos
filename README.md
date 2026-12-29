@@ -15,10 +15,10 @@ This is a hobby project and I'm not a game developer. This project was created f
   players or the local network) and `netping` (what talking to its server costs a frame).
   The kart keeps everything of its own in `demos/gokart/`: `sim/` is the simulation, the bots and
   the network protocol, shared by the console and the server, and `server/` is the server, a
-  normal Go program for the host (`make build/gokart-server`).
+  normal Go program for the host (`make build/gokart-server`); `mkassets.sh` and `tools/` make its
+  art.
 * `tests/` — the harness suite (`suite`), the negative controls (`controls/*`), the
   `tinygo test` example (`gotest`) and the visual checks' steps and reference images (`visual`).
-* `tools/` — scripts that make the demos' art.
 
 The packages the demos are built on (graphics, controllers, network, fonts, the embedded IOP
 modules, the guest side of the test harness), the shared Makefile settings (`ps2.mk`), the Docker

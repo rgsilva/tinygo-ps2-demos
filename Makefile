@@ -114,9 +114,9 @@ demos/gokart/assets/kart.t8.raw: demos/gokart/assets/kart.t8.png $(PS2GO)/tools/
 demos/gokart/assets/hero.t8.raw: demos/gokart/assets/hero.t8.png $(PS2GO)/tools/png2raw.py
 	@echo "  PNG2RAW $@ (T8)"
 	$(Q)$(PNG2RAW) --t8 --clut demos/gokart/assets/hero_red.clut.raw $< $@
-demos/gokart/assets/%.mask.raw: demos/gokart/assets/%_red.clut.raw tools/recolor.py $(PS2GO)/tools/png2raw.py
+demos/gokart/assets/%.mask.raw: demos/gokart/assets/%_red.clut.raw demos/gokart/tools/recolor.py $(PS2GO)/tools/png2raw.py
 	@echo "  RECOLOR $@ (mask)"
-	$(Q)PYTHONPATH=$(PS2GO)/tools $(PYTHON) tools/recolor.py --mask $< $@
+	$(Q)PYTHONPATH=$(PS2GO)/tools $(PYTHON) demos/gokart/tools/recolor.py --mask $< $@
 # The cover fills the screen with a sky: it needs the dither.
 demos/gokart/assets/cover.16.raw: demos/gokart/assets/cover.16.png $(PS2GO)/tools/png2raw.py
 	@echo "  PNG2RAW $@ (CT16, dithered)"
