@@ -19,7 +19,7 @@ include $(PS2GO)/ps2.mk
 # Assets are embedded (go:embed). `make <name>` builds build/<name>.elf.
 # ---------------------------------------------------------------------------
 
-DEMOS = flappygopher blend cube httpclient httpserver imagestream gokart netping
+DEMOS = flappygopher blend cube httpclient httpserver imagestream
 
 # Per-program knobs: <name>_TINYGO_FLAGS and <name>_LIBC_HEAP. Libraries are
 # declared by the packages that use them (#cgo LDFLAGS lines).
@@ -42,13 +42,9 @@ $(foreach d,$(DEMOS),$(eval dir_$d = demos/$d))
 $(foreach c,$(CONTROLS),$(eval dir_$c = tests/controls/$c))
 dir_tests = tests/suite
 dir_net = tests/net
-# The kart's network measuring tool lives with the kart.
-dir_netping = demos/gokart/netping
 
 # Raw GS textures made from the demos' PNGs (rule below).
-RAW_FILES = $(patsubst %.png,%.raw,$(wildcard demos/*/assets/*.png)) \
-	$(wildcard demos/gokart/assets/kart_red.clut.raw demos/gokart/assets/hero_red.clut.raw \
-	  demos/gokart/assets/*.mask.raw)
+RAW_FILES = $(patsubst %.png,%.raw,$(wildcard demos/*/assets/*.png))
 
 # ---------------------------------------------------------------------------
 # Tools and flags
@@ -95,34 +91,15 @@ $(GCC_WRAPPER): $(PS2GO)/tools/mips64r5900el-ps2-elf-gcc
 	$(Q)install -m 755 $< $@
 
 # Programs import the library, so depend on all the sources (Go, and the C
-# files cgo compiles; not the host-only server) and on the embedded IOP
-# modules.
-GO_SOURCES := $(shell find . $(PS2GO) \( -name '*.go' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.fnt' \) -not -path '*/build/*' -not -path './demos/gokart/server/*')
+# files cgo compiles) and on the embedded IOP modules.
+GO_SOURCES := $(shell find . $(PS2GO) \( -name '*.go' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.fnt' \) -not -path '*/build/*')
 $(BUILD)/%.elf: $(GO_SOURCES) $(PS2GO_IRX) $(RAW_FILES) $(MAKEFILES_) | $(GCC_WRAPPER)
 	$(call ps2go_build,$@,./$(dir_$*),$($*_TINYGO_FLAGS),$($*_LIBC_HEAP))
 
-# Raw GS textures (CT32, alpha 0..0x80; CT16 for *.16.png) from the PNGs
+# Raw GS textures (CT32, alpha 0..0x80) from the PNGs
 # next to them. They are tracked in git; the rule keeps them current (and
 # make must not delete them as intermediates).
 .SECONDARY: $(RAW_FILES)
-%.16.raw: %.16.png $(PS2GO)/tools/png2raw.py
-	@echo "  PNG2RAW $@ (CT16)"
-	$(Q)$(PNG2RAW) --ct16 $< $@
-# GoKart's kart sheets are 8-bit indices with their red palette made at the
-# same time. recolor.py then classifies the CSM1 entries for runtime palettes.
-demos/gokart/assets/kart.t8.raw: demos/gokart/assets/kart.t8.png $(PS2GO)/tools/png2raw.py
-	@echo "  PNG2RAW $@ (T8)"
-	$(Q)$(PNG2RAW) --t8 --clut demos/gokart/assets/kart_red.clut.raw $< $@
-demos/gokart/assets/hero.t8.raw: demos/gokart/assets/hero.t8.png $(PS2GO)/tools/png2raw.py
-	@echo "  PNG2RAW $@ (T8)"
-	$(Q)$(PNG2RAW) --t8 --clut demos/gokart/assets/hero_red.clut.raw $< $@
-demos/gokart/assets/%.mask.raw: demos/gokart/assets/%_red.clut.raw demos/gokart/tools/recolor.py $(PS2GO)/tools/png2raw.py
-	@echo "  RECOLOR $@ (mask)"
-	$(Q)PYTHONPATH=$(PS2GO)/tools $(PYTHON) demos/gokart/tools/recolor.py --mask $< $@
-# The cover fills the screen with a sky: it needs the dither.
-demos/gokart/assets/cover.16.raw: demos/gokart/assets/cover.16.png $(PS2GO)/tools/png2raw.py
-	@echo "  PNG2RAW $@ (CT16, dithered)"
-	$(Q)$(PNG2RAW) --ct16 --dither $< $@
 %.raw: %.png $(PS2GO)/tools/png2raw.py
 	@echo "  PNG2RAW $@"
 	$(Q)$(PNG2RAW) $< $@
@@ -159,23 +136,15 @@ check-iso: $(BUILD)/flappygopher.iso $(BUILD)/cube.iso
 # Sockets backend; the harness runs echo, HTTP and image servers on this
 # machine as host.ps2go). The demos are booted until they are on the
 # network; the HTTP client then needs the internet, so only its lease is
-# checked. netping and gokart talk to the GoKart server, started here for
-# the length of their run.
-WITH_SERVER = $(BUILD)/gokart-server -beacon=false > /dev/null 2>&1 & s=$$!; trap "kill $$s" EXIT;
-check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BUILD)/imagestream.elf $(BUILD)/netping.elf $(BUILD)/gokart.elf $(BUILD)/gokart-server
+# checked.
+check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BUILD)/imagestream.elf
 	$(PS2TEST) --net $(BUILD)/net.elf
 	$(PS2TEST) --net --until 'Network up' --timeout 60 $(BUILD)/httpclient.elf
 	$(PS2TEST) --net --until 'Listening on' --timeout 60 $(BUILD)/httpserver.elf
 	$(PS2TEST) --net --until 'image 3' --timeout 90 $(BUILD)/imagestream.elf
-	$(WITH_SERVER) $(PS2TEST) --net --until 'ping 3:' --timeout 90 $(BUILD)/netping.elf
-	$(WITH_SERVER) $(PS2TEST) --net --visual tests/visual/gokart-net.steps --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-
-# The GoKart server, a normal Go program for the host.
-$(BUILD)/gokart-server: $(wildcard $(addprefix demos/gokart/,server/*.go server/*.html sim/*.go sim/proto/*.go)) | $(BUILD)
-	go build -o $@ ./demos/gokart/server
 
 # Prove the harness itself: each control must produce its verdict.
-check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUILD)/flappygopher.elf $(BUILD)/gokart.elf
+check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUILD)/flappygopher.elf
 	$(PS2TEST) --expect FAIL    $(BUILD)/fail.elf
 	$(PS2TEST) --expect TIMEOUT --timeout 20 $(BUILD)/hang.elf
 	$(PS2TEST) --expect CRASH   $(BUILD)/crash.elf
@@ -185,25 +154,17 @@ check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUI
 	$(PS2TEST) --expect CRASH --detail 'goroutine stack overflow' $(BUILD)/stackoverflow.elf
 	$(PS2TEST) --expect PASS    $(BUILD)/tests.elf
 	$(PS2TEST) --until 'Game start' --timeout 30 $(BUILD)/flappygopher.elf
-	$(PS2TEST) --until 'screen 0 ready' --timeout 60 $(BUILD)/gokart.elf
 
 # Visual checks: PCSX2 renders (software renderer), the harness presses
 # buttons and takes screenshots as tests/visual/<demo>.steps says, and
 # compares them with the reference images next to it. The captures land in
 # build/visual (with a .diff.png for a mismatch). `make visual-refs` rewrites
 # the references after an intended change: eyeball them before committing.
-VISUAL = flappygopher blend cube gokart
+VISUAL = flappygopher blend cube
 check-visual: $(patsubst %,$(BUILD)/%.elf,$(VISUAL))
 	$(foreach d,$(VISUAL),$(PS2TEST) --visual tests/visual/$d.steps --shots-dir $(BUILD)/visual $(BUILD)/$d.elf &&) true
-	$(PS2TEST) --visual tests/visual/gokart-versus.steps --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-	$(PS2TEST) --visual tests/visual/gokart-names.steps --timeout 600 --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-	$(PS2TEST) --visual tests/visual/gokart-campaign.steps --timeout 600 --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-visual-refs: $(patsubst %,$(BUILD)/%.elf,$(VISUAL)) $(BUILD)/gokart-server
+visual-refs: $(patsubst %,$(BUILD)/%.elf,$(VISUAL))
 	$(foreach d,$(VISUAL),$(PS2TEST) --visual tests/visual/$d.steps --update --shots-dir $(BUILD)/visual $(BUILD)/$d.elf &&) true
-	$(PS2TEST) --visual tests/visual/gokart-versus.steps --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-	$(PS2TEST) --visual tests/visual/gokart-names.steps --timeout 600 --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-	$(PS2TEST) --visual tests/visual/gokart-campaign.steps --timeout 600 --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
-	$(WITH_SERVER) $(PS2TEST) --net --visual tests/visual/gokart-net.steps --update --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 
 # One screenshot of any ELF, in build/visual, taken when the guest prints AT
 # (or after 3 seconds).

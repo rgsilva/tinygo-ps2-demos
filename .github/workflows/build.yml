@@ -22,8 +22,6 @@ jobs:
         run: |
           tinygo version
           go version
-      - name: Host tests
-        run: go test ./demos/gokart/sim/... ./demos/gokart/server/...
       - name: Build everything (demos with disc images, tests, controls)
         run: make -j2 all iso fail hang crash panic deadlock gopanic stackoverflow V=1
       # demos.zip: every demo as an ELF and a disc image. tests.zip: the
