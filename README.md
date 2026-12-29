@@ -11,14 +11,20 @@ This is a hobby project and I'm not a game developer. This project was created f
 
 * `demos/` — the programs, one directory each: `flappygopher`, `blend` (a blending check), `cube`
   (a textured, semi-transparent 3D cube), `httpclient`, `httpserver` and `imagestream` (network; the
-  last one talks to `tools/imageserver.py`).
-* `lib/` — Go packages: cgo bindings to the ps2sdk libraries (`gskit`, `dmakit`, `libpad`,
-  `sifrpc`, `rtc`, `debug`, `netman`, `ps2ip`), the network driver for Go's `net` package
-  (`ps2net`), the embedded IOP modules (`iop`), a gsKit font (`fonts`), 3D vectors and matrices
-  (`vec`) and the guest side of the test harness (`harness`).
+  last one talks to ps2go's `tools/imageserver.py`), `gokart` (a kart racing game for one or two
+  players or the local network) and `netping` (what talking to its server costs a frame).
+* `lib/gokart/` — the kart game's simulation, bots and network protocol, shared by the console
+  and the server.
+* `server/` — the GoKart server, a normal Go program for the host.
 * `tests/` — the harness suite (`suite`), the negative controls (`controls/*`), the
   `tinygo test` example (`gotest`) and the visual checks' steps and reference images (`visual`).
-* `tools/` — the Docker wrapper for the ps2sdk gcc and the PCSX2 harness (`pcsx2/`).
+* `tools/` — scripts that make the demos' art.
+
+The packages the demos are built on (graphics, controllers, network, fonts, the embedded IOP
+modules, the guest side of the test harness), the shared Makefile settings (`ps2.mk`), the Docker
+wrapper for the ps2sdk gcc and the PCSX2 harness come from the
+[ps2go](https://github.com/rgsilva/ps2go) module, at the version in `go.mod`. Go downloads it on
+the first build.
 
 ## Building
 
@@ -28,7 +34,7 @@ custom version of the LLVM to work.
 
 `tinygo build -target ps2` does it all: the custom TinyGo compiles the Go code to a MIPS N32
 object on the host and links it with the ps2sdk gcc, which runs in the amd64 `ps2dev/ps2dev`
-Docker image through `tools/mips64r5900el-ps2-elf-gcc` (I'm on an Apple silicon Mac; a native
+Docker image through ps2go's `tools/mips64r5900el-ps2-elf-gcc` (I'm on an Apple silicon Mac; a native
 ps2dev toolchain on `PATH` works too). So you'll need Docker; the image is pulled automatically
 on the first build. The target (`targets/ps2.json` in the fork) finds the SDK headers and
 libraries through the `PS2DEV` environment variable, which the Makefile sets.
@@ -43,11 +49,15 @@ PS2DEV = /path/to/ps2dev      # a copy of the image's /usr/local/ps2dev (headers
 TINYGO = /path/to/tinygo-ps2/build/tinygo
 ```
 
-or on the command line (`make PS2DEV=... TINYGO=...`). After that:
+or on the command line (`make PS2DEV=... TINYGO=...`). The ps2dev copy must be the SDK that ps2go
+took its IOP modules from (its `iop/SDK` names it; `ps2dev/ps2dev:v2.0.0` for v0.1.0). After that:
 
 * Everything: `make`
 * Flappy Gopher: `make flappygopher`
 * Test suite: `make tests` (see Testing below)
+
+To build against a local checkout of ps2go, use a Go workspace (gitignored):
+`go work init . ../ps2go`. The Makefile follows it.
 
 ELFs end up in `build/`. Use `V=1` to see the commands. `PCSX2_DIR` in `config.mk` points at the
 PCSX2 install used by `make check` (default `~/dev/ps2go/tools/pcsx2`). Adding a demo is a directory under `demos/` with a Go main
@@ -59,7 +69,8 @@ There is a headless test harness that runs ELFs in PCSX2 (real BIOS, Null render
 no display needed). One-time setup, with a PS2 BIOS dump you own:
 
 ```sh
-tools/pcsx2/setup-pcsx2.sh ~/dev/ps2go/tools/pcsx2 /path/to/bios.bin
+PS2GO=$(go list -m -f '{{.Dir}}' github.com/rgsilva/ps2go)
+bash $PS2GO/tools/pcsx2/setup-pcsx2.sh ~/dev/ps2go/tools/pcsx2 /path/to/bios.bin
 ```
 
 Then:
@@ -75,11 +86,11 @@ Then:
   also boots Flappy Gopher until it prints `Game start` (`--until`), so a hang during init is caught.
 * `make check-gotest` runs Go's own `testing` package on the PS2: `tinygo test -target ps2 ./tests/gotest`
   builds the test binary and runs it in PCSX2 through the harness, which is the target's emulator
-  (`PS2GO_HARNESS` points at `tools/pcsx2/`). A test failure makes `tinygo test` fail.
-* `tools/pcsx2/ps2test.py --probe 2 build/tests.elf` also reads the guest's stats block
+  (`PS2GO_HARNESS` points at ps2go's `tools/pcsx2/`). A test failure makes `tinygo test` fail.
+* `python3 $PS2GO/tools/pcsx2/ps2test.py --probe 2 build/tests.elf` also reads the guest's stats block
   (heap in use, allocations, current case) over PCSX2's PINE socket while it runs.
 
-The guest side is the `lib/harness` package: call `harness.Run` with your cases, and use
+The guest side is ps2go's `harness` package: call `harness.Run` with your cases, and use
 `harness.Log` (or plain `println`) for output. Goroutines, channels, timers and recover
 are all covered by the suite.
 
@@ -92,10 +103,10 @@ friends work from then on. Names are resolved by the driver itself (one A query 
 DNS server; the stack's own resolver is broken over the RPC). Transfers go in 960-byte RPC
 pieces and each socket call is a round trip to the IOP, so expect about a megabyte per second.
 
-TLS is `lib/tls13`, a TLS 1.3 client in Go (X25519 and P-256, AES-GCM and ChaCha20-Poly1305,
+TLS is ps2go's `tls13`, a TLS 1.3 client in Go (X25519 and P-256, AES-GCM and ChaCha20-Poly1305,
 ECDSA, RSA-PSS and Ed25519 server signatures, chains verified with crypto/x509 against Mozilla's
 root bundle, 189 KB embedded). TinyGo's own crypto/tls is a stub, so the driver provides the TLS
-socket type the `net` package asks for: `net.DialTLS` and https in `net/http` work unchanged,
+socket type the `net` package asks for, once the program calls `ps2net.EnableTLS`: `net.DialTLS` and https in `net/http` work unchanged,
 and `tls13.Dial` gives the negotiated parameters. A handshake takes about 200 ms in the emulator
 and about 4 MB of code. Sync the RTC first (certificate dates), and know that crypto/rand on the
 console is a generator seeded from timers, not a hardware source. No resumption, client
