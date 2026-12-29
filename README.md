@@ -13,9 +13,9 @@ This is a hobby project and I'm not a game developer. This project was created f
   (a textured, semi-transparent 3D cube), `httpclient`, `httpserver` and `imagestream` (network; the
   last one talks to ps2go's `tools/imageserver.py`), `gokart` (a kart racing game for one or two
   players or the local network) and `netping` (what talking to its server costs a frame).
-* `lib/gokart/` — the kart game's simulation, bots and network protocol, shared by the console
-  and the server.
-* `server/` — the GoKart server, a normal Go program for the host.
+  The kart keeps everything of its own in `demos/gokart/`: `sim/` is the simulation, the bots and
+  the network protocol, shared by the console and the server, and `server/` is the server, a
+  normal Go program for the host (`make build/gokart-server`).
 * `tests/` — the harness suite (`suite`), the negative controls (`controls/*`), the
   `tinygo test` example (`gotest`) and the visual checks' steps and reference images (`visual`).
 * `tools/` — scripts that make the demos' art.

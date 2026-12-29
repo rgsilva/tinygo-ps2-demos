@@ -92,9 +92,10 @@ $(GCC_WRAPPER): $(PS2GO)/tools/mips64r5900el-ps2-elf-gcc
 	$(Q)mkdir -p $(@D)
 	$(Q)install -m 755 $< $@
 
-# Programs import lib/ and the library, so depend on all their sources (Go,
-# and the C files cgo compiles) and on the embedded IOP modules.
-GO_SOURCES := $(shell find . $(PS2GO) \( -name '*.go' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.fnt' \) -not -path '*/build/*')
+# Programs import the library, so depend on all the sources (Go, and the C
+# files cgo compiles; not the host-only server) and on the embedded IOP
+# modules.
+GO_SOURCES := $(shell find . $(PS2GO) \( -name '*.go' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.fnt' \) -not -path '*/build/*' -not -path './demos/gokart/server/*')
 $(BUILD)/%.elf: $(GO_SOURCES) $(PS2GO_IRX) $(RAW_FILES) $(MAKEFILES_) | $(GCC_WRAPPER)
 	$(call ps2go_build,$@,./$(dir_$*),$($*_TINYGO_FLAGS),$($*_LIBC_HEAP))
 
@@ -168,8 +169,8 @@ check-net: $(BUILD)/net.elf $(BUILD)/httpclient.elf $(BUILD)/httpserver.elf $(BU
 	$(WITH_SERVER) $(PS2TEST) --net --visual tests/visual/gokart-net.steps --shots-dir $(BUILD)/visual $(BUILD)/gokart.elf
 
 # The GoKart server, a normal Go program for the host.
-$(BUILD)/gokart-server: server/*.go lib/gokart/*.go lib/gokart/proto/*.go | $(BUILD)
-	go build -o $@ ./server
+$(BUILD)/gokart-server: $(wildcard $(addprefix demos/gokart/,server/*.go server/*.html sim/*.go sim/proto/*.go)) | $(BUILD)
+	go build -o $@ ./demos/gokart/server
 
 # Prove the harness itself: each control must produce its verdict.
 check-harness: $(patsubst %,$(BUILD)/%.elf,$(CONTROLS)) $(BUILD)/tests.elf $(BUILD)/flappygopher.elf $(BUILD)/gokart.elf

@@ -13,7 +13,7 @@ import (
 
 	"net/netip"
 
-	"github.com/rgsilva/ps2go-demos/lib/gokart/proto"
+	"github.com/rgsilva/ps2go-demos/demos/gokart/sim/proto"
 	"github.com/rgsilva/ps2go/debug"
 	"github.com/rgsilva/ps2go/ps2ip"
 	"github.com/rgsilva/ps2go/ps2net"

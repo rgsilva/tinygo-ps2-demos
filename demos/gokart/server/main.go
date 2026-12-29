@@ -5,7 +5,7 @@
 // Consoles join a lobby; when every player is ready the race starts
 // after a short countdown, bots filling the grid. The server runs the
 // race at 60 Hz from the consoles' inputs and sends each a snapshot
-// every tick. See lib/gokart/proto for the messages.
+// every tick. See demos/gokart/sim/proto for the messages.
 package main
 
 import (
@@ -15,7 +15,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/rgsilva/ps2go-demos/lib/gokart/proto"
+	"github.com/rgsilva/ps2go-demos/demos/gokart/sim/proto"
 )
 
 func main() {

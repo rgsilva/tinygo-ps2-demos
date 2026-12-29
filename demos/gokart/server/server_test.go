@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rgsilva/ps2go-demos/lib/gokart"
-	"github.com/rgsilva/ps2go-demos/lib/gokart/proto"
+	gokart "github.com/rgsilva/ps2go-demos/demos/gokart/sim"
+	"github.com/rgsilva/ps2go-demos/demos/gokart/sim/proto"
 )
 
 // A testConsole talks to a server over loopback.

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/rgsilva/ps2go-demos/lib/gokart"
+	gokart "github.com/rgsilva/ps2go-demos/demos/gokart/sim"
 	"github.com/rgsilva/ps2go/debug"
 	"github.com/rgsilva/ps2go/gskit"
 	"github.com/rgsilva/ps2go/libpad"

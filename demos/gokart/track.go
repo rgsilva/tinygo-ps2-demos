@@ -1,6 +1,6 @@
 package main
 
-import "github.com/rgsilva/ps2go-demos/lib/gokart"
+import gokart "github.com/rgsilva/ps2go-demos/demos/gokart/sim"
 
 // Prop kinds: cells of the scenery sheet, then the finish gantry.
 const (
