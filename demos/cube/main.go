@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"sort"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/dmakit"
-	"ps2go/lib/fonts"
-	"ps2go/lib/gskit"
-	"ps2go/lib/vec"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/dmakit"
+	"github.com/rgsilva/ps2go/fonts"
+	"github.com/rgsilva/ps2go/gskit"
+	"github.com/rgsilva/ps2go/vec"
 )
 
 const (

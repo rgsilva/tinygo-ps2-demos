@@ -2,14 +2,14 @@ package main
 
 import (
 	"fmt"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/dmakit"
+	"github.com/rgsilva/ps2go/fonts"
+	"github.com/rgsilva/ps2go/gskit"
+	"github.com/rgsilva/ps2go/iop"
+	"github.com/rgsilva/ps2go/libpad"
+	"github.com/rgsilva/ps2go/sifrpc"
 	"math/rand/v2"
-	"ps2go/lib/debug"
-	"ps2go/lib/dmakit"
-	"ps2go/lib/fonts"
-	"ps2go/lib/gskit"
-	"ps2go/lib/iop"
-	"ps2go/lib/libpad"
-	"ps2go/lib/sifrpc"
 	"time"
 )
 

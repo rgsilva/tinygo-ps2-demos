@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"ps2go/lib/harness"
-	"ps2go/lib/iop"
-	"ps2go/lib/netman"
-	"ps2go/lib/ps2ip"
-	"ps2go/lib/ps2net"
-	"ps2go/lib/rtc"
-	"ps2go/lib/sifrpc"
-	"ps2go/lib/tls13"
+	"github.com/rgsilva/ps2go/harness"
+	"github.com/rgsilva/ps2go/iop"
+	"github.com/rgsilva/ps2go/netman"
+	"github.com/rgsilva/ps2go/ps2ip"
+	"github.com/rgsilva/ps2go/ps2net"
+	"github.com/rgsilva/ps2go/rtc"
+	"github.com/rgsilva/ps2go/sifrpc"
+	"github.com/rgsilva/ps2go/tls13"
 )
 
 // The harness (--net) resolves this name to the host machine and runs an
@@ -32,6 +32,7 @@ const (
 )
 
 func main() {
+	ps2net.EnableTLS()
 	harness.Run([]harness.Case{
 		{Name: "net-modules", Fn: testModules},
 		{Name: "net-link", Fn: testLink},

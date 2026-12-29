@@ -9,11 +9,11 @@ import (
 	"net/http"
 	"time"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/ps2ip"
-	"ps2go/lib/ps2net"
-	"ps2go/lib/rtc"
-	"ps2go/lib/tls13"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/ps2ip"
+	"github.com/rgsilva/ps2go/ps2net"
+	"github.com/rgsilva/ps2go/rtc"
+	"github.com/rgsilva/ps2go/tls13"
 )
 
 const (
@@ -25,6 +25,7 @@ const (
 func main() {
 	debug.Init()
 	debug.Printf("PS2 TinyGo HTTP client\n\n")
+	ps2net.EnableTLS()
 	debug.Printf("Bringing the network up (DHCP)...\n")
 	cfg, err := ps2net.Up(ps2ip.Config{DHCP: true}, 30*time.Second)
 	if err != nil {

@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"time"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 func n(s string) *big.Int {

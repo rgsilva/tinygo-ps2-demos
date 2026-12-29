@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 // testTimer checks the runtime clock: time.Sleep must actually wait and

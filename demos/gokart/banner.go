@@ -1,8 +1,8 @@
 package main
 
 import (
-	"ps2go/lib/debug"
-	"ps2go/lib/gskit"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/gskit"
 )
 
 // A banner is a big message that slides in from the left, holds in the

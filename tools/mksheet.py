@@ -9,6 +9,8 @@ nearest opaque pixel is bled into transparent ones so that bilinear
 sampling of a magnified edge does not mix in black. An opaque strip
 (--opaque) is cropped and scaled to the cell instead.
 
+Needs ps2go's tools/ (png2raw.py) on PYTHONPATH.
+
 Usage:
   mksheet.py [options] in.png out.png
     --frames N       columns to cut the source into (default 1)
@@ -27,9 +29,8 @@ Usage:
   mksheet.py --pack out.png in1.png in2.png ...   put sheets side by side
   mksheet.py --stack out.png in1.png in2.png ...  put sheets one under the other
 """
-import struct, sys, zlib, os
+import struct, sys, zlib
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from png2raw import decode
 
 

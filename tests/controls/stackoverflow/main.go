@@ -6,7 +6,7 @@ package main
 import (
 	"runtime"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 // How often the recursion yields (a yield is where the runtime checks the

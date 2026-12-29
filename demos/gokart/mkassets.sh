@@ -4,7 +4,9 @@ set -e
 src=${1:?source directory}
 out=$(dirname "$0")/assets
 mk="python3 $(dirname "$0")/../../tools/mksheet.py"
-png2raw="python3 $(dirname "$0")/../../tools/png2raw.py"
+PS2GO=${PS2GO:-$(go list -m -f '{{.Dir}}' github.com/rgsilva/ps2go)}
+export PYTHONPATH="$PS2GO/tools"
+png2raw="python3 $PS2GO/tools/png2raw.py"
 recolor="python3 $(dirname "$0")/../../tools/recolor.py"
 tmp=$(mktemp -d)
 for s in kart hero; do

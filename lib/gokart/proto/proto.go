@@ -12,7 +12,7 @@ import (
 	"errors"
 	"time"
 
-	"ps2go/lib/gokart"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
 )
 
 const (

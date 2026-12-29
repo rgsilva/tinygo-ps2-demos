@@ -1,11 +1,11 @@
 package main
 
 import (
-	"ps2go/lib/debug"
-	"ps2go/lib/gokart"
-	"ps2go/lib/gokart/proto"
-	"ps2go/lib/gskit"
-	"ps2go/lib/libpad"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
+	"github.com/rgsilva/ps2go-demos/lib/gokart/proto"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/gskit"
+	"github.com/rgsilva/ps2go/libpad"
 )
 
 // stepLobby runs the local network screen: the connection, then the

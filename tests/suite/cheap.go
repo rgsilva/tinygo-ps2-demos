@@ -34,10 +34,10 @@ import (
 	"runtime"
 	"unsafe"
 
-	"ps2go/lib/dmakit"
-	"ps2go/lib/fonts"
-	"ps2go/lib/gskit"
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/dmakit"
+	"github.com/rgsilva/ps2go/fonts"
+	"github.com/rgsilva/ps2go/gskit"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 // A 256x256 CT32 texture for the upload test, filled with a gradient at run

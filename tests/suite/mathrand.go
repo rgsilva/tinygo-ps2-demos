@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 // testMathRand checks that the runtime seeds math/rand on the PS2. Without a

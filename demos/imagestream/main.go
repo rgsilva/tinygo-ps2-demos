@@ -1,5 +1,5 @@
 // Image stream: fetches 256x256 textures from a server over a small TCP
-// protocol (tools/imageserver.py) and draws them as they arrive, with the
+// protocol (tools/imageserver.py in ps2go) and draws them as they arrive, with the
 // frame rate and memory stats. Made for a conference talk.
 package main
 
@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/dmakit"
-	"ps2go/lib/fonts"
-	"ps2go/lib/gskit"
-	"ps2go/lib/ps2ip"
-	"ps2go/lib/ps2net"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/dmakit"
+	"github.com/rgsilva/ps2go/fonts"
+	"github.com/rgsilva/ps2go/gskit"
+	"github.com/rgsilva/ps2go/ps2ip"
+	"github.com/rgsilva/ps2go/ps2net"
 )
 
-// The server: tools/imageserver.py on the host (host.ps2go is what the
+// The server: imageserver.py on the host (host.ps2go is what the
 // harness calls the host machine; on a real network put the address here).
 const server = "host.ps2go:9001"
 

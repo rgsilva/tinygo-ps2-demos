@@ -1,6 +1,6 @@
 package proto
 
-import "ps2go/lib/gokart"
+import "github.com/rgsilva/ps2go-demos/lib/gokart"
 
 // InputLogSize is how many sent inputs a console keeps, for the ones
 // the server has not acknowledged yet to be resent and replayed.

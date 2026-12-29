@@ -13,10 +13,10 @@ import (
 
 	"net/netip"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/gokart/proto"
-	"ps2go/lib/ps2ip"
-	"ps2go/lib/ps2net"
+	"github.com/rgsilva/ps2go-demos/lib/gokart/proto"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/ps2ip"
+	"github.com/rgsilva/ps2go/ps2net"
 	"tinygo.org/x/drivers/netdev"
 )
 

@@ -4,8 +4,8 @@
 package main
 
 import (
-	"ps2go/lib/dmakit"
-	"ps2go/lib/gskit"
+	"github.com/rgsilva/ps2go/dmakit"
+	"github.com/rgsilva/ps2go/gskit"
 )
 
 func main() {

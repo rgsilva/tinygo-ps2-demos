@@ -17,7 +17,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 // use keeps an allocation observable without holding it anywhere afterwards

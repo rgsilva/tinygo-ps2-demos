@@ -15,7 +15,7 @@ import (
 	"net"
 	"time"
 
-	"ps2go/lib/gokart/proto"
+	"github.com/rgsilva/ps2go-demos/lib/gokart/proto"
 )
 
 func main() {

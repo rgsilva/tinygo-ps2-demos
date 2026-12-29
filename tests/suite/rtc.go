@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"ps2go/lib/harness"
-	"ps2go/lib/rtc"
-	"ps2go/lib/sifrpc"
+	"github.com/rgsilva/ps2go/harness"
+	"github.com/rgsilva/ps2go/rtc"
+	"github.com/rgsilva/ps2go/sifrpc"
 )
 
 // testRTC syncs the wall clock from the console's RTC (JST on the hardware

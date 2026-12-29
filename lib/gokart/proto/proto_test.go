@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"ps2go/lib/gokart"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
 )
 
 func TestInputBits(t *testing.T) {

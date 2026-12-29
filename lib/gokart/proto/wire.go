@@ -5,7 +5,7 @@ import (
 	"errors"
 	"math"
 
-	"ps2go/lib/gokart"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
 )
 
 // A writer appends little-endian fields to a message.

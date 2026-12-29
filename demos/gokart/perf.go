@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"time"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/gokart"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
+	"github.com/rgsilva/ps2go/debug"
 )
 
 const (

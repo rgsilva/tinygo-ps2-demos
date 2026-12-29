@@ -3,8 +3,8 @@ package main
 import (
 	"unsafe"
 
-	"ps2go/lib/gokart"
-	"ps2go/lib/gskit"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
+	"github.com/rgsilva/ps2go/gskit"
 )
 
 // The minimap: the course seen from above (Track.Shape) at the top

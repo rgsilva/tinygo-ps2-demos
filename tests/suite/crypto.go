@@ -15,7 +15,7 @@ import (
 	"math/big"
 	"time"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 // The crypto a TLS 1.3 client needs, on the PS2 (crypto/rand has no

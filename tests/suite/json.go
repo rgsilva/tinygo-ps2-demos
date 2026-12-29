@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 // encoding/json and reflect on the PS2: the old runtime could marshal but

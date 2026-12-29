@@ -8,7 +8,7 @@ package main
 import (
 	"fmt"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 //go:noinline

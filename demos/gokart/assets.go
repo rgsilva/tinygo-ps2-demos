@@ -3,7 +3,7 @@ package main
 import (
 	_ "embed"
 
-	"ps2go/lib/gokart"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
 )
 
 // Sprite sheets and CSM1 palettes, made from the PNGs by mkassets.sh.

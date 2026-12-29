@@ -8,9 +8,9 @@ import (
 	"runtime"
 	"time"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/ps2ip"
-	"ps2go/lib/ps2net"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/ps2ip"
+	"github.com/rgsilva/ps2go/ps2net"
 )
 
 const port = 8080

@@ -4,9 +4,9 @@ import (
 	"math"
 	"unsafe"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/gokart"
-	"ps2go/lib/gskit"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/gskit"
 )
 
 // The camera: a pinhole above the road looking along it. Distances are in

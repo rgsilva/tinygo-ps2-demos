@@ -17,7 +17,7 @@ import "C"
 import (
 	"fmt"
 
-	"ps2go/lib/gskit"
+	"github.com/rgsilva/ps2go/gskit"
 )
 
 // testGsRegisters checks the Go register builders and constants against

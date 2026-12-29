@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"math/rand/v2"
 
-	"ps2go/lib/debug"
-	"ps2go/lib/dmakit"
-	"ps2go/lib/fonts"
-	"ps2go/lib/gokart"
-	"ps2go/lib/gokart/proto"
-	"ps2go/lib/gskit"
-	"ps2go/lib/iop"
-	"ps2go/lib/libpad"
-	"ps2go/lib/ps2net"
-	"ps2go/lib/sifrpc"
+	"github.com/rgsilva/ps2go-demos/lib/gokart"
+	"github.com/rgsilva/ps2go-demos/lib/gokart/proto"
+	"github.com/rgsilva/ps2go/debug"
+	"github.com/rgsilva/ps2go/dmakit"
+	"github.com/rgsilva/ps2go/fonts"
+	"github.com/rgsilva/ps2go/gskit"
+	"github.com/rgsilva/ps2go/iop"
+	"github.com/rgsilva/ps2go/libpad"
+	"github.com/rgsilva/ps2go/ps2net"
+	"github.com/rgsilva/ps2go/sifrpc"
 )
 
 const (

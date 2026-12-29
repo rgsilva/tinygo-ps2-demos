@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"unsafe"
 
-	"ps2go/lib/harness"
-	"ps2go/lib/iop"
-	"ps2go/lib/sifrpc"
+	"github.com/rgsilva/ps2go/harness"
+	"github.com/rgsilva/ps2go/iop"
+	"github.com/rgsilva/ps2go/sifrpc"
 )
 
 func testIRX() error {

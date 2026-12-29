@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"unsafe"
 
-	"ps2go/lib/harness"
+	"github.com/rgsilva/ps2go/harness"
 )
 
 //go:embed embed.bin

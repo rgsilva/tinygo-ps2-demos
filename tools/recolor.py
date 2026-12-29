@@ -4,6 +4,8 @@
 Usage: recolor.py base.png target.png base.clut.raw out.clut.raw
        recolor.py --mask base.clut.raw out.mask.raw
 
+Needs ps2go's tools/ (png2raw.py) on PYTHONPATH.
+
 --mask classifies the CSM1 entries: 1 is red kart paint and 2 is the
 light-blue gopher. Regenerate the masks after png2raw has made the red
 palettes; mkassets.sh does this for the tracked GoKart assets.

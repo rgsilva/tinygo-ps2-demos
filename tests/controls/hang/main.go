@@ -1,7 +1,7 @@
 // Negative control: the harness must report TIMEOUT, never PASS.
 package main
 
-import "ps2go/lib/harness"
+import "github.com/rgsilva/ps2go/harness"
 
 func main() {
 	harness.Run([]harness.Case{
