@@ -48,7 +48,7 @@ TINYGO = /path/to/tinygo-ps2/build/tinygo
 ```
 
 or on the command line (`make PS2DEV=... TINYGO=...`). The ps2dev copy must be the SDK that ps2go
-took its IOP modules from (its `iop/SDK` names it; `ps2dev/ps2dev:v2.0.0` for v0.1.0). After that:
+took its IOP modules from (its `iop/SDK` names it; `ps2dev/ps2dev:v2.0.0` for v0.1.1). After that:
 
 * Everything: `make`
 * Flappy Gopher: `make flappygopher`

@@ -54,11 +54,6 @@ BUILD = build
 # Flags and the library's version live here, so rebuild when they change.
 MAKEFILES_ = Makefile go.mod go.sum $(PS2GO)/ps2.mk $(wildcard config.mk)
 
-# Files in the module cache are not executable: the gcc wrapper runs from a
-# copy in build/bin, which takes the place of $(PS2GO)/tools on PATH.
-GCC_WRAPPER = $(BUILD)/bin/mips64r5900el-ps2-elf-gcc
-TINYGO_ENV := $(subst PATH=$(PS2GO)/tools:,PATH=$(CURDIR)/$(BUILD)/bin:,$(TINYGO_ENV))
-
 DOCKER = docker run --rm $(if $(MAKE_TERMOUT),-t) --user=$(shell id -u):$(shell id -g) \
          -v $(CURDIR):/src -w /src $(IMAGE)
 
@@ -86,14 +81,10 @@ $(DEMOS) $(TESTS) $(CONTROLS): %: $(BUILD)/%.elf
 $(BUILD):
 	$(Q)mkdir -p $@
 
-$(GCC_WRAPPER): $(PS2GO)/tools/mips64r5900el-ps2-elf-gcc
-	$(Q)mkdir -p $(@D)
-	$(Q)install -m 755 $< $@
-
 # Programs import the library, so depend on all the sources (Go, and the C
 # files cgo compiles) and on the embedded IOP modules.
 GO_SOURCES := $(shell find . $(PS2GO) \( -name '*.go' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.fnt' \) -not -path '*/build/*')
-$(BUILD)/%.elf: $(GO_SOURCES) $(PS2GO_IRX) $(RAW_FILES) $(MAKEFILES_) | $(GCC_WRAPPER)
+$(BUILD)/%.elf: $(GO_SOURCES) $(PS2GO_IRX) $(RAW_FILES) $(MAKEFILES_)
 	$(call ps2go_build,$@,./$(dir_$*),$($*_TINYGO_FLAGS),$($*_LIBC_HEAP))
 
 # Raw GS textures (CT32, alpha 0..0x80) from the PNGs
@@ -174,7 +165,7 @@ screenshot-%: $(BUILD)/%.elf
 # Go's own testing package on the PS2: `tinygo test` builds the test binary
 # and runs it in PCSX2 through the harness (the target's emulator). The
 # second run must fail (it includes a failing test).
-check-gotest: | $(GCC_WRAPPER)
+check-gotest:
 	$(TINYGO_ENV) $(TINYGO) test $(TINYGO_FLAGS) ./tests/gotest
 	! $(TINYGO_ENV) $(TINYGO) test $(TINYGO_FLAGS) -tags ps2fail ./tests/gotest
 

@@ -2,7 +2,7 @@ module github.com/rgsilva/ps2go-demos
 
 go 1.25
 
-require github.com/rgsilva/ps2go v0.1.0
+require github.com/rgsilva/ps2go v0.1.1
 
 require (
 	golang.org/x/crypto v0.43.0 // indirect

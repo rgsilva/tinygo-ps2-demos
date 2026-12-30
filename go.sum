@@ -1,5 +1,5 @@
-github.com/rgsilva/ps2go v0.1.0 h1:ttqbQb52uekEOylt0xzx2IDAMlMeMmckHP47J9lG1vQ=
-github.com/rgsilva/ps2go v0.1.0/go.mod h1:2wbH96mWn6g/3Op/kT+bEgcOUOoLZV8jP1GrOAhB3Hk=
+github.com/rgsilva/ps2go v0.1.1 h1:7KMEvZ1/1B6YUmjUTb/4daDIHc0lg5uKklLpBUXQsNU=
+github.com/rgsilva/ps2go v0.1.1/go.mod h1:2wbH96mWn6g/3Op/kT+bEgcOUOoLZV8jP1GrOAhB3Hk=
 golang.org/x/crypto v0.43.0 h1:dduJYIi3A3KOfdGOHX8AVZ/jGiyPa3IbBozJ5kNuE04=
 golang.org/x/crypto v0.43.0/go.mod h1:BFbav4mRNlXJL4wNeejLpWxB7wMbc79PdRGhWKncxR0=
 golang.org/x/sys v0.37.0 h1:fdNQudmxPjkdUTPnLn5mdQv7Zwvbvpaxqs831goi9kQ=
