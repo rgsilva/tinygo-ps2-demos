@@ -119,9 +119,8 @@ expected failure there; on the console `httpserver` is reachable from the LAN.
 
 ## Memory notes
 
-The GC is conservative. It scans the Go program's own globals (the generated linker script
-gathers them into one section) and the stacks; pointer-free globals are moved out of the
-scan by TinyGo. Large buffers that never hold Go pointers can be put in the `.ps2go.noscan`
+The GC scans the pointer slots of the Go program's globals (TinyGo knows where they are) and
+the stacks, where any word that looks like a heap address keeps an object alive. Large buffers that never hold Go pointers can be put in the `.ps2go.noscan`
 section from C. Objects referenced only from C memory (the ps2sdk heap, DMA buffers) are not
 kept alive: keep a Go reference too.
 

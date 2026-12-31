@@ -1,21 +1,12 @@
 package main
 
-// Garbage collector behaviour on this target. The GC is conservative: any
-// word in a root range that looks like a heap address pins an object. The
-// root ranges are the Go program's own globals (_globals_start.._globals_end,
-// laid out by the generated linker script) and the stack.
-
-/*
-extern char _globals_start[], _globals_end[];
-static unsigned int ps2go_globals_start(void) { return (unsigned int)_globals_start; }
-static unsigned int ps2go_globals_end(void) { return (unsigned int)_globals_end; }
-*/
-import "C"
+// Garbage collector behaviour on this target. The roots are the pointer
+// slots of the Go program's globals and the stacks; a stack word that looks
+// like a heap address pins an object.
 
 import (
 	"fmt"
 	"runtime"
-	"unsafe"
 
 	"github.com/rgsilva/ps2go/harness"
 )
@@ -60,31 +51,6 @@ func memstatsSmall() (inuse, objects uint32) {
 	return uint32(ms.HeapInuse), uint32(ms.HeapObjects)
 }
 
-// testGCRoots checks that the globals range the GC scans is the Go program's
-// own data only (tens of KB: the suite's crypto and math/big tables are the
-// bulk) and contains few heap-looking words. Before the linker script
-// change it spanned the SDK's .data..bss (~78 KB) with ~240 false roots
-// from libkernel's code blobs.
-func testGCRoots() error {
-	start, end := uintptr(C.ps2go_globals_start()), uintptr(C.ps2go_globals_end())
-	if end <= start || end-start > 64*1024 {
-		return fmt.Errorf("globals range %#x-%#x (%d bytes)", start, end, end-start)
-	}
-	n, words := 0, 0
-	for a := start; a+4 <= end; a += 4 {
-		v := uintptr(*(*uint32)(unsafe.Pointer(a)))
-		words++
-		if v >= runtime.HeapStart && v < runtime.HeapEnd {
-			n++
-		}
-	}
-	harness.Logf("gc-roots: globals %#x-%#x: %d words, %d point into the heap", start, end, words, n)
-	if n > 64 {
-		return fmt.Errorf("%d heap-looking words in globals, expected only live runtime pointers", n)
-	}
-	return nil
-}
-
 //go:noinline
 func makeDead(count, size int) {
 	for i := 0; i < count; i++ {
@@ -95,8 +61,7 @@ func makeDead(count, size int) {
 }
 
 // testGCReclaim allocates ~12 MB of dead buffers and expects the collector
-// to get nearly all of it back. Before the globals fixes (Go-only globals
-// range, pointer-free globals out of the scan) this retained ~8 MB forever.
+// to get nearly all of it back.
 func testGCReclaim() error {
 	scrubStack(20)
 	runtime.GC()

@@ -51,7 +51,6 @@ func main() {
 		{Name: "gskit-alloc", Fn: testGsKitAlloc},
 		{Name: "gc-stress", Fn: testGCStress},
 		{Name: "memstats", Fn: testMemStats},
-		{Name: "gc-roots", Fn: testGCRoots},
 		{Name: "gc-large", Fn: testGCLarge},
 		{Name: "gc-natural", Fn: testGCNatural},
 		{Name: "gc-finalizer", Fn: testGCFinalizer},

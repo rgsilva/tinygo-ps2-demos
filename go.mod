@@ -1,6 +1,6 @@
 module github.com/rgsilva/ps2go-demos
 
-go 1.25
+go 1.26
 
 require github.com/rgsilva/ps2go v0.1.1
 
